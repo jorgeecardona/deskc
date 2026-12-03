@@ -69,3 +69,19 @@ def test_tell_reaches_the_board_and_is_silent_when_there_is_none(folder: Path) -
     with urllib.request.urlopen(f"{running.url}/events", timeout=2) as stream:  # noqa: S310
         first = stream.readline().decode()
     assert '"type": "agent"' in first
+
+
+def test_ensure_restarts_a_board_older_than_this_deskc(folder: Path) -> None:
+    first = board.ensure(folder)
+    board.write(folder, board.Board(first.root, first.port, first.pid, "0.0.1"))
+    second = board.ensure(folder)
+    assert second.pid != first.pid
+    assert second.version == board.__version__
+    assert board.answers(second)
+
+
+def test_ensure_leaves_a_newer_board_alone(folder: Path) -> None:
+    first = board.ensure(folder)
+    newer = board.Board(first.root, first.port, first.pid, "99.0.0")
+    board.write(folder, newer)
+    assert board.ensure(folder) == newer

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8]
+
+- A board that is older than the installed deskc is restarted by the agent's next tool call, so an
+  update reaches a board that kept running. A newer board is left alone.
+
 ## [0.1.7]
 
 - The page shows where the agent is: a cursor with its last action on the card it worked on, an

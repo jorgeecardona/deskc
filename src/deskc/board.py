@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+
+from deskc import __version__
+from deskc.log import LOG
 
 FIRST_PORT = 8765
 PORT_SPREAD = 1000
@@ -141,14 +145,24 @@ def _spawn(root: Path, port: int) -> None:
             )
 
 
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version))
+
+
 def ensure(root: Path, port: int | None = None) -> Board:
     """Return the board of ``root``, starting it detached when it is not running.
+
+    A running board that is older than this deskc is stopped and started again, so an update
+    reaches a board that outlived the agent. A newer board is left alone.
 
     Raises ``TimeoutError`` when it does not answer in time. Its log says why.
     """
     board = read(root)
     if board is not None and answers(board):
-        return board
+        if _version_key(board.version) >= _version_key(__version__):
+            return board
+        LOG.info("board %s is older than deskc %s: restarting it", board.version, __version__)
+        stop(root)
     wanted = port or (board.port if board else preferred_port(root))
     _spawn(root, free_port(wanted))
     deadline = time.monotonic() + START_SECONDS

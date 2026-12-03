@@ -48,3 +48,13 @@ def test_start_serves_once_per_port() -> None:
     port = first.server_address[1]
     assert start(port) is None
     first.shutdown()
+
+
+def test_start_logs_where_the_board_is(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="deskc")
+    running = start(0)
+    assert running is not None
+    running.shutdown()
+    text = caplog.text
+    assert "board: http://127.0.0.1:" in text
+    assert "watching" in text

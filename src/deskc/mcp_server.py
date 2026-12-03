@@ -19,6 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from deskc import store
+from deskc.log import LOG
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
@@ -48,6 +49,7 @@ server = MCPServer("design-demo", version="0.0.0", instructions=INSTRUCTIONS)
 @server.tool(annotations=_READ)
 def list_artifacts() -> dict[str, Any]:
     """The designs (with their options) and the documents on the board."""
+    LOG.info("agent listed the board")
     return {
         "designs": [asdict(d) for d in store.load_designs()],
         "documents": [asdict(d) for d in store.load_documents()],
@@ -57,6 +59,7 @@ def list_artifacts() -> dict[str, Any]:
 @server.tool(annotations=_READ)
 def get_choices() -> list[dict[str, Any]]:
     """For each design: the option a person chose (or None) and the state of every option."""
+    LOG.info("agent read the choices")
     return [
         {"design": d.slug, "chosen": d.chosen, "states": {o.id: o.state for o in d.options}}
         for d in store.load_designs()
@@ -66,6 +69,7 @@ def get_choices() -> list[dict[str, Any]]:
 @server.tool(annotations=_READ)
 def read_document(slug: str) -> str:
     """The markdown of one document."""
+    LOG.info("agent read document %s", slug)
     with refuse_bad_input():
         return store.read_document(slug)
 
@@ -73,6 +77,7 @@ def read_document(slug: str) -> str:
 @server.tool(annotations=_WRITE)
 def write_document(slug: str, markdown: str, title: str | None = None) -> str:
     """Create or replace a document. Its place on the canvas is kept."""
+    LOG.info("agent wrote document %s", slug)
     with refuse_bad_input():
         store.write_document(slug, markdown, title)
     return f"wrote document {slug}"
@@ -92,6 +97,7 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
 
     Pass ``view`` (for example ``web:/sales/invoices``) and ``title`` to create a new design.
     """
+    LOG.info("agent proposed option %s in design %s", option_id, design)
     with refuse_bad_input():
         store.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
     return f"wrote option {option_id} of design {design}"

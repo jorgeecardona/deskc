@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+## [0.1.2]
+
+- `deskc serve` and `deskc mcp` log to stderr: where the board is, pages that join and leave, file
+  changes, choices, moves, failed requests, and each agent tool call.
+
+## [0.1.1]
+
+- `deskc mcp` also starts the board (one command). `--port` and `--no-board` change it.
+- README: install the MCP server with `claude mcp add --scope project deskc -- uvx deskc mcp`.
+
+## [0.1.0]
 
 - Initial release.

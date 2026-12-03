@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from deskc import store
+from deskc.log import LOG
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -45,6 +46,10 @@ class Hub:
         with self._lock:
             self._subscribers.remove(q)
 
+    def count(self) -> int:
+        with self._lock:
+            return len(self._subscribers)
+
     def publish(self, message: dict[str, Any]) -> None:
         with self._lock:
             for q in self._subscribers:
@@ -62,14 +67,18 @@ def watch_files() -> None:
         now = store.snapshot()
         for name in sorted(now.keys() | seen.keys()):
             if now.get(name) != seen.get(name):
+                what = "added" if name not in seen else "removed" if name not in now else "changed"
+                LOG.info("file %s: %s (%d pages open)", what, name, HUB.count())
                 HUB.publish({"type": "file", "path": name})
         seen = now
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        """Silence the per-request log line."""
-        del format, args
+        """Log only the requests that failed."""
+        del format
+        if len(args) > 1 and str(args[1]) >= "400":
+            LOG.warning("request failed: %s", " ".join(str(a) for a in args))
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -119,15 +128,19 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == "/api/choose":
                 store.choose(body["design"], body["option"])
+                LOG.info("person chose %s in design %s", body["option"], body["design"])
             elif self.path == "/api/move" and body.get("kind") == "doc":
                 store.move_document(body["slug"], round(body["x"]), round(body["y"]))
+                LOG.info("person moved document %s", body["slug"])
             elif self.path == "/api/move":
                 store.move_option(
                     body["design"], body["option"], round(body["x"]), round(body["y"])
                 )
+                LOG.info("person moved option %s of design %s", body["option"], body["design"])
             else:
                 HUB.publish({"type": "presence", **body})
         except (KeyError, ValueError, FileNotFoundError):
+            LOG.warning("refused %s: unknown or invalid name", self.path)
             self._json(400, {"error": "unknown or invalid name"})
             return
         self._json(200, {"ok": True})
@@ -138,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         q = HUB.subscribe()
+        who = self.client_address[0] + ":" + str(self.client_address[1])
+        LOG.info("page connected from %s (%d open)", who, HUB.count())
         try:
             while True:
                 try:
@@ -150,6 +165,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         finally:
             HUB.unsubscribe(q)
+            LOG.info("page left %s (%d open)", who, HUB.count())
+
+
+def announce(port: int) -> None:
+    """Log where the board is and what it watches."""
+    LOG.info("board: http://127.0.0.1:%d", port)
+    LOG.info("root: %s", store.ROOT)
+    LOG.info(
+        "watching %s and %s: %d designs, %d documents",
+        store.DESIGNS,
+        store.DOCS,
+        len(store.load_designs()),
+        len(store.load_documents()),
+    )
 
 
 def start(port: int = 8765) -> ThreadingHTTPServer | None:
@@ -163,6 +192,7 @@ def start(port: int = 8765) -> ThreadingHTTPServer | None:
     except OSError:
         return None
     server.daemon_threads = True
+    announce(port)
     threading.Thread(target=watch_files, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
@@ -172,6 +202,8 @@ def serve(port: int = 8765) -> None:
     """Serve the board on ``127.0.0.1`` until interrupted."""
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
+    announce(port)
     threading.Thread(target=watch_files, daemon=True).start()
     sys.stdout.write(f"http://127.0.0.1:{port}\n")
+    LOG.info("press Ctrl+C to stop")
     server.serve_forever()

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 from pathlib import Path
 
 
@@ -27,17 +26,20 @@ def main(argv: list[str] | None = None) -> None:
     # The store reads its root when it is first imported, so set it before the import below.
     if args.root is not None:
         os.environ["DESKC_ROOT"] = str(args.root.resolve())
+    from deskc.log import setup
+
+    setup()
     if args.command == "serve":
         from deskc.server import serve as run_server
 
         run_server(args.port)
     else:
+        from deskc.log import LOG
         from deskc.mcp_server import run
 
         if not args.no_board:
             from deskc.server import start
 
-            # stdout is the MCP channel, so the board URL goes to stderr.
-            if start(args.port) is not None:
-                sys.stderr.write(f"deskc board: http://127.0.0.1:{args.port}\n")
+            if start(args.port) is None:
+                LOG.info("port %d is taken: serving the tools only", args.port)
         run()

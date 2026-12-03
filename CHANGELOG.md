@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.11]
+
+- The mouse wheel over a card scrolls the page inside it. Zoom is on the background, on a card
+  header, or with Ctrl (a trackpad pinch). It no longer needs a double-click first.
+- Document cards run scripts too (sandboxed, without access to the board), so they scroll the same
+  way.
+
 ## [0.1.10]
 
 - One hub per user on port 8765 replaces one board per folder. Each project is a board at

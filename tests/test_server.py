@@ -212,3 +212,18 @@ def test_an_agent_update_reaches_the_feed_of_that_project(hub_client: tuple[Clie
     assert reply.status == 200
     assert '"type": "agent"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
     connection.close()
+
+
+def test_option_and_document_pages_carry_the_scroll_bridge(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.write_document("brief", "# Brief\n\ntext")
+    host = f"shop.localhost:{client.port}"
+    for path in ("/files/home/a.html", "/docs/brief.html"):
+        status, page = client.call("GET", path, host)
+        assert status == 200
+        assert 'm.deskc !== "scroll"' in page

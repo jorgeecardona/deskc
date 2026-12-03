@@ -162,6 +162,31 @@ def watch_files(boards: Boards) -> None:
                     board.feed.publish({"type": "file", "path": name})
 
 
+# Added to every option and document page. The board cannot scroll a page inside a sandboxed
+# frame itself, so the page scrolls on a message from the board. It scrolls the inner element
+# under the pointer when there is one that can move, else the page.
+SCROLL_BRIDGE = """<script>
+addEventListener("message", (e) => {
+  const m = e.data;
+  if (e.source !== parent || !m || m.deskc !== "scroll") return;
+  const room = (n, dy, dx) => {
+    const s = getComputedStyle(n);
+    const down = /(auto|scroll)/.test(s.overflowY) && (dy < 0 ? n.scrollTop > 0 : dy > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1);
+    const side = /(auto|scroll)/.test(s.overflowX) && (dx < 0 ? n.scrollLeft > 0 : dx > 0 && n.scrollLeft + n.clientWidth < n.scrollWidth - 1);
+    return down || side;
+  };
+  let n = document.elementFromPoint(m.x, m.y);
+  while (n && n !== document.body && n !== document.documentElement && !room(n, m.dy, m.dx)) n = n.parentElement;
+  (n && n !== document.body && n !== document.documentElement ? n : document.scrollingElement).scrollBy(m.dx, m.dy);
+});
+</script>"""
+
+
+def with_scroll_bridge(page: str) -> str:
+    """Return ``page`` with the scroll bridge added at the end."""
+    return page + SCROLL_BRIDGE
+
+
 def parse_host(header: str | None) -> tuple[bool, str | None]:
     """Read a ``Host`` header. Returns ``(allowed, project name)``.
 
@@ -327,14 +352,15 @@ class Handler(BaseHTTPRequestHandler):
             if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
             else:
-                self._send(200, target.read_bytes(), "text/html; charset=utf-8")
+                page = with_scroll_bridge(target.read_text())
+                self._send(200, page.encode(), "text/html; charset=utf-8")
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
                 page = project.render_document(path.removeprefix("/docs/").removesuffix(".html"))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
-                self._send(200, page.encode(), "text/html; charset=utf-8")
+                self._send(200, with_scroll_bridge(page).encode(), "text/html; charset=utf-8")
         else:
             self._not_found()
 

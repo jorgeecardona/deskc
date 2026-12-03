@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5]
+
+- Install no longer pulls the `mcp` package and its web stack (starlette, uvicorn, httpx,
+  pydantic and about 40 more). The MCP server is now plain Python. deskc needs only `pyyaml` and
+  `markdown`.
+
 ## [0.1.4]
 
 - A card with no saved position now goes to the nearest free spot, so a new document or option

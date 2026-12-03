@@ -395,7 +395,6 @@ name = "deskc"
 source = { editable = "." }
 dependencies = [
     { name = "markdown" },
-    { name = "mcp" },
     { name = "pyyaml" },
 ]
 
@@ -409,6 +408,7 @@ docs = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "mcp" },
     { name = "prodc" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
@@ -418,7 +418,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "markdown", specifier = ">=3.6" },
-    { name = "mcp", specifier = ">=2,<3" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
     { name = "mkdocs-llmstxt", marker = "extra == 'docs'", specifier = ">=0.5" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5" },
@@ -429,6 +428,7 @@ provides-extras = ["docs"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "mcp", specifier = ">=2,<3" },
     { name = "prodc", specifier = ">=0.11.4,<0.12" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.390" },
     { name = "pytest", specifier = ">=8" },

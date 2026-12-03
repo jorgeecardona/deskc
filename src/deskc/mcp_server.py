@@ -1,7 +1,8 @@
-"""MCP server for the demo board: the agent's tools on the same files the page shows.
+"""MCP server for the board: the agent's tools on the same files the page shows.
 
-Run on stdio: ``deskc mcp``. The web server (``deskc serve``) watches the files, so
-everything written here appears on every open page at once.
+Run on stdio: ``deskc mcp``. It speaks MCP (JSON-RPC 2.0, one JSON message per line) with the
+standard library only. The board server watches the files, so everything written here appears
+on every open page at once.
 
 The agent proposes options and writes documents. It never chooses an option: that is the
 person's decision, and ``choose`` is not a tool here.
@@ -9,16 +10,13 @@ person's decision, and ``choose`` is not a tool here.
 
 from __future__ import annotations
 
-from collections.abc import Generator
-from contextlib import contextmanager
-from dataclasses import asdict
-from typing import Any
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from typing import Any, TextIO, cast
 
-from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
-
-from deskc import store
+from deskc import __version__, store
 from deskc.log import LOG
 
 INSTRUCTIONS = """\
@@ -30,23 +28,50 @@ A shared board of design options and documents. People watch it live in a browse
 - Never ask to choose an option for the person. You cannot.
 """
 
-_READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
-_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+# Protocol revisions this server answers, newest first. A client that asks for another one is
+# answered with the newest here, and it decides whether it can use it.
+PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+# JSON-RPC error codes.
+PARSE_ERROR = -32700
+INVALID_REQUEST = -32600
+METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
+
+_STR = {"type": "string"}
+_STR_LIST = {"type": "array", "items": _STR}
 
 
-@contextmanager
-def refuse_bad_input() -> Generator[None]:
-    """Turn a store error into a tool error, so the agent reads the reason."""
-    try:
-        yield
-    except (ValueError, KeyError, FileNotFoundError) as exc:
-        raise ToolError(str(exc) or exc.__class__.__name__) from exc
+@dataclass(frozen=True)
+class Tool:
+    """One tool: what the agent sees (name, description, schema) and the function it runs."""
+
+    name: str
+    description: str
+    properties: dict[str, dict[str, Any]]
+    required: tuple[str, ...]
+    run: Callable[..., Any]
+    read_only: bool
+
+    def listing(self) -> dict[str, Any]:
+        """The entry for ``tools/list``."""
+        return {
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": {
+                "type": "object",
+                "properties": self.properties,
+                "required": list(self.required),
+                "additionalProperties": False,
+            },
+            "annotations": {
+                "readOnlyHint": self.read_only,
+                "destructiveHint": False,
+                "openWorldHint": False,
+            },
+        }
 
 
-server = MCPServer("design-demo", version="0.0.0", instructions=INSTRUCTIONS)
-
-
-@server.tool(annotations=_READ)
 def list_artifacts() -> dict[str, Any]:
     """The designs (with their options) and the documents on the board."""
     LOG.info("agent listed the board")
@@ -56,7 +81,6 @@ def list_artifacts() -> dict[str, Any]:
     }
 
 
-@server.tool(annotations=_READ)
 def get_choices() -> list[dict[str, Any]]:
     """For each design: the option a person chose (or None) and the state of every option."""
     LOG.info("agent read the choices")
@@ -66,24 +90,19 @@ def get_choices() -> list[dict[str, Any]]:
     ]
 
 
-@server.tool(annotations=_READ)
 def read_document(slug: str) -> str:
     """The markdown of one document."""
     LOG.info("agent read document %s", slug)
-    with refuse_bad_input():
-        return store.read_document(slug)
+    return store.read_document(slug)
 
 
-@server.tool(annotations=_WRITE)
 def write_document(slug: str, markdown: str, title: str | None = None) -> str:
     """Create or replace a document. Its place on the canvas is kept."""
     LOG.info("agent wrote document %s", slug)
-    with refuse_bad_input():
-        store.write_document(slug, markdown, title)
+    store.write_document(slug, markdown, title)
     return f"wrote document {slug}"
 
 
-@server.tool(annotations=_WRITE)
 def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     design: str,
     option_id: str,
@@ -98,11 +117,172 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     Pass ``view`` (for example ``web:/sales/invoices``) and ``title`` to create a new design.
     """
     LOG.info("agent proposed option %s in design %s", option_id, design)
-    with refuse_bad_input():
-        store.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
+    store.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
     return f"wrote option {option_id} of design {design}"
 
 
-def run() -> None:
-    """Serve the tools on stdio."""
-    server.run("stdio")
+TOOLS: dict[str, Tool] = {
+    t.name: t
+    for t in (
+        Tool(
+            "list_artifacts",
+            "The designs (with their options) and the documents on the board.",
+            {},
+            (),
+            list_artifacts,
+            read_only=True,
+        ),
+        Tool(
+            "get_choices",
+            "For each design: the option a person chose (or null) and the state of every option.",
+            {},
+            (),
+            get_choices,
+            read_only=True,
+        ),
+        Tool(
+            "read_document",
+            "The markdown of one document.",
+            {"slug": _STR},
+            ("slug",),
+            read_document,
+            read_only=True,
+        ),
+        Tool(
+            "write_document",
+            "Create or replace a document. Its place on the canvas is kept.",
+            {"slug": _STR, "markdown": _STR, "title": _STR},
+            ("slug", "markdown"),
+            write_document,
+            read_only=False,
+        ),
+        Tool(
+            "propose_option",
+            "Add or replace one design option as a full HTML page. Pass view (for example "
+            "web:/sales/invoices) and title to create a new design.",
+            {
+                "design": _STR,
+                "option_id": _STR,
+                "html": _STR,
+                "note": _STR,
+                "serves": _STR_LIST,
+                "view": _STR,
+                "title": _STR,
+            },
+            ("design", "option_id", "html", "note"),
+            propose_option,
+            read_only=False,
+        ),
+    )
+}
+
+
+class RpcError(Exception):
+    """A JSON-RPC error answer."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _check_arguments(tool: Tool, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (parsed JSON)
+    """Return the arguments, or raise a tool error that tells the agent what is wrong."""
+    if not isinstance(arguments, dict):
+        msg = "arguments must be an object"
+        raise ValueError(msg)  # noqa: TRY004 (shown to the agent as a tool error)
+    args = cast("dict[str, Any]", arguments)
+    for name in tool.required:
+        if name not in args:
+            msg = f"missing argument: {name}"
+            raise ValueError(msg)
+    for name, value in args.items():
+        schema = tool.properties.get(name)
+        if schema is None:
+            msg = f"unknown argument: {name}"
+            raise ValueError(msg)
+        if schema["type"] == "string" and not isinstance(value, str):
+            msg = f"argument {name} must be a string"
+            raise ValueError(msg)
+        if schema["type"] == "array" and not (
+            isinstance(value, list) and all(isinstance(v, str) for v in cast("list[Any]", value))
+        ):
+            msg = f"argument {name} must be a list of strings"
+            raise ValueError(msg)
+    return args
+
+
+def call_tool(name: str, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (parsed JSON)
+    """Run a tool and return the ``tools/call`` result.
+
+    A refused input (bad name, missing file) is a result with ``isError`` set, so the agent
+    reads the reason. An unknown tool is a protocol error.
+    """
+    tool = TOOLS.get(name)
+    if tool is None:
+        raise RpcError(INVALID_PARAMS, f"unknown tool: {name}")
+    try:
+        output = tool.run(**_check_arguments(tool, arguments))
+    except (ValueError, KeyError, FileNotFoundError) as exc:
+        text, is_error = str(exc) or exc.__class__.__name__, True
+    else:
+        text, is_error = (output if isinstance(output, str) else json.dumps(output)), False
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def handle(method: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Return the result of one request, or raise ``RpcError``."""
+    if method == "initialize":
+        asked = params.get("protocolVersion")
+        return {
+            "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": "deskc", "version": __version__},
+            "instructions": INSTRUCTIONS,
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [t.listing() for t in TOOLS.values()]}
+    if method == "tools/call":
+        return call_tool(params.get("name", ""), params.get("arguments", {}))
+    raise RpcError(METHOD_NOT_FOUND, f"method not found: {method}")
+
+
+def answer(line: str) -> dict[str, Any] | None:
+    """Return the JSON-RPC answer to one incoming line, or None when no answer is due."""
+    try:
+        loaded: Any = json.loads(line)
+    except json.JSONDecodeError:
+        return {"jsonrpc": "2.0", "id": None, "error": _error(PARSE_ERROR, "invalid JSON")}
+    if not isinstance(loaded, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": _error(INVALID_REQUEST, "not an object")}
+    message = cast("dict[str, Any]", loaded)
+    method = message.get("method")
+    if not isinstance(method, str):
+        return None  # a response from the client: nothing to answer
+    if "id" not in message:
+        return None  # a notification, such as notifications/initialized
+    params = message.get("params")
+    try:
+        result = handle(method, cast("dict[str, Any]", params) if isinstance(params, dict) else {})
+    except RpcError as exc:
+        return {"jsonrpc": "2.0", "id": message["id"], "error": _error(exc.code, exc.message)}
+    return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+
+def _error(code: int, message: str) -> dict[str, Any]:
+    return {"code": code, "message": message}
+
+
+def run(stdin: TextIO | None = None, stdout: TextIO | None = None) -> None:
+    """Serve the tools on stdio until the client closes it."""
+    source = stdin or sys.stdin
+    sink = stdout or sys.stdout
+    for line in source:
+        if not line.strip():
+            continue
+        reply = answer(line)
+        if reply is not None:
+            sink.write(json.dumps(reply) + "\n")
+            sink.flush()

@@ -78,6 +78,10 @@ def free_port(start: int) -> int:
     """Return the first port from ``start`` that nothing listens on."""
     for port in range(start, start + PORTS_TRIED):
         with socket.socket() as probe:
+            if sys.platform != "win32":
+                # The server binds this way, so a port in TIME_WAIT counts as free. Without it a
+                # restarted board would move to the next port and break the bookmark.
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind(("127.0.0.1", port))
             except OSError:

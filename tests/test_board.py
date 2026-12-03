@@ -1,6 +1,7 @@
 """The board is its own process: it starts once, stays up, and is found again."""
 
 import json
+import socket
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -27,11 +28,23 @@ def test_the_port_of_a_folder_is_stable_and_differs_between_folders(tmp_path: Pa
 
 def test_free_port_skips_a_taken_one() -> None:
     first = board.free_port(board.FIRST_PORT)
-    import socket
-
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", first))
+        taken.listen()
         assert board.free_port(first) != first
+
+
+def test_free_port_reuses_a_port_in_time_wait() -> None:
+    first = board.free_port(board.FIRST_PORT)
+    with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(("127.0.0.1", first))
+        server.listen()
+        client = socket.create_connection(("127.0.0.1", first))
+        peer, _ = server.accept()
+        peer.close()  # the side that closes first keeps the port in TIME_WAIT
+        client.close()
+    assert board.free_port(first) == first
 
 
 def test_ensure_starts_one_board_and_reuses_it(folder: Path) -> None:

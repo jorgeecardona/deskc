@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.9]
+
+- A restarted board keeps its port. It used to move to the next port when the old one was still
+  in TIME_WAIT.
+
 ## [0.1.8]
 
 - A board that is older than the installed deskc is restarted by the agent's next tool call, so an

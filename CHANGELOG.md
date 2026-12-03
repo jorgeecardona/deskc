@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7]
+
+- The page shows where the agent is: a cursor with its last action on the card it worked on, an
+  outline on that card, and a chip in the header. A page that opens later sees it too.
+- New agent tool `point_at`: the agent shows which card it is looking at before it changes it.
+- New contents list on the left: designs with their options, and documents. Click one to jump
+  to it. The Contents button hides it.
+
 ## [0.1.6]
 
 - The board is its own background process. It keeps running when an agent exits, and the agent's

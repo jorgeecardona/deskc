@@ -11,6 +11,7 @@ person's decision, and ``choose`` is not a tool here.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -38,6 +39,25 @@ PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+
+AGENT_ID = f"agent-{os.getpid()}"
+AGENT_NAME = os.environ.get("DESKC_AGENT", "Claude")
+AGENT_COLOR = "#d9772b"
+
+
+def show(target: str | None, action: str) -> None:
+    """Tell the board where the agent is and what it just did. The page draws it as a cursor."""
+    boards.tell(
+        store.ROOT,
+        {
+            "id": AGENT_ID,
+            "name": AGENT_NAME,
+            "color": AGENT_COLOR,
+            "target": target,
+            "action": action,
+        },
+    )
+
 
 _STR = {"type": "string"}
 _STR_LIST = {"type": "array", "items": _STR}
@@ -76,6 +96,7 @@ class Tool:
 def list_artifacts() -> dict[str, Any]:
     """The designs (with their options) and the documents on the board."""
     LOG.info("agent listed the board")
+    show(None, "looking at the board")
     running = boards.read(store.ROOT)
     return {
         "board": running.url if running is not None and boards.answers(running) else None,
@@ -87,6 +108,7 @@ def list_artifacts() -> dict[str, Any]:
 def get_choices() -> list[dict[str, Any]]:
     """For each design: the option a person chose (or None) and the state of every option."""
     LOG.info("agent read the choices")
+    show(None, "reading your choices")
     return [
         {"design": d.slug, "chosen": d.chosen, "states": {o.id: o.state for o in d.options}}
         for d in store.load_designs()
@@ -96,13 +118,16 @@ def get_choices() -> list[dict[str, Any]]:
 def read_document(slug: str) -> str:
     """The markdown of one document."""
     LOG.info("agent read document %s", slug)
-    return store.read_document(slug)
+    text = store.read_document(slug)
+    show(f"doc/{slug}", f"reading {slug}")
+    return text
 
 
 def write_document(slug: str, markdown: str, title: str | None = None) -> str:
     """Create or replace a document. Its place on the canvas is kept."""
     LOG.info("agent wrote document %s", slug)
     store.write_document(slug, markdown, title)
+    show(f"doc/{slug}", f"wrote {slug}")
     return f"wrote document {slug}"
 
 
@@ -121,7 +146,18 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     """
     LOG.info("agent proposed option %s in design %s", option_id, design)
     store.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
+    show(f"{design}/{option_id}", f"proposed option {option_id}")
     return f"wrote option {option_id} of design {design}"
+
+
+def point_at(target: str, note: str) -> str:
+    """Show on the board that the agent is looking at a card, with a short note."""
+    if "/" not in target:
+        msg = "target is 'design/option' for an option or 'doc/slug' for a document"
+        raise ValueError(msg)
+    LOG.info("agent pointed at %s: %s", target, note)
+    show(target, note)
+    return f"pointed at {target}"
 
 
 TOOLS: dict[str, Tool] = {
@@ -175,6 +211,15 @@ TOOLS: dict[str, Tool] = {
             ("design", "option_id", "html", "note"),
             propose_option,
             read_only=False,
+        ),
+        Tool(
+            "point_at",
+            "Show on the board that you are looking at a card, before you change it. target is "
+            "design/option (for example web-sales-invoices/b) or doc/slug. note is a few words.",
+            {"target": _STR, "note": _STR},
+            ("target", "note"),
+            point_at,
+            read_only=True,
         ),
     )
 }

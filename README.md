@@ -87,6 +87,7 @@ product/docs/<document>.md        markdown, optional front matter: title, x, y
 - `get_choices`: what a person chose, and the state of every option.
 - `propose_option`: add or replace one option as a full HTML page.
 - `read_document`, `write_document`: markdown documents.
+- `point_at`: show on the board which card the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.
 

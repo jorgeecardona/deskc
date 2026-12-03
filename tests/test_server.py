@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from deskc import store
-from deskc.server import Hub, make_server
+from deskc.server import Hub, agent_message, make_server
 
 PAGE = "<!doctype html><p>hello</p>"
 
@@ -47,3 +47,35 @@ def test_a_taken_port_gives_no_second_server() -> None:
     assert first is not None
     assert make_server(first.server_address[1]) is None
     first.server_close()
+
+
+def test_a_page_that_opens_later_sees_where_the_agent_is() -> None:
+    hub = Hub()
+    seen = hub.subscribe()
+    hub.set_agent(
+        agent_message({"id": "a1", "name": "Claude", "color": "#d9772b", "action": "reading"})
+    )
+    assert seen.get_nowait()["action"] == "reading"
+    (known,) = hub.agents_now()
+    assert known["name"] == "Claude"
+    assert known["age"] >= 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"id": "a", "name": "n", "color": "c"},
+        {"id": "a", "name": "n", "color": "c", "action": 1},
+    ],
+)
+def test_an_agent_message_needs_text_fields(body: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="non-empty strings"):
+        agent_message(body)
+
+
+def test_an_agent_message_cuts_long_text() -> None:
+    long = "x" * 500
+    message = agent_message({"id": "a", "name": "n", "color": "c", "action": long, "target": "d/a"})
+    assert len(message["action"]) == 80
+    assert message["target"] == "d/a"

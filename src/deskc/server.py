@@ -39,6 +39,7 @@ class Hub:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._subscribers: list[queue.Queue[dict[str, Any]]] = []
+        self._agents: dict[str, tuple[float, dict[str, Any]]] = {}
 
     def subscribe(self) -> queue.Queue[dict[str, Any]]:
         q: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -49,6 +50,17 @@ class Hub:
     def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
         with self._lock:
             self._subscribers.remove(q)
+
+    def set_agent(self, message: dict[str, Any]) -> None:
+        """Remember where an agent is, so a page that opens later sees it, and tell open pages."""
+        with self._lock:
+            self._agents[message["id"]] = (time.time(), message)
+        self.publish(message)
+
+    def agents_now(self) -> list[dict[str, Any]]:
+        """Each known agent's last message, with ``age`` in seconds."""
+        with self._lock:
+            return [{**m, "age": round(time.time() - at, 1)} for at, m in self._agents.values()]
 
     def count(self) -> int:
         with self._lock:
@@ -82,6 +94,19 @@ API: dict[str, Callable[[], object]] = {
     "/api/designs": lambda: [asdict(d) for d in store.load_designs()],
     "/api/docs": lambda: [asdict(d) for d in store.load_documents()],
 }
+
+
+def agent_message(body: dict[str, Any]) -> dict[str, Any]:
+    """Return the ``agent`` message for a posted body. Raises ``ValueError`` if it is invalid."""
+    fields = {key: body.get(key) for key in ("id", "name", "color", "action")}
+    if not all(isinstance(v, str) and v for v in fields.values()):
+        msg = "id, name, color and action must be non-empty strings"
+        raise ValueError(msg)
+    target = body.get("target")
+    if target is not None and not isinstance(target, str):
+        msg = "target must be a string or null"
+        raise ValueError(msg)
+    return {"type": "agent", **{k: str(v)[:80] for k, v in fields.items()}, "target": target}
 
 
 def _terminate(signum: int, frame: FrameType | None) -> None:
@@ -136,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             self._not_found()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/choose", "/api/move", "/api/presence"):
+        if self.path not in ("/api/choose", "/api/move", "/api/presence", "/api/agent"):
             self._not_found()
             return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
@@ -152,6 +177,8 @@ class Handler(BaseHTTPRequestHandler):
                     body["design"], body["option"], round(body["x"]), round(body["y"])
                 )
                 LOG.info("person moved option %s of design %s", body["option"], body["design"])
+            elif self.path == "/api/agent":
+                HUB.set_agent(agent_message(body))
             else:
                 HUB.publish({"type": "presence", **body})
         except (KeyError, ValueError, FileNotFoundError):
@@ -166,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         q = HUB.subscribe()
+        for known in HUB.agents_now():
+            q.put(known)
         who = self.client_address[0] + ":" + str(self.client_address[1])
         LOG.info("page connected from %s (%d open)", who, HUB.count())
         try:

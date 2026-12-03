@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 FIRST_PORT = 8765
 PORT_SPREAD = 1000
@@ -159,6 +159,25 @@ def ensure(root: Path, port: int | None = None) -> Board:
         time.sleep(0.1)
     msg = f"the board did not start in {START_SECONDS:g} s; see {log_path(root)}"
     raise TimeoutError(msg)
+
+
+def tell(root: Path, message: dict[str, Any]) -> None:
+    """Post ``message`` to the board of ``root`` as an agent update. Never raises.
+
+    The board only shows it. A board that is down loses nothing that matters.
+    """
+    board = read(root)
+    if board is None:
+        return
+    request = Request(  # noqa: S310
+        f"{board.url}/api/agent",
+        data=json.dumps(message).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        urlopen(request, timeout=PING_SECONDS).close()  # noqa: S310
+    except (URLError, OSError, ValueError):
+        return
 
 
 def stop(root: Path) -> bool:

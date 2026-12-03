@@ -16,7 +16,22 @@
   button { font:inherit; border:1px solid var(--accent); color:var(--accent); background:#fff;
            border-radius:6px; padding:4px 10px; cursor:pointer; }
   button:hover { background:var(--accent); color:#fff; }
-  #viewport { position:absolute; inset:48px 0 0 0; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
+  #side { position:fixed; left:0; top:48px; bottom:0; width:240px; z-index:9; background:#fff;
+          border-right:1px solid var(--line); overflow:auto; padding:10px 10px 40px; }
+  body.side-closed #side { display:none; }
+  #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
+  #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
+                color:var(--ink); background:none; }
+  #side .item:hover { background:#eef1f8; color:var(--ink); }
+  #side .item small { display:block; color:var(--mute); font-size:11px; }
+  #side .opts { display:flex; gap:4px; padding:0 8px 6px; flex-wrap:wrap; }
+  #side .opts button { padding:0 7px; font-size:12px; border-color:var(--line); color:var(--ink); }
+  #side .opts button.chosen { border-color:#2e9e5b; background:#dff5e6; }
+  #side .opts button.rejected { opacity:.5; }
+  #side .agent { padding:5px 8px; border-radius:6px; font-size:12px; }
+  #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
+  #viewport { position:absolute; inset:48px 0 0 240px; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
               cursor:grab; touch-action:none; }
   #viewport.panning { cursor:grabbing; }
   #viewport, #viewport * { user-select:none; -webkit-user-select:none; }
@@ -45,14 +60,19 @@
   .cursor svg { display:block; }
   .cursor span { position:absolute; left:14px; top:14px; color:#fff; font-size:11px; padding:1px 6px;
                  border-radius:6px; white-space:nowrap; }
-  #hint { position:fixed; left:16px; bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
+  body.side-closed #viewport { left:0; }
+  .cursor.agent { transition:transform .8s cubic-bezier(.2,.8,.2,1), opacity .4s; }
+  .card.agent-here { box-shadow:0 0 0 3px var(--agent-color, #d9772b), 0 10px 28px #0002; }
+  #hint { position:fixed; left:256px; bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
 </style>
 <header>
+  <button id="toggle-side" title="Show or hide the contents">Contents</button>
   <h1>Design board</h1>
   <div id="people"></div>
   <button id="fit">Fit</button>
   <span id="live" class="off">connecting</span>
 </header>
+<nav id="side"></nav>
 <div id="viewport"><div id="world"></div></div>
 <div id="hint">Drag a card by its header. Drag the background to pan. Scroll to zoom. Double-click a card to use its page.</div>
 <script>
@@ -120,6 +140,8 @@ function sync() {
   for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
   placeLoose();
   layoutLabels();
+  renderSide();
+  placeAgents();
 }
 
 function makeCard(d, o) {
@@ -241,6 +263,7 @@ function setCardPos(c, x, y) {
   if (c.kind === "doc") c.doc = { ...c.doc, x, y };
   else c.o = { ...c.o, x, y };
   layoutLabels();
+  placeAgents();
 }
 
 function reloadFrame(file) {
@@ -345,6 +368,112 @@ function fit() {
 }
 document.getElementById("fit").onclick = fit;
 
+// ---------- contents list ----------
+function focusOn(keys) {
+  const cs = keys.map(k => cards.get(k)).filter(Boolean);
+  if (!cs.length) return;
+  const x0 = Math.min(...cs.map(c => c.x)), y0 = Math.min(...cs.map(c => c.y)) - 50;
+  const x1 = Math.max(...cs.map(c => c.x + (c.kind === "doc" ? 524 : 424)));
+  const y1 = Math.max(...cs.map(c => c.y + (c.kind === "doc" ? 440 : 400)));
+  const r = viewport.getBoundingClientRect();
+  const z = Math.min(1, r.width / (x1 - x0 + 120), r.height / (y1 - y0 + 120));
+  view.z = z;
+  view.x = (r.width - (x1 - x0) * z) / 2 - x0 * z;
+  view.y = (r.height - (y1 - y0) * z) / 2 - y0 * z;
+  world.style.transition = "transform .35s ease";
+  applyView();
+  setTimeout(() => { world.style.transition = ""; }, 400);
+  for (const c of cs) {
+    c.el.classList.add("flash");
+    setTimeout(() => c.el.classList.remove("flash"), 900);
+  }
+}
+
+function sideButton(label, sub, onclick) {
+  const b = document.createElement("button");
+  b.className = "item";
+  b.textContent = label;
+  if (sub) { const m = document.createElement("small"); m.textContent = sub; b.append(m); }
+  b.onclick = onclick;
+  return b;
+}
+
+function renderSide() {
+  const side = document.getElementById("side");
+  const parts = [];
+  const agents = [...users.values()].filter(u => u.agent);
+  if (agents.length) {
+    const h = document.createElement("h2"); h.textContent = "Agents"; parts.push(h);
+    for (const u of agents) {
+      const a = document.createElement("div");
+      a.className = "agent";
+      a.innerHTML = `<span class="dot" style="background:${u.color}"></span>`;
+      a.append(document.createTextNode(`${u.name} · ${u.action}`));
+      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => focusOn([u.target]); }
+      parts.push(a);
+    }
+  }
+  const dh = document.createElement("h2"); dh.textContent = `Designs (${designs.length})`; parts.push(dh);
+  if (!designs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
+  for (const d of designs) {
+    parts.push(sideButton(d.title, d.view, () => focusOn(d.options.map(o => key(d, o)))));
+    const row = document.createElement("div");
+    row.className = "opts";
+    for (const o of d.options) {
+      const b = document.createElement("button");
+      b.textContent = o.id.toUpperCase();
+      b.className = o.state;
+      b.title = `${o.state}: ${o.note}`;
+      b.onclick = () => focusOn([key(d, o)]);
+      row.append(b);
+    }
+    parts.push(row);
+  }
+  const th = document.createElement("h2"); th.textContent = `Documents (${docs.length})`; parts.push(th);
+  if (!docs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
+  for (const doc of docs) parts.push(sideButton(doc.title, doc.slug + ".md", () => focusOn(["doc/" + doc.slug])));
+  side.replaceChildren(...parts);
+}
+document.getElementById("toggle-side").onclick = () => document.body.classList.toggle("side-closed");
+
+// ---------- agents: where they are and what they just did ----------
+const AGENT_IDLE_MS = 60000;
+const AGENT_GONE_MS = 600000;
+
+function placeAgent(u) {
+  const c = u.target && cards.get(u.target);
+  if (c) { u.x = c.x + (c.kind === "doc" ? 440 : 340); u.y = c.y + 8; }
+  else if (u.x == null) { u.x = 24; u.y = 8; }
+  u.el.style.transform = `translate(${u.x}px, ${u.y}px)`;
+  for (const [k, card] of cards) {
+    if (card.agentColor === u.color && k !== u.target) { card.el.classList.remove("agent-here"); card.agentColor = null; }
+  }
+  if (c) {
+    c.el.style.setProperty("--agent-color", u.color);
+    c.el.classList.add("agent-here");
+    c.agentColor = u.color;
+  }
+}
+
+function placeAgents() { for (const u of users.values()) if (u.agent) placeAgent(u); }
+
+function onAgent(m) {
+  let u = users.get(m.id);
+  if (!u) {
+    const el = document.createElement("div");
+    el.className = "cursor agent";
+    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 16 16"><path d="M1 1l5 13 2-5 5-2z" fill="${m.color}" stroke="#fff"/></svg><span style="background:${m.color}"></span>`;
+    world.append(el);
+    u = { el, agent: true };
+    users.set(m.id, u);
+  }
+  Object.assign(u, { name: m.name, color: m.color, action: m.action, target: m.target, seen: Date.now() - (m.age ?? 0) * 1000 });
+  u.el.querySelector("span").textContent = `${m.name} · ${m.action}`;
+  placeAgent(u);
+  renderPeople();
+  renderSide();
+}
+
 // ---------- other people: cursors and live drags ----------
 function onPresence(m) {
   if (m.id === me.id) return;
@@ -381,7 +510,7 @@ function renderPeople() {
     const s = document.createElement("span");
     s.className = "chip";
     s.style.background = u.color;
-    s.textContent = u.name;
+    s.textContent = u.agent ? `${u.name} · ${u.action}` : u.name;
     return s;
   }));
 }
@@ -389,9 +518,17 @@ function renderPeople() {
 setInterval(() => {
   let changed = false;
   for (const [id, u] of users) {
-    if (Date.now() - u.seen > 8000) { u.el.remove(); users.delete(id); changed = true; }
+    const age = Date.now() - u.seen;
+    if (u.agent) {
+      u.el.style.opacity = age > AGENT_IDLE_MS ? 0.45 : 1;
+      if (age > AGENT_GONE_MS) {
+        const c = u.target && cards.get(u.target);
+        if (c) c.el.classList.remove("agent-here");
+        u.el.remove(); users.delete(id); changed = true;
+      }
+    } else if (age > 8000) { u.el.remove(); users.delete(id); changed = true; }
   }
-  if (changed) renderPeople();
+  if (changed) { renderPeople(); renderSide(); }
 }, 2000);
 
 // ---------- live connection ----------
@@ -402,6 +539,7 @@ function connect() {
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "presence") onPresence(m);
+    else if (m.type === "agent") onAgent(m);
     else if (m.type === "file") {
       if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
       else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.md$/, "")); refresh(); }

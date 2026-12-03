@@ -48,6 +48,7 @@ def test_tools_list_has_no_choose_tool() -> None:
     assert sorted(names) == [
         "get_choices",
         "list_artifacts",
+        "point_at",
         "propose_option",
         "read_document",
         "write_document",

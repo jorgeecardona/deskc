@@ -59,3 +59,13 @@ def test_a_board_of_another_folder_is_not_mine(folder: Path, tmp_path: Path) -> 
     other = board.ensure(folder)
     stranger = board.Board(str(tmp_path / "else"), other.port, other.pid, other.version)
     assert not board.answers(stranger)
+
+
+def test_tell_reaches_the_board_and_is_silent_when_there_is_none(folder: Path) -> None:
+    message = {"id": "a", "name": "n", "color": "#000", "action": "x", "target": None}
+    board.tell(folder, message)  # no board yet: nothing happens, nothing raises
+    running = board.ensure(folder)
+    board.tell(folder, message)
+    with urllib.request.urlopen(f"{running.url}/events", timeout=2) as stream:  # noqa: S310
+        first = stream.readline().decode()
+    assert '"type": "agent"' in first

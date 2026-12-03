@@ -43,14 +43,14 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
    cp -r examples/product ./product
    ```
 
-2. Install the MCP server in Claude Code. Run this in the folder that holds `product/`:
+2. Add the MCP server to the project. Run this in the folder that holds `product/`:
 
    ```bash
-   claude mcp add --scope project deskc -- uvx deskc mcp
+   uvx deskc install
    ```
 
-   Other agents: put `{"mcpServers": {"deskc": {"command": "uvx", "args": ["deskc", "mcp"]}}}` in
-   `.mcp.json`.
+   It writes `.mcp.json` and keeps the servers already there. Claude Code also accepts
+   `claude mcp add --scope project deskc -- uvx deskc mcp`.
 3. Start the agent. `deskc mcp` also starts the board and logs its URL to stderr.
 4. Open http://127.0.0.1:8765. Drag a card by its header. Double-click a page to interact with it.
 5. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.

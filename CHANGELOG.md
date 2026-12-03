@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3]
+
+- `deskc install` adds deskc to `.mcp.json` and keeps the other servers.
+
 ## [0.1.2]
 
 - `deskc serve` and `deskc mcp` log to stderr: where the board is, pages that join and leave, file

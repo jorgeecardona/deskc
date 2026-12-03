@@ -49,8 +49,9 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
    uvx deskc install
    ```
 
-   It writes `.mcp.json` and keeps the servers already there. Claude Code also accepts
-   `claude mcp add --scope project deskc -- uvx deskc mcp`.
+   It writes `.mcp.json` (with `uvx deskc@latest mcp`, so each start checks for a newer deskc) and
+   keeps the servers already there. Run it again in a project to move its old entry to `@latest`. Claude Code also accepts
+   `claude mcp add --scope project deskc -- uvx deskc@latest mcp`.
 3. Start the agent. `deskc mcp` starts the hub, a background process, and adds your project to it.
 4. Run `deskc open`. It prints the address of the board and opens it in your browser.
 5. Drag a card by its header. Double-click a page to interact with it.

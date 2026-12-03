@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.12]
+
+- `deskc install` writes `uvx deskc@latest mcp`. Plain `uvx deskc mcp` keeps the first version it
+  cached, so agents kept running old deskc. Run `deskc install` again in a project to update its
+  entry.
+
 ## [0.1.11]
 
 - The mouse wheel over a card scrolls the page inside it. Zoom is on the background, on a card

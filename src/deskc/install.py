@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
-SERVER: dict[str, Any] = {"command": "uvx", "args": ["deskc", "mcp"]}
+# ``@latest`` makes uvx check for a newer deskc at each start. Without it uvx keeps the first
+# version it cached, and an agent keeps running old code.
+SERVER: dict[str, Any] = {"command": "uvx", "args": ["deskc@latest", "mcp"]}
 
 
 def merged(existing: dict[str, Any]) -> dict[str, Any]:

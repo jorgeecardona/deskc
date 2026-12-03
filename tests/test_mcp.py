@@ -14,7 +14,7 @@ PAGE = "<!doctype html><p>hello</p>"
 async def _session_run(root: Path) -> tuple[list[str], str, bool, str]:
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-c", "from deskc.cli import main; main()", "--root", str(root), "mcp"],
+        args=["-c", "from deskc.cli import main; main()", "--root", str(root), "mcp", "--no-board"],
     )
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         await session.initialize()

@@ -152,6 +152,22 @@ class Handler(BaseHTTPRequestHandler):
             HUB.unsubscribe(q)
 
 
+def start(port: int = 8765) -> ThreadingHTTPServer | None:
+    """Start the board in background threads and return its server.
+
+    Returns None when the port is already taken, for example by another agent's ``deskc mcp``
+    that serves the same board.
+    """
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        return None
+    server.daemon_threads = True
+    threading.Thread(target=watch_files, daemon=True).start()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 def serve(port: int = 8765) -> None:
     """Serve the board on ``127.0.0.1`` until interrupted."""
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from deskc import store
-from deskc.server import Hub
+from deskc.server import Hub, start
 
 PAGE = "<!doctype html><p>hello</p>"
 
@@ -40,3 +40,11 @@ def test_a_changed_file_is_seen_by_the_watcher(
     after = store.snapshot()
     changed = {name for name in after if after[name] != before.get(name)}
     assert changed == {"designs/home.yaml", "designs/home/a.html"}
+
+
+def test_start_serves_once_per_port() -> None:
+    first = start(0)
+    assert first is not None
+    port = first.server_address[1]
+    assert start(port) is None
+    first.shutdown()

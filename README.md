@@ -37,21 +37,27 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
 
 ## Quickstart
 
-1. From a clone of this repo, copy the sample into a folder and serve it:
+1. From a clone of this repo, copy the sample into a folder:
 
    ```bash
    cp -r examples/product ./product
-   deskc serve
    ```
 
-2. Open http://127.0.0.1:8765. Drag a card by its header. Double-click a page to interact with it.
-3. Give your agent the MCP server. Put this in `.mcp.json`:
+2. Install the MCP server in Claude Code. Run this in the folder that holds `product/`:
 
-   ```json
-   {"mcpServers": {"deskc": {"command": "deskc", "args": ["mcp"]}}}
+   ```bash
+   claude mcp add --scope project deskc -- uvx deskc mcp
    ```
 
-4. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
+   Other agents: put `{"mcpServers": {"deskc": {"command": "uvx", "args": ["deskc", "mcp"]}}}` in
+   `.mcp.json`.
+3. Start the agent. `deskc mcp` also starts the board and logs its URL to stderr.
+4. Open http://127.0.0.1:8765. Drag a card by its header. Double-click a page to interact with it.
+5. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
+
+Several agents can run `deskc mcp` at once. The first one starts the board. The others only serve
+tools, and all of them write the same files. Use `deskc mcp --port N` to change the port and
+`deskc mcp --no-board` to serve only the tools. `deskc serve` runs the board alone.
 
 ## Files
 

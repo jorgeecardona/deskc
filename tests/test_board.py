@@ -29,6 +29,7 @@ def test_the_port_of_a_folder_is_stable_and_differs_between_folders(tmp_path: Pa
 def test_free_port_skips_a_taken_one() -> None:
     first = board.free_port(board.FIRST_PORT)
     with socket.socket() as taken:
+        taken.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         taken.bind(("127.0.0.1", first))
         taken.listen()
         assert board.free_port(first) != first

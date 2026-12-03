@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6]
+
+- The board is its own background process. It keeps running when an agent exits, and the agent's
+  tools start it again if it stopped.
+- One port per project folder, the same every time. State and logs are in
+  `~/.local/state/deskc/`.
+- New `deskc open` (start the board and open it) and `deskc stop`. `list_artifacts` returns the
+  board address.
+
 ## [0.1.5]
 
 - Install no longer pulls the `mcp` package and its web stack (starlette, uvicorn, httpx,

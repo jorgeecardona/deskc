@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, TextIO, cast
 
 from deskc import __version__, store
+from deskc import board as boards
 from deskc.log import LOG
 
 INSTRUCTIONS = """\
@@ -75,7 +76,9 @@ class Tool:
 def list_artifacts() -> dict[str, Any]:
     """The designs (with their options) and the documents on the board."""
     LOG.info("agent listed the board")
+    running = boards.read(store.ROOT)
     return {
+        "board": running.url if running is not None and boards.answers(running) else None,
         "designs": [asdict(d) for d in store.load_designs()],
         "documents": [asdict(d) for d in store.load_documents()],
     }
@@ -249,8 +252,11 @@ def handle(method: str, params: dict[str, Any]) -> dict[str, Any]:
     raise RpcError(METHOD_NOT_FOUND, f"method not found: {method}")
 
 
-def answer(line: str) -> dict[str, Any] | None:
-    """Return the JSON-RPC answer to one incoming line, or None when no answer is due."""
+def answer(line: str, before_call: Callable[[], None] | None = None) -> dict[str, Any] | None:
+    """Return the JSON-RPC answer to one incoming line, or None when no answer is due.
+
+    ``before_call`` runs before each tool call. ``run`` uses it to restart a stopped board.
+    """
     try:
         loaded: Any = json.loads(line)
     except json.JSONDecodeError:
@@ -264,6 +270,8 @@ def answer(line: str) -> dict[str, Any] | None:
     if "id" not in message:
         return None  # a notification, such as notifications/initialized
     params = message.get("params")
+    if method == "tools/call" and before_call is not None:
+        before_call()
     try:
         result = handle(method, cast("dict[str, Any]", params) if isinstance(params, dict) else {})
     except RpcError as exc:
@@ -275,14 +283,48 @@ def _error(code: int, message: str) -> dict[str, Any]:
     return {"code": code, "message": message}
 
 
-def run(stdin: TextIO | None = None, stdout: TextIO | None = None) -> None:
-    """Serve the tools on stdio until the client closes it."""
+def keep_board(port: int | None) -> Callable[[], None]:
+    """Return a function that makes sure the board of this folder runs.
+
+    It never raises: a board that cannot start must not stop the tools, because they write files
+    that the board shows later.
+    """
+    shown: list[str] = []
+
+    def keep() -> None:
+        try:
+            running = boards.ensure(store.ROOT, port)
+        except (TimeoutError, OSError) as exc:
+            LOG.warning("the board is not running: %s", exc)
+            return
+        if running.url not in shown:
+            shown[:] = [running.url]
+            LOG.info("board: %s (log: %s)", running.url, boards.log_path(store.ROOT))
+
+    return keep
+
+
+def run(
+    port: int | None = None,
+    *,
+    keep: bool = True,
+    stdin: TextIO | None = None,
+    stdout: TextIO | None = None,
+) -> None:
+    """Serve the tools on stdio until the client closes it.
+
+    With ``keep`` it starts the board of this folder if none runs, and checks it again before
+    each tool call.
+    """
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
+    before = keep_board(port) if keep else None
+    if before is not None:
+        before()
     for line in source:
         if not line.strip():
             continue
-        reply = answer(line)
+        reply = answer(line, before)
         if reply is not None:
             sink.write(json.dumps(reply) + "\n")
             sink.flush()

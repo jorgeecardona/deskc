@@ -11,17 +11,21 @@ Run: ``deskc serve`` then open http://127.0.0.1:8765 in one or more browsers.
 from __future__ import annotations
 
 import json
+import os
 import queue
+import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import FrameType
 from typing import Any
 
-from deskc import store
+from deskc import __version__, board, store
 from deskc.log import LOG
 
 STATIC = Path(__file__).parent / "static"
@@ -73,6 +77,19 @@ def watch_files() -> None:
         seen = now
 
 
+API: dict[str, Callable[[], object]] = {
+    "/api/ping": lambda: {"root": str(store.ROOT), "version": __version__},
+    "/api/designs": lambda: [asdict(d) for d in store.load_designs()],
+    "/api/docs": lambda: [asdict(d) for d in store.load_documents()],
+}
+
+
+def _terminate(signum: int, frame: FrameType | None) -> None:
+    """Turn SIGTERM into a normal exit, so the state file is removed."""
+    del signum, frame
+    sys.exit(0)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         """Log only the requests that failed."""
@@ -98,10 +115,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/":
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif path == "/api/designs":
-            self._json(200, [asdict(d) for d in store.load_designs()])
-        elif path == "/api/docs":
-            self._json(200, [asdict(d) for d in store.load_documents()])
+        elif path in API:
+            self._json(200, API[path]())
         elif path == "/events":
             self._events()
         elif path.startswith("/files/"):
@@ -181,29 +196,46 @@ def announce(port: int) -> None:
     )
 
 
-def start(port: int = 8765) -> ThreadingHTTPServer | None:
-    """Start the board in background threads and return its server.
-
-    Returns None when the port is already taken, for example by another agent's ``deskc mcp``
-    that serves the same board.
-    """
+def make_server(port: int) -> ThreadingHTTPServer | None:
+    """Bind the board to ``127.0.0.1:port``. Returns None when the port is taken."""
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     except OSError:
         return None
     server.daemon_threads = True
-    announce(port)
-    threading.Thread(target=watch_files, daemon=True).start()
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
 
-def serve(port: int = 8765) -> None:
-    """Serve the board on ``127.0.0.1`` until interrupted."""
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.daemon_threads = True
-    announce(port)
+def serve(port: int | None = None) -> None:
+    """Serve the board of ``store.ROOT`` on ``127.0.0.1`` until stopped.
+
+    Without ``port`` it takes the folder's own port (see ``board.preferred_port``). It does
+    nothing when the folder already has a running board: it prints that board's address.
+    """
+    root = store.ROOT
+    running = board.read(root)
+    if running is not None and board.answers(running):
+        LOG.info("already running at %s (pid %d)", running.url, running.pid)
+        sys.stdout.write(f"{running.url}\n")
+        return
+    wanted = port or board.free_port(board.preferred_port(root))
+    server = make_server(wanted)
+    if server is None:
+        sys.exit(f"deskc: port {wanted} is taken")
+    actual = server.server_address[1]
+    me = board.Board(str(root), actual, os.getpid(), __version__)
+    announce(actual)
+    board.write(root, me)
+    signal.signal(signal.SIGTERM, _terminate)
     threading.Thread(target=watch_files, daemon=True).start()
-    sys.stdout.write(f"http://127.0.0.1:{port}\n")
+    sys.stdout.write(f"{me.url}\n")
+    sys.stdout.flush()
     LOG.info("press Ctrl+C to stop")
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        board.remove(root, me.pid)
+        server.server_close()
+        LOG.info("stopped")

@@ -98,6 +98,6 @@ def test_run_answers_one_line_per_request() -> None:
         json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}),
     ]
     out = io.StringIO()
-    run(io.StringIO("\n".join(lines) + "\n"), out)
+    run(keep=False, stdin=io.StringIO("\n".join(lines) + "\n"), stdout=out)
     replies = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [r["id"] for r in replies] == [1, 2]

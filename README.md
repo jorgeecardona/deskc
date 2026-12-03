@@ -51,13 +51,25 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
 
    It writes `.mcp.json` and keeps the servers already there. Claude Code also accepts
    `claude mcp add --scope project deskc -- uvx deskc mcp`.
-3. Start the agent. `deskc mcp` also starts the board and logs its URL to stderr.
-4. Open http://127.0.0.1:8765. Drag a card by its header. Double-click a page to interact with it.
-5. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
+3. Start the agent. `deskc mcp` starts the board as its own background process.
+4. Run `deskc open`. It prints the address of the board and opens it in your browser.
+5. Drag a card by its header. Double-click a page to interact with it.
+6. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
 
-Several agents can run `deskc mcp` at once. The first one starts the board. The others only serve
-tools, and all of them write the same files. Use `deskc mcp --port N` to change the port and
-`deskc mcp --no-board` to serve only the tools. `deskc serve` runs the board alone.
+## The board process
+
+Each project folder has one board. It is not part of an agent, so it keeps running when the
+agent exits. Several agents in the same folder share it.
+
+- The tools check the board before each call and start it again if it stopped.
+- The port is the same every time for a folder (from 8765 up). A bookmark keeps working.
+- `deskc open` prints the address and the log file. `deskc stop` stops the board.
+- State and logs are in `~/.local/state/deskc/`.
+- `deskc serve` runs the board in the terminal instead. `deskc mcp --no-board` serves only the
+  tools.
+
+If the board is down, the agent's work is not lost: the tools write the files, and the board
+shows them when it starts.
 
 ## Files
 

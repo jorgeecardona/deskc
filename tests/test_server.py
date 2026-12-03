@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from deskc import store
-from deskc.server import Hub, start
+from deskc.server import Hub, make_server
 
 PAGE = "<!doctype html><p>hello</p>"
 
@@ -42,19 +42,8 @@ def test_a_changed_file_is_seen_by_the_watcher(
     assert changed == {"designs/home.yaml", "designs/home/a.html"}
 
 
-def test_start_serves_once_per_port() -> None:
-    first = start(0)
+def test_a_taken_port_gives_no_second_server() -> None:
+    first = make_server(0)
     assert first is not None
-    port = first.server_address[1]
-    assert start(port) is None
-    first.shutdown()
-
-
-def test_start_logs_where_the_board_is(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO", logger="deskc")
-    running = start(0)
-    assert running is not None
-    running.shutdown()
-    text = caplog.text
-    assert "board: http://127.0.0.1:" in text
-    assert "watching" in text
+    assert make_server(first.server_address[1]) is None
+    first.server_close()

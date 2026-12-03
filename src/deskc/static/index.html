@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Design board</title>
+<title>deskc</title>
 <style>
   :root { --line:#e3e6ec; --ink:#1d2433; --mute:#5b6477; --accent:#2f5bea; }
   * { box-sizing: border-box; }
@@ -8,6 +8,8 @@
   header { position:fixed; inset:0 0 auto 0; z-index:10; height:48px; background:#fff;
            border-bottom:1px solid var(--line); padding:0 16px; display:flex; gap:12px; align-items:center; }
   header h1 { font-size:16px; margin:0; flex:1; }
+  #all { font-size:12px; color:var(--mute); text-decoration:none; }
+  #all:hover { color:var(--accent); }
   #people { display:flex; gap:6px; }
   .chip { font-size:12px; color:#fff; padding:2px 9px; border-radius:99px; }
   #live { font-size:12px; color:var(--mute); }
@@ -67,7 +69,8 @@
 </style>
 <header>
   <button id="toggle-side" title="Show or hide the contents">Contents</button>
-  <h1>Design board</h1>
+  <h1 id="title">Design board</h1>
+  <a id="all" href="#">All boards</a>
   <div id="people"></div>
   <button id="fit">Fit</button>
   <span id="live" class="off">connecting</span>
@@ -80,6 +83,13 @@ const viewport = document.getElementById("viewport");
 const world = document.getElementById("world");
 const live = document.getElementById("live");
 const people = document.getElementById("people");
+
+// The hub serves each project at <name>.localhost:<port>; the list of projects is at localhost.
+document.getElementById("all").href = `http://localhost:${location.port}/`;
+fetch("/api/ping").then(r => r.json()).then(p => {
+  document.getElementById("title").textContent = p.project;
+  document.title = `${p.project} · deskc`;
+});
 
 const PALETTE = ["#e5484d", "#2f5bea", "#2e9e5b", "#c47a00", "#8e4ec6", "#0e8f8f"];
 const me = {

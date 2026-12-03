@@ -14,12 +14,14 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, TextIO, cast
 
-from deskc import __version__, store
-from deskc import board as boards
+from deskc import __version__, hub
 from deskc.log import LOG
+from deskc.projects import slugify
+from deskc.store import Project
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
@@ -45,10 +47,30 @@ AGENT_NAME = os.environ.get("DESKC_AGENT", "Claude")
 AGENT_COLOR = "#d9772b"
 
 
+@dataclass
+class Session:
+    """The project this MCP server works on, and its place on the hub once it is registered."""
+
+    project: Project = field(default_factory=lambda: Project("board", Path.cwd()))
+    registration: hub.Registration | None = None
+
+
+SESSION = Session()
+
+
+def configure(root: Path) -> None:
+    """Point the tools at the project in ``root``."""
+    resolved = root.resolve()
+    SESSION.project = Project(slugify(resolved.name), resolved)
+    SESSION.registration = None
+
+
 def show(target: str | None, action: str) -> None:
     """Tell the board where the agent is and what it just did. The page draws it as a cursor."""
-    boards.tell(
-        store.ROOT,
+    if SESSION.registration is None:
+        return
+    hub.tell(
+        SESSION.registration.name,
         {
             "id": AGENT_ID,
             "name": AGENT_NAME,
@@ -97,11 +119,11 @@ def list_artifacts() -> dict[str, Any]:
     """The designs (with their options) and the documents on the board."""
     LOG.info("agent listed the board")
     show(None, "looking at the board")
-    running = boards.read(store.ROOT)
+    project = SESSION.project
     return {
-        "board": running.url if running is not None and boards.answers(running) else None,
-        "designs": [asdict(d) for d in store.load_designs()],
-        "documents": [asdict(d) for d in store.load_documents()],
+        "board": SESSION.registration.url if SESSION.registration else None,
+        "designs": [asdict(d) for d in project.load_designs()],
+        "documents": [asdict(d) for d in project.load_documents()],
     }
 
 
@@ -111,14 +133,14 @@ def get_choices() -> list[dict[str, Any]]:
     show(None, "reading your choices")
     return [
         {"design": d.slug, "chosen": d.chosen, "states": {o.id: o.state for o in d.options}}
-        for d in store.load_designs()
+        for d in SESSION.project.load_designs()
     ]
 
 
 def read_document(slug: str) -> str:
     """The markdown of one document."""
     LOG.info("agent read document %s", slug)
-    text = store.read_document(slug)
+    text = SESSION.project.read_document(slug)
     show(f"doc/{slug}", f"reading {slug}")
     return text
 
@@ -126,7 +148,7 @@ def read_document(slug: str) -> str:
 def write_document(slug: str, markdown: str, title: str | None = None) -> str:
     """Create or replace a document. Its place on the canvas is kept."""
     LOG.info("agent wrote document %s", slug)
-    store.write_document(slug, markdown, title)
+    SESSION.project.write_document(slug, markdown, title)
     show(f"doc/{slug}", f"wrote {slug}")
     return f"wrote document {slug}"
 
@@ -145,7 +167,7 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     Pass ``view`` (for example ``web:/sales/invoices``) and ``title`` to create a new design.
     """
     LOG.info("agent proposed option %s in design %s", option_id, design)
-    store.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
+    SESSION.project.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
     show(f"{design}/{option_id}", f"proposed option {option_id}")
     return f"wrote option {option_id} of design {design}"
 
@@ -328,29 +350,33 @@ def _error(code: int, message: str) -> dict[str, Any]:
     return {"code": code, "message": message}
 
 
-def keep_board(port: int | None) -> Callable[[], None]:
-    """Return a function that makes sure the board of this folder runs.
+def keep_board() -> Callable[[], None]:
+    """Return a function that makes sure the hub runs and this project is on it.
 
-    It never raises: a board that cannot start must not stop the tools, because they write files
+    It never raises: a hub that cannot start must not stop the tools, because they write files
     that the board shows later.
     """
-    shown: list[str] = []
 
     def keep() -> None:
         try:
-            running = boards.ensure(store.ROOT, port)
-        except (TimeoutError, OSError) as exc:
+            registration = hub.register(SESSION.project.root)
+        except (TimeoutError, OSError, ValueError) as exc:
             LOG.warning("the board is not running: %s", exc)
             return
-        if running.url not in shown:
-            shown[:] = [running.url]
-            LOG.info("board: %s (log: %s)", running.url, boards.log_path(store.ROOT))
+        if registration != SESSION.registration:
+            SESSION.registration = registration
+            LOG.info(
+                "board: %s (all boards: %s, log: %s)",
+                registration.url,
+                registration.home,
+                hub.log_path(),
+            )
 
     return keep
 
 
 def run(
-    port: int | None = None,
+    root: Path | None = None,
     *,
     keep: bool = True,
     stdin: TextIO | None = None,
@@ -358,12 +384,14 @@ def run(
 ) -> None:
     """Serve the tools on stdio until the client closes it.
 
-    With ``keep`` it starts the board of this folder if none runs, and checks it again before
+    With ``keep`` it makes sure the hub runs and this project is on it, and checks again before
     each tool call.
     """
+    if root is not None:
+        configure(root)
     source = stdin or sys.stdin
     sink = stdout or sys.stdout
-    before = keep_board(port) if keep else None
+    before = keep_board() if keep else None
     if before is not None:
         before()
     for line in source:

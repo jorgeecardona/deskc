@@ -1,0 +1,135 @@
+"""The hub is its own process: it starts once, stays up, is found again, and upgrades itself."""
+
+import http.client
+import json
+import socket
+import subprocess
+import sys
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+from deskc import hub
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+@pytest.fixture
+def running_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    monkeypatch.setenv("DESKC_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("DESKC_PORT", str(free_port()))
+    yield tmp_path
+    hub.stop()
+
+
+def make_project(parent: Path, name: str) -> Path:
+    folder = parent / name
+    (folder / "product").mkdir(parents=True)
+    return folder
+
+
+def test_ensure_hub_starts_one_hub_and_reuses_it(running_env: Path) -> None:
+    first = hub.ensure_hub()
+    assert hub.ensure_hub() == first
+    assert first.port == hub.port()
+    assert hub.log_path().exists()
+
+
+def test_register_gives_a_stable_name_and_address(running_env: Path) -> None:
+    folder = make_project(running_env, "shop")
+    one = hub.register(folder)
+    two = hub.register(folder)
+    assert one == two
+    assert one.name == "shop"
+    assert one.url == f"http://shop.localhost:{hub.port()}/"
+    assert one.home == f"http://localhost:{hub.port()}/"
+    other = hub.register(make_project(running_env / "other", "shop"))
+    assert other.name == "other-shop"
+
+
+def test_a_stopped_hub_is_started_again_with_the_same_names(running_env: Path) -> None:
+    folder = make_project(running_env, "shop")
+    first = hub.register(folder)
+    assert hub.stop()
+    assert not hub.stop()
+    assert hub.register(folder) == first
+
+
+def test_tell_reaches_the_board_and_is_silent_when_there_is_no_hub(running_env: Path) -> None:
+    message = {"id": "a", "name": "n", "color": "#000", "action": "x", "target": None}
+    hub.tell("shop", message)  # no hub yet: nothing happens, nothing raises
+    registration = hub.register(make_project(running_env, "shop"))
+    hub.tell(registration.name, message)
+    connection = http.client.HTTPConnection("127.0.0.1", hub.port(), timeout=3)
+    connection.request("GET", "/events", headers={"Host": f"shop.localhost:{hub.port()}"})
+    reply = connection.getresponse()
+    assert '"type": "agent"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
+    connection.close()
+
+
+def test_a_hub_older_than_this_deskc_is_restarted(running_env: Path) -> None:
+    first = hub.ensure_hub()
+    hub.write(hub.Hub(first.pid, first.port, "0.0.1"))
+    second = hub.ensure_hub()
+    assert second.pid != first.pid
+    assert second.version == hub.__version__
+
+
+def test_a_newer_hub_is_left_alone(running_env: Path) -> None:
+    first = hub.ensure_hub()
+    newer = hub.Hub(first.pid, first.port, "99.0.0")
+    hub.write(newer)
+    assert hub.ensure_hub() == newer
+
+
+def test_a_port_held_by_another_program_is_reported(running_env: Path) -> None:
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", hub.port()))
+        other.listen()
+        with pytest.raises(OSError, match="used by another program"):
+            hub.ensure_hub()
+
+
+def test_forget_removes_a_project_from_the_list(running_env: Path) -> None:
+    hub.register(make_project(running_env, "shop"))
+    assert hub.forget("shop")
+    assert not hub.forget("shop")
+
+
+def test_the_per_folder_boards_of_old_versions_are_retired(running_env: Path) -> None:
+    root = str(running_env / "old")
+
+    class OldBoard(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = json.dumps({"root": root}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            del format, args
+
+    server = HTTPServer(("127.0.0.1", 0), OldBoard)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    state = hub.state_dir()
+    state.mkdir(parents=True)
+    old_file = state / "0123456789.json"
+    old = {"root": root, "port": server.server_address[1], "pid": process.pid, "version": "0.1.9"}
+    old_file.write_text(json.dumps(old))
+    try:
+        hub.retire_old_boards()
+        assert process.wait(timeout=5) != 0  # it was signalled
+        assert not old_file.exists()
+    finally:
+        process.kill()
+        server.shutdown()
+        server.server_close()

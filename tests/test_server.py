@@ -1,62 +1,54 @@
-"""The server sends file changes and presence to every open page."""
+"""The hub serves each project by its host name, sends live updates, and refuses foreign callers."""
 
-import time
+import http.client
+import json
+import threading
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from deskc import store
-from deskc.server import Hub, agent_message, make_server
+from deskc.projects import Registry
+from deskc.server import (
+    Boards,
+    Feed,
+    HubServer,
+    agent_message,
+    make_server,
+    origin_ok,
+    parse_host,
+)
+from deskc.store import Project
 
 PAGE = "<!doctype html><p>hello</p>"
 
 
-def test_hub_sends_each_message_to_every_subscriber() -> None:
-    hub = Hub()
-    first, second = hub.subscribe(), hub.subscribe()
-    hub.publish({"type": "file", "path": "designs/home.yaml"})
+def test_feed_sends_each_message_to_every_subscriber() -> None:
+    feed = Feed()
+    first, second = feed.subscribe(), feed.subscribe()
+    feed.publish({"type": "file", "path": "designs/home.yaml"})
     assert (
         first.get_nowait() == second.get_nowait() == {"type": "file", "path": "designs/home.yaml"}
     )
 
 
-def test_hub_stops_sending_to_a_page_that_left() -> None:
-    hub = Hub()
-    gone = hub.subscribe()
-    hub.unsubscribe(gone)
-    hub.publish({"type": "file", "path": "x"})
+def test_feed_stops_sending_to_a_page_that_left() -> None:
+    feed = Feed()
+    gone = feed.subscribe()
+    feed.unsubscribe(gone)
+    feed.publish({"type": "file", "path": "x"})
     assert gone.empty()
 
 
-def test_a_changed_file_is_seen_by_the_watcher(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(store, "DESIGNS", tmp_path / "designs")
-    monkeypatch.setattr(store, "DOCS", tmp_path / "docs")
-    store.propose_option("home", "a", PAGE, "first", view="web:/")
-    before = store.snapshot()
-    time.sleep(0.02)  # a later mtime than the first write
-    store.propose_option("home", "a", PAGE + "<b>x</b>", "second")
-    after = store.snapshot()
-    changed = {name for name in after if after[name] != before.get(name)}
-    assert changed == {"designs/home.yaml", "designs/home/a.html"}
-
-
-def test_a_taken_port_gives_no_second_server() -> None:
-    first = make_server(0)
-    assert first is not None
-    assert make_server(first.server_address[1]) is None
-    first.server_close()
-
-
 def test_a_page_that_opens_later_sees_where_the_agent_is() -> None:
-    hub = Hub()
-    seen = hub.subscribe()
-    hub.set_agent(
+    feed = Feed()
+    seen = feed.subscribe()
+    feed.set_agent(
         agent_message({"id": "a1", "name": "Claude", "color": "#d9772b", "action": "reading"})
     )
     assert seen.get_nowait()["action"] == "reading"
-    (known,) = hub.agents_now()
+    (known,) = feed.agents_now()
     assert known["name"] == "Claude"
     assert known["age"] >= 0
 
@@ -79,3 +71,144 @@ def test_an_agent_message_cuts_long_text() -> None:
     message = agent_message({"id": "a", "name": "n", "color": "c", "action": long, "target": "d/a"})
     assert len(message["action"]) == 80
     assert message["target"] == "d/a"
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("localhost:8765", (True, None)),
+        ("127.0.0.1:8765", (True, None)),
+        ("[::1]:8765", (True, None)),
+        ("cabildo.localhost:8765", (True, "cabildo")),
+        ("Cabildo.LOCALHOST", (True, "cabildo")),
+        ("evil.com", (False, None)),
+        ("evil.com:8765", (False, None)),
+        ("a.b.localhost:8765", (False, None)),
+        ("localhost.evil.com", (False, None)),
+        (None, (False, None)),
+        ("", (False, None)),
+    ],
+)
+def test_parse_host(header: str | None, expected: tuple[bool, str | None]) -> None:
+    assert parse_host(header) == expected
+
+
+def test_a_post_needs_no_origin_or_its_own() -> None:
+    assert origin_ok(None, "x.localhost:1")
+    assert origin_ok("http://x.localhost:1", "x.localhost:1")
+    assert not origin_ok("http://evil.com", "x.localhost:1")
+    assert not origin_ok("null", "x.localhost:1")
+    assert not origin_ok("http://y.localhost:1", "x.localhost:1")
+
+
+class Client:
+    """Call a running hub with any ``Host`` and ``Origin``."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+
+    def call(
+        self,
+        method: str,
+        path: str,
+        host: str,
+        body: dict[str, Any] | None = None,
+        origin: str | None = None,
+    ) -> tuple[int, Any]:
+        headers = {"Host": host}
+        if origin is not None:
+            headers["Origin"] = origin
+        payload = json.dumps(body) if body is not None else None
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        connection.request(method, path, payload, headers)
+        reply = connection.getresponse()
+        raw = reply.read()
+        connection.close()
+        try:
+            return reply.status, json.loads(raw)
+        except ValueError:
+            return reply.status, raw.decode()
+
+
+@pytest.fixture
+def hub_client(tmp_path: Path) -> Iterator[tuple[Client, Path]]:
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    server: HubServer | None = make_server(0, boards)
+    assert server is not None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = tmp_path / "shop"
+    (folder / "product").mkdir(parents=True)
+    yield Client(server.server_address[1]), folder
+    server.shutdown()
+    server.server_close()
+
+
+def register(client: Client, folder: Path) -> str:
+    status, data = client.call("POST", "/api/projects", "localhost", {"root": str(folder)})
+    assert status == 200
+    return str(data["name"])
+
+
+def test_the_home_page_lists_registered_projects(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    assert register(client, folder) == "shop"
+    status, page = client.call("GET", "/", "localhost")
+    assert status == 200
+    assert f"shop.localhost:{client.port}" in page
+
+
+def test_a_project_is_served_on_its_own_host(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    host = f"shop.localhost:{client.port}"
+    assert client.call("GET", "/api/designs", host) == (200, [])
+    status, ping = client.call("GET", "/api/ping", host)
+    assert (status, ping["project"], ping["root"]) == (200, "shop", str(folder))
+    assert client.call("GET", "/api/ping", f"nope.localhost:{client.port}")[0] == 404
+
+
+def test_a_foreign_host_is_refused(hub_client: tuple[Client, Path]) -> None:
+    client, _ = hub_client
+    assert client.call("GET", "/", "evil.com")[0] == 421
+    assert client.call("GET", "/api/ping", "evil.com:8765")[0] == 421
+
+
+def test_a_foreign_origin_cannot_change_a_board(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).propose_option("home", "a", PAGE, "first", view="web:/")
+    host = f"shop.localhost:{client.port}"
+    choose = {"design": "home", "option": "a"}
+    for origin in ("http://evil.com", "null", f"http://other.localhost:{client.port}"):
+        assert client.call("POST", "/api/choose", host, choose, origin)[0] == 403
+    assert Project("shop", folder).load_designs()[0].chosen is None
+    assert client.call("POST", "/api/choose", host, choose, f"http://{host}")[0] == 200
+    assert Project("shop", folder).load_designs()[0].chosen == "a"
+
+
+def test_a_file_outside_the_designs_folder_is_not_served(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    (folder / "secret.txt").write_text("secret")
+    host = f"shop.localhost:{client.port}"
+    assert client.call("GET", "/files/../../secret.txt", host)[0] == 404
+
+
+def test_a_root_must_be_an_existing_absolute_folder(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    assert client.call("POST", "/api/projects", "localhost", {"root": "relative"})[0] == 400
+    assert client.call("POST", "/api/projects", "localhost", {"root": str(folder / "no")})[0] == 400
+
+
+def test_an_agent_update_reaches_the_feed_of_that_project(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    host = f"shop.localhost:{client.port}"
+    message = {"id": "a", "name": "Claude", "color": "#000", "action": "x", "target": None}
+    assert client.call("POST", "/api/agent", host, message)[0] == 200
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", "/events", headers={"Host": host})
+    reply = connection.getresponse()
+    assert reply.status == 200
+    assert '"type": "agent"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
+    connection.close()

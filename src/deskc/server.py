@@ -1,18 +1,25 @@
-"""Demo server: design options and documents on a shared canvas, with live updates.
+"""The hub: one process per user that serves the board of every project.
 
-Run: ``deskc serve`` then open http://127.0.0.1:8765 in one or more browsers.
+Run: ``deskc serve``. The hub listens on ``127.0.0.1:8765``. Each project has its own address,
+``<name>.localhost:8765``, and ``localhost:8765`` lists them all.
 
-- The server watches ``product/designs/`` and ``product/docs/``. A changed file is pushed to every
-  open page, whoever changed it: a person on the page, or an agent through the MCP server.
-- Cursors and card drags are relayed live to every page (not saved). A dropped card is saved as
-  ``x`` and ``y`` in its file.
+- The hub watches ``product/designs/`` and ``product/docs/`` of each project that has an open page.
+  A changed file is pushed to every open page of that project, whoever changed it: a person on the
+  page, or an agent through the MCP server.
+- Cursors, card drags and the agent's position are relayed live to the pages of that project (not
+  saved). A dropped card is saved as ``x`` and ``y`` in its file.
+- A request is served only when its ``Host`` is ``localhost``, ``127.0.0.1`` or ``*.localhost``,
+  and a ``POST`` only when its ``Origin`` (if it has one) is the page's own address. This stops a
+  web page from another site from driving the board.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import queue
+import re
 import signal
 import sys
 import threading
@@ -23,18 +30,22 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
-from typing import Any
+from typing import Any, cast
 
-from deskc import __version__, board, store
+from deskc import __version__, hub
 from deskc.log import LOG
+from deskc.projects import Registry
+from deskc.store import Project
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 
-class Hub:
-    """Send each message to every open page."""
+class Feed:
+    """Send each message to every open page of one project, and remember where the agents are."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -63,6 +74,7 @@ class Hub:
             return [{**m, "age": round(time.time() - at, 1)} for at, m in self._agents.values()]
 
     def count(self) -> int:
+        """The number of open pages."""
         with self._lock:
             return len(self._subscribers)
 
@@ -72,28 +84,105 @@ class Hub:
                 q.put(message)
 
 
-HUB = Hub()
+class ProjectBoard:
+    """A project with its feed and the last file snapshot the watcher took."""
+
+    def __init__(self, project: Project) -> None:
+        self.project = project
+        self.feed = Feed()
+        self.seen: dict[str, float] | None = None  # None until the first page opens
 
 
-def watch_files() -> None:
-    """Publish a ``file`` message each time a watched file changes."""
-    seen = store.snapshot()
+class Boards:
+    """The boards of every registered project."""
+
+    def __init__(self, registry: Registry) -> None:
+        self.registry = registry
+        self._lock = threading.Lock()
+        self._boards: dict[str, ProjectBoard] = {}
+
+    def get(self, name: str) -> ProjectBoard | None:
+        """The board called ``name``, or None when no such project is registered."""
+        project = self.registry.get(name)
+        if project is None:
+            return None
+        with self._lock:
+            board = self._boards.get(name)
+            if board is None or board.project != project:
+                board = self._boards[name] = ProjectBoard(project)
+            return board
+
+    def add(self, root: Path) -> ProjectBoard:
+        """Register ``root`` if it is new and return its board."""
+        project = self.registry.register(root)
+        LOG.info("[%s] project at %s", project.name, project.root)
+        board = self.get(project.name)
+        assert board is not None  # noqa: S101 (it was just registered)
+        return board
+
+    def forget(self, name: str) -> bool:
+        with self._lock:
+            self._boards.pop(name, None)
+        return self.registry.forget(name)
+
+    def all(self) -> list[ProjectBoard]:
+        boards = (self.get(p.name) for p in self.registry.projects())
+        return [b for b in boards if b is not None]
+
+
+def watch_files(boards: Boards) -> None:
+    """Publish a ``file`` message each time a watched file of a project with open pages changes."""
     while True:
         time.sleep(POLL_SECONDS)
-        now = store.snapshot()
-        for name in sorted(now.keys() | seen.keys()):
-            if now.get(name) != seen.get(name):
-                what = "added" if name not in seen else "removed" if name not in now else "changed"
-                LOG.info("file %s: %s (%d pages open)", what, name, HUB.count())
-                HUB.publish({"type": "file", "path": name})
-        seen = now
+        for board in boards.all():
+            if board.feed.count() == 0:
+                board.seen = None
+                continue
+            now = board.project.snapshot()
+            before = board.seen
+            board.seen = now
+            if before is None:
+                continue
+            for name in sorted(now.keys() | before.keys()):
+                if now.get(name) != before.get(name):
+                    what = (
+                        "added"
+                        if name not in before
+                        else "removed"
+                        if name not in now
+                        else "changed"
+                    )
+                    LOG.info(
+                        "[%s] file %s: %s (%d pages open)",
+                        board.project.name,
+                        what,
+                        name,
+                        board.feed.count(),
+                    )
+                    board.feed.publish({"type": "file", "path": name})
 
 
-API: dict[str, Callable[[], object]] = {
-    "/api/ping": lambda: {"root": str(store.ROOT), "version": __version__},
-    "/api/designs": lambda: [asdict(d) for d in store.load_designs()],
-    "/api/docs": lambda: [asdict(d) for d in store.load_documents()],
-}
+def parse_host(header: str | None) -> tuple[bool, str | None]:
+    """Read a ``Host`` header. Returns ``(allowed, project name)``.
+
+    ``localhost`` and ``127.0.0.1`` are the hub itself (name None). ``<name>.localhost`` is a
+    project. Anything else is refused, which stops DNS rebinding.
+    """
+    if not header:
+        return False, None
+    host = header.lower()
+    host = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+    if host in LOCAL_HOSTS:
+        return True, None
+    label = host.removesuffix(".localhost")
+    if label != host and LABEL.match(label):
+        return True, label
+    return False, None
+
+
+def origin_ok(origin: str | None, host: str | None) -> bool:
+    """Whether a request may change something: no ``Origin``, or the page's own address."""
+    return origin is None or origin == f"http://{host}"
 
 
 def agent_message(body: dict[str, Any]) -> dict[str, Any]:
@@ -109,13 +198,48 @@ def agent_message(body: dict[str, Any]) -> dict[str, Any]:
     return {"type": "agent", **{k: str(v)[:80] for k, v in fields.items()}, "target": target}
 
 
+def home_page(boards: Boards, port: int) -> str:
+    """The list of every project, as HTML."""
+    rows: list[str] = []
+    for board in boards.all():
+        p = board.project
+        url = f"http://{html.escape(p.name)}.localhost:{port}/"
+        counts = f"{len(p.load_designs()) if p.designs.exists() else 0} designs, "
+        counts += f"{len(p.load_documents()) if p.docs.exists() else 0} documents"
+        rows.append(
+            f'<li><a href="{url}">{html.escape(p.name)}</a> <small>{counts} · '
+            f"{html.escape(str(p.root))}</small></li>"
+        )
+    body = (
+        "".join(rows) or "<li>No project yet. Run <code>deskc open</code> in a project folder.</li>"
+    )
+    return (
+        '<!doctype html><meta charset="utf-8"><title>deskc</title>'
+        "<style>body{font:15px system-ui;margin:40px auto;max-width:640px;color:#1d2433}"
+        "li{margin:8px 0}small{color:#5b6477}</style>"
+        f"<h1>deskc</h1><p>Boards on this machine:</p><ul>{body}</ul>"
+    )
+
+
 def _terminate(signum: int, frame: FrameType | None) -> None:
     """Turn SIGTERM into a normal exit, so the state file is removed."""
     del signum, frame
     sys.exit(0)
 
 
+class HubServer(ThreadingHTTPServer):
+    """The HTTP server of the hub. It holds the boards."""
+
+    daemon_threads = True
+
+    def __init__(self, port: int, boards: Boards) -> None:
+        super().__init__(("127.0.0.1", port), Handler)
+        self.boards = boards
+
+
 class Handler(BaseHTTPRequestHandler):
+    server: HubServer  # pyright: ignore[reportIncompatibleVariableOverride]
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         """Log only the requests that failed."""
         del format
@@ -136,23 +260,77 @@ class Handler(BaseHTTPRequestHandler):
     def _not_found(self) -> None:
         self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
 
+    def _port(self) -> int:
+        return int(self.server.server_address[1])
+
+    def _route(self) -> tuple[str | None, ProjectBoard | None] | None:
+        """Check the ``Host``. Returns ``(name, board)``, or None after answering an error."""
+        allowed, name = parse_host(self.headers.get("Host"))
+        if not allowed:
+            self._send(HTTPStatus.MISDIRECTED_REQUEST, b"unknown host", "text/plain")
+            return None
+        if name is None:
+            return None, None
+        board = self.server.boards.get(name)
+        if board is None:
+            self._send(HTTPStatus.NOT_FOUND, f"no project called {name}".encode(), "text/plain")
+            return None
+        return name, board
+
     def do_GET(self) -> None:
+        routed = self._route()
+        if routed is None:
+            return
+        _, board = routed
         path = self.path.split("?")[0]
+        if board is None:
+            self._hub_get(path)
+        else:
+            self._board_get(board, path)
+
+    def _hub_get(self, path: str) -> None:
+        if path == "/":
+            page = home_page(self.server.boards, self._port())
+            self._send(200, page.encode(), "text/html; charset=utf-8")
+        elif path == "/api/ping":
+            self._json(200, {"hub": True, "version": __version__, "pid": os.getpid()})
+        elif path == "/api/projects":
+            self._json(
+                200,
+                [
+                    {"name": b.project.name, "root": str(b.project.root)}
+                    for b in self.server.boards.all()
+                ],
+            )
+        else:
+            self._not_found()
+
+    def _board_get(self, board: ProjectBoard, path: str) -> None:
+        project = board.project
+        api: dict[str, Callable[[], object]] = {
+            "/api/ping": lambda: {
+                "project": project.name,
+                "root": str(project.root),
+                "version": __version__,
+            },
+            "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
+            "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
+        }
         if path == "/":
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif path in API:
-            self._json(200, API[path]())
+        elif path in api:
+            self._json(200, api[path]())
         elif path == "/events":
-            self._events()
+            self._events(board)
         elif path.startswith("/files/"):
-            target = (store.DESIGNS / path.removeprefix("/files/")).resolve()
-            if store.DESIGNS not in target.parents or not target.is_file():
+            target = (project.designs / path.removeprefix("/files/")).resolve()
+            if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
             else:
                 self._send(200, target.read_bytes(), "text/html; charset=utf-8")
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
-                page = store.render_document(path.removeprefix("/docs/").removesuffix(".html"))
+                page = project.render_document(path.removeprefix("/docs/").removesuffix(".html"))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
@@ -161,42 +339,83 @@ class Handler(BaseHTTPRequestHandler):
             self._not_found()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/choose", "/api/move", "/api/presence", "/api/agent"):
-            self._not_found()
+        routed = self._route()
+        if routed is None:
             return
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        if not origin_ok(self.headers.get("Origin"), self.headers.get("Host")):
+            self._send(HTTPStatus.FORBIDDEN, b"foreign origin", "text/plain")
+            return
+        _, board = routed
         try:
-            if self.path == "/api/choose":
-                store.choose(body["design"], body["option"])
-                LOG.info("person chose %s in design %s", body["option"], body["design"])
-            elif self.path == "/api/move" and body.get("kind") == "doc":
-                store.move_document(body["slug"], round(body["x"]), round(body["y"]))
-                LOG.info("person moved document %s", body["slug"])
-            elif self.path == "/api/move":
-                store.move_option(
-                    body["design"], body["option"], round(body["x"]), round(body["y"])
-                )
-                LOG.info("person moved option %s of design %s", body["option"], body["design"])
-            elif self.path == "/api/agent":
-                HUB.set_agent(agent_message(body))
-            else:
-                HUB.publish({"type": "presence", **body})
-        except (KeyError, ValueError, FileNotFoundError):
+            body: Any = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        except ValueError:
+            self._json(400, {"error": "body must be JSON"})
+            return
+        if not isinstance(body, dict):
+            self._json(400, {"error": "body must be a JSON object"})
+            return
+        data = cast("dict[str, Any]", body)
+        try:
+            result = self._hub_post(data) if board is None else self._board_post(board, data)
+        except (KeyError, ValueError, FileNotFoundError, TypeError):
             LOG.warning("refused %s: unknown or invalid name", self.path)
             self._json(400, {"error": "unknown or invalid name"})
             return
-        self._json(200, {"ok": True})
+        if result is None:
+            self._not_found()
+        else:
+            self._json(200, result)
 
-    def _events(self) -> None:
+    def _hub_post(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        boards = self.server.boards
+        if self.path == "/api/projects":
+            root = Path(str(body["root"]))
+            if not root.is_absolute() or not root.is_dir():
+                msg = "root must be an existing absolute folder"
+                raise ValueError(msg)
+            name = boards.add(root).project.name
+            return {"name": name, "url": f"http://{name}.localhost:{self._port()}/"}
+        if self.path == "/api/forget":
+            return {"ok": boards.forget(str(body["name"]))}
+        return None
+
+    def _board_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any] | None:
+        project = board.project
+        if self.path == "/api/choose":
+            project.choose(body["design"], body["option"])
+            LOG.info(
+                "[%s] person chose %s in design %s", project.name, body["option"], body["design"]
+            )
+        elif self.path == "/api/move" and body.get("kind") == "doc":
+            project.move_document(body["slug"], round(body["x"]), round(body["y"]))
+            LOG.info("[%s] person moved document %s", project.name, body["slug"])
+        elif self.path == "/api/move":
+            project.move_option(body["design"], body["option"], round(body["x"]), round(body["y"]))
+            LOG.info(
+                "[%s] person moved option %s of design %s",
+                project.name,
+                body["option"],
+                body["design"],
+            )
+        elif self.path == "/api/agent":
+            board.feed.set_agent(agent_message(body))
+        elif self.path == "/api/presence":
+            board.feed.publish({"type": "presence", **body})
+        else:
+            return None
+        return {"ok": True}
+
+    def _events(self, board: ProjectBoard) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        q = HUB.subscribe()
-        for known in HUB.agents_now():
+        feed = board.feed
+        q = feed.subscribe()
+        for known in feed.agents_now():
             q.put(known)
         who = self.client_address[0] + ":" + str(self.client_address[1])
-        LOG.info("page connected from %s (%d open)", who, HUB.count())
+        LOG.info("[%s] page connected from %s (%d open)", board.project.name, who, feed.count())
         try:
             while True:
                 try:
@@ -208,56 +427,39 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return
         finally:
-            HUB.unsubscribe(q)
-            LOG.info("page left %s (%d open)", who, HUB.count())
+            feed.unsubscribe(q)
+            LOG.info("[%s] page left %s (%d open)", board.project.name, who, feed.count())
 
 
-def announce(port: int) -> None:
-    """Log where the board is and what it watches."""
-    LOG.info("board: http://127.0.0.1:%d", port)
-    LOG.info("root: %s", store.ROOT)
-    LOG.info(
-        "watching %s and %s: %d designs, %d documents",
-        store.DESIGNS,
-        store.DOCS,
-        len(store.load_designs()),
-        len(store.load_documents()),
-    )
-
-
-def make_server(port: int) -> ThreadingHTTPServer | None:
-    """Bind the board to ``127.0.0.1:port``. Returns None when the port is taken."""
+def make_server(port: int, boards: Boards) -> HubServer | None:
+    """Bind the hub to ``127.0.0.1:port``. Returns None when the port is taken."""
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        return HubServer(port, boards)
     except OSError:
         return None
-    server.daemon_threads = True
-    return server
 
 
-def serve(port: int | None = None) -> None:
-    """Serve the board of ``store.ROOT`` on ``127.0.0.1`` until stopped.
+def serve(port: int, state: Path | None = None) -> None:
+    """Run the hub in this process until it is stopped.
 
-    Without ``port`` it takes the folder's own port (see ``board.preferred_port``). It does
-    nothing when the folder already has a running board: it prints that board's address.
+    It does nothing when a hub already answers on ``port``. It exits with a message when another
+    program holds the port.
     """
-    root = store.ROOT
-    running = board.read(root)
-    if running is not None and board.answers(running):
-        LOG.info("already running at %s (pid %d)", running.url, running.pid)
-        sys.stdout.write(f"{running.url}\n")
+    running = hub.read()
+    if running is not None and hub.answers(running):
+        sys.stdout.write(f"{hub.home_url(running.port)}\n")
         return
-    wanted = port or board.free_port(board.preferred_port(root))
-    server = make_server(wanted)
+    boards = Boards(Registry((state or hub.state_dir()) / "projects.json"))
+    server = make_server(port, boards)
     if server is None:
-        sys.exit(f"deskc: port {wanted} is taken")
-    actual = server.server_address[1]
-    me = board.Board(str(root), actual, os.getpid(), __version__)
-    announce(actual)
-    board.write(root, me)
+        sys.exit(f"deskc: port {port} is used by another program. Set DESKC_PORT to another port.")
+    me = hub.Hub(os.getpid(), port, __version__)
+    hub.write(me)
+    LOG.info("hub %s on %s", __version__, hub.home_url(port))
+    LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")
     signal.signal(signal.SIGTERM, _terminate)
-    threading.Thread(target=watch_files, daemon=True).start()
-    sys.stdout.write(f"{me.url}\n")
+    threading.Thread(target=watch_files, args=(boards,), daemon=True).start()
+    sys.stdout.write(f"{hub.home_url(port)}\n")
     sys.stdout.flush()
     LOG.info("press Ctrl+C to stop")
     try:
@@ -265,6 +467,6 @@ def serve(port: int | None = None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        board.remove(root, me.pid)
+        hub.remove(me.pid)
         server.server_close()
         LOG.info("stopped")

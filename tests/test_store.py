@@ -4,74 +4,72 @@ from pathlib import Path
 
 import pytest
 
-from deskc import store
+from deskc.store import Project
 
 PAGE = "<!doctype html><p>hello</p>"
 
 
-@pytest.fixture(autouse=True)
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(store, "DESIGNS", tmp_path / "designs")
-    monkeypatch.setattr(store, "DOCS", tmp_path / "docs")
-    return tmp_path
+@pytest.fixture
+def project(tmp_path: Path) -> Project:
+    return Project("test", tmp_path)
 
 
-def test_propose_creates_design_with_state_proposed() -> None:
-    store.propose_option("home", "a", PAGE, "first", view="web:/", title="Home")
-    (design,) = store.load_designs()
+def test_propose_creates_design_with_state_proposed(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/", title="Home")
+    (design,) = project.load_designs()
     assert design.chosen is None
     assert [(o.id, o.state) for o in design.options] == [("a", "proposed")]
 
 
-def test_propose_without_view_fails_for_unknown_design() -> None:
+def test_propose_without_view_fails_for_unknown_design(project: Project) -> None:
     with pytest.raises(ValueError, match="does not exist"):
-        store.propose_option("home", "a", PAGE, "first")
+        project.propose_option("home", "a", PAGE, "first")
 
 
-def test_propose_rejects_text_that_is_not_html() -> None:
+def test_propose_rejects_text_that_is_not_html(project: Project) -> None:
     with pytest.raises(ValueError, match="must be HTML"):
-        store.propose_option("home", "a", "plain", "n", view="web:/")
+        project.propose_option("home", "a", "plain", "n", view="web:/")
 
 
 @pytest.mark.parametrize("name", ["../evil", "A", "", "a/b", "-a"])
-def test_names_are_checked(name: str) -> None:
+def test_names_are_checked(project: Project, name: str) -> None:
     with pytest.raises(ValueError, match="lowercase"):
-        store.propose_option(name, "a", PAGE, "n", view="web:/")
+        project.propose_option(name, "a", PAGE, "n", view="web:/")
 
 
-def test_choose_marks_the_others_rejected() -> None:
-    store.propose_option("home", "a", PAGE, "first", view="web:/")
-    store.propose_option("home", "b", PAGE, "second")
-    store.choose("home", "b")
-    (design,) = store.load_designs()
+def test_choose_marks_the_others_rejected(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.propose_option("home", "b", PAGE, "second")
+    project.choose("home", "b")
+    (design,) = project.load_designs()
     assert design.chosen == "b"
     assert {o.id: o.state for o in design.options} == {"a": "rejected", "b": "chosen"}
 
 
-def test_replacing_an_option_keeps_its_position_and_state() -> None:
-    store.propose_option("home", "a", PAGE, "first", view="web:/")
-    store.move_option("home", "a", 10, 20)
-    store.choose("home", "a")
-    store.propose_option("home", "a", PAGE + "<b>", "second")
-    (option,) = store.load_designs()[0].options
+def test_replacing_an_option_keeps_its_position_and_state(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.move_option("home", "a", 10, 20)
+    project.choose("home", "a")
+    project.propose_option("home", "a", PAGE + "<b>", "second")
+    (option,) = project.load_designs()[0].options
     assert (option.x, option.y, option.state, option.note) == (10, 20, "chosen", "second")
 
 
-def test_document_keeps_position_when_rewritten() -> None:
-    store.write_document("brief", "# Brief\n\nv1")
-    store.move_document("brief", 5, 6)
-    store.write_document("brief", "# Brief\n\nv2")
-    (doc,) = store.load_documents()
+def test_document_keeps_position_when_rewritten(project: Project) -> None:
+    project.write_document("brief", "# Brief\n\nv1")
+    project.move_document("brief", 5, 6)
+    project.write_document("brief", "# Brief\n\nv2")
+    (doc,) = project.load_documents()
     assert (doc.title, doc.x, doc.y) == ("Brief", 5, 6)
-    assert store.read_document("brief") == "# Brief\n\nv2"
+    assert project.read_document("brief") == "# Brief\n\nv2"
 
 
-def test_document_html_is_escaped() -> None:
-    store.write_document("brief", "# Brief\n\n<script>alert(1)</script>")
-    assert "<script>" not in store.render_document("brief")
+def test_document_html_is_escaped(project: Project) -> None:
+    project.write_document("brief", "# Brief\n\n<script>alert(1)</script>")
+    assert "<script>" not in project.render_document("brief")
 
 
-def test_snapshot_lists_files_without_dotfiles() -> None:
-    store.propose_option("home", "a", PAGE, "first", view="web:/")
-    names = set(store.snapshot())
+def test_snapshot_lists_files_without_dotfiles(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    names = set(project.snapshot())
     assert names == {"designs/home.yaml", "designs/home/a.html"}

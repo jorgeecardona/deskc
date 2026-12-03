@@ -1,4 +1,4 @@
-"""The ``deskc`` command: the board, the agent's tools, and a few helpers."""
+"""The ``deskc`` command: the hub, the agent's tools, and a few helpers."""
 
 from __future__ import annotations
 
@@ -9,29 +9,40 @@ import webbrowser
 from pathlib import Path
 
 
+def project_root(given: Path | None) -> Path:
+    """The project root: ``--root``, else ``DESKC_ROOT``, else found from the current folder."""
+    from deskc.projects import find_root
+
+    if given is not None:
+        return given.resolve()
+    env = os.environ.get("DESKC_ROOT")
+    return Path(env).resolve() if env else find_root(Path.cwd())
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run a ``deskc`` subcommand."""
     parser = argparse.ArgumentParser(prog="deskc", description=__doc__)
     parser.add_argument(
-        "--root", type=Path, default=None, help="folder that holds product/ (default: cwd)"
+        "--root",
+        type=Path,
+        default=None,
+        help="project folder (default: the nearest folder above here with product/ or .git)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    serve = sub.add_parser("serve", help="run the board in this terminal")
-    serve.add_argument("--port", type=int, default=None, help="default: one port per folder")
+    sub.add_parser("serve", help="run the hub in this terminal")
     mcp = sub.add_parser(
-        "mcp", help="serve the agent's tools over MCP (stdio) and make sure the board runs"
+        "mcp", help="serve the agent's tools over MCP (stdio) and make sure the hub runs"
     )
-    mcp.add_argument("--port", type=int, default=None, help="port for a new board")
     mcp.add_argument("--no-board", action="store_true", help="serve only the tools")
-    open_ = sub.add_parser("open", help="start the board if needed and open it in a browser")
+    open_ = sub.add_parser("open", help="start the hub, add this project, and open its board")
     open_.add_argument("--no-browser", action="store_true", help="only print the address")
-    sub.add_parser("stop", help="stop the board of this folder")
-    sub.add_parser("install", help="add deskc to .mcp.json in the root folder")
+    sub.add_parser("stop", help="stop the hub (every board)")
+    forget = sub.add_parser("forget", help="remove a project from the hub's list")
+    forget.add_argument("name", nargs="?", help="default: the project of this folder")
+    sub.add_parser("install", help="add deskc to .mcp.json in the project folder")
     args = parser.parse_args(argv)
 
-    root = (args.root or Path(os.environ.get("DESKC_ROOT", Path.cwd()))).resolve()
-    # The store reads its root when it is first imported, so set it before any import of it.
-    os.environ["DESKC_ROOT"] = str(root)
+    root = project_root(args.root)
     if args.command == "install":
         from deskc.install import install
 
@@ -41,37 +52,44 @@ def main(argv: list[str] | None = None) -> None:
             parser.exit(1, f"deskc: {exc}\n")
         sys.stdout.write(f"{'added deskc to' if changed else 'deskc is already in'} {path}\n")
         if changed:
-            sys.stdout.write("Restart your agent. Its tools start the board.\n")
+            sys.stdout.write("Restart your agent. Its tools start the hub.\n")
         return
-    if args.command in ("open", "stop"):
-        _open_or_stop(args.command, root, no_browser=getattr(args, "no_browser", False))
+    if args.command in ("open", "stop", "forget"):
+        _hub_command(args.command, root, args)
         return
 
     from deskc.log import setup
 
     setup()
     if args.command == "serve":
-        from deskc.server import serve as run_server
+        from deskc import hub
+        from deskc.server import serve
 
-        run_server(args.port)
+        serve(hub.port())
     else:
         from deskc.mcp_server import run
 
-        run(args.port, keep=not args.no_board)
+        run(root, keep=not args.no_board)
 
 
-def _open_or_stop(command: str, root: Path, *, no_browser: bool) -> None:
-    """Handle ``deskc open`` and ``deskc stop``."""
-    from deskc import board
+def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:
+    """Handle ``deskc open``, ``deskc stop`` and ``deskc forget``."""
+    from deskc import hub
+    from deskc.projects import slugify
 
     if command == "stop":
-        stopped = board.stop(root)
-        sys.stdout.write("stopped the board\n" if stopped else "no board is running\n")
+        sys.stdout.write("stopped the hub\n" if hub.stop() else "no hub is running\n")
+        return
+    if command == "forget":
+        name = args.name or slugify(root.name)
+        sys.stdout.write(f"forgot {name}\n" if hub.forget(name) else f"no project {name}\n")
         return
     try:
-        running = board.ensure(root)
-    except (TimeoutError, OSError) as exc:
+        registration = hub.register(root)
+    except (TimeoutError, OSError, ValueError) as exc:
         sys.exit(f"deskc: {exc}")
-    sys.stdout.write(f"{running.url}\nlog: {board.log_path(root)}\n")
-    if not no_browser:
-        webbrowser.open(running.url)
+    sys.stdout.write(
+        f"{registration.url}\nall boards: {registration.home}\nlog: {hub.log_path()}\n"
+    )
+    if not args.no_browser:
+        webbrowser.open(registration.url)

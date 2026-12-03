@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.10]
+
+- One hub per user on port 8765 replaces one board per folder. Each project is a board at
+  `<name>.localhost:8765`, and `localhost:8765` lists them all. The address no longer changes.
+- The project root is found from any sub-folder (`product/`, then `.git`).
+- The hub refuses a `Host` that is not `localhost`, `127.0.0.1` or `*.localhost`, and a change
+  from a page of another site (`Origin` check).
+- New `deskc forget`. `deskc stop` stops the hub. `--port` is gone: use `DESKC_PORT`.
+- The first start of the hub stops the per-folder boards of 0.1.9 and earlier.
+
 ## [0.1.9]
 
 - A restarted board keeps its port. It used to move to the next port when the old one was still

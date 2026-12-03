@@ -7,17 +7,14 @@ from typing import Any
 
 import pytest
 
-from deskc import store
-from deskc.mcp_server import PROTOCOL_VERSIONS, answer, run
+from deskc.mcp_server import PROTOCOL_VERSIONS, SESSION, answer, configure, run
 
 PAGE = "<!doctype html><p>hello</p>"
 
 
 @pytest.fixture(autouse=True)
-def board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(store, "PRODUCT", tmp_path / "product")
-    monkeypatch.setattr(store, "DESIGNS", tmp_path / "product" / "designs")
-    monkeypatch.setattr(store, "DOCS", tmp_path / "product" / "docs")
+def board(tmp_path: Path) -> Path:
+    configure(tmp_path)
     return tmp_path
 
 
@@ -60,7 +57,7 @@ def test_call_writes_the_files() -> None:
     result = ask("tools/call", {"name": "propose_option", "arguments": args})["result"]
     assert result["isError"] is False
     assert result["content"][0]["text"] == "wrote option a of design home"
-    assert (store.DESIGNS / "home.yaml").exists()
+    assert (SESSION.project.designs / "home.yaml").exists()
 
 
 @pytest.mark.parametrize(

@@ -51,25 +51,45 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
 
    It writes `.mcp.json` and keeps the servers already there. Claude Code also accepts
    `claude mcp add --scope project deskc -- uvx deskc mcp`.
-3. Start the agent. `deskc mcp` starts the board as its own background process.
+3. Start the agent. `deskc mcp` starts the hub, a background process, and adds your project to it.
 4. Run `deskc open`. It prints the address of the board and opens it in your browser.
 5. Drag a card by its header. Double-click a page to interact with it.
 6. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
 
-## The board process
+## Addresses
 
-Each project folder has one board. It is not part of an agent, so it keeps running when the
-agent exits. Several agents in the same folder share it.
+There is one hub per user, on port 8765. Every project is a board on it.
 
-- The tools check the board before each call and start it again if it stopped.
-- The port is the same every time for a folder (from 8765 up). A bookmark keeps working.
-- `deskc open` prints the address and the log file. `deskc stop` stops the board.
-- State and logs are in `~/.local/state/deskc/`.
-- `deskc serve` runs the board in the terminal instead. `deskc mcp --no-board` serves only the
+```text
+http://localhost:8765/            the list of all projects
+http://cabildo.localhost:8765/    the board of the project "cabildo"
+```
+
+- The name is the folder name. If two folders have the same name, the second is `parent-name`.
+  A name never changes once given.
+- The project root is the nearest folder above where you run deskc that has `product/`, else
+  the nearest with `.git`. Use `--root DIR` to set it.
+- Chrome, Firefox and Edge open `*.localhost` by themselves. Safari is not tested.
+- Port 8765 is used by another program? Set `DESKC_PORT=8800` for deskc and the agent.
+
+## The hub
+
+The hub is not part of an agent, so it keeps running when the agent exits. Several agents, in any
+project, share it.
+
+- The tools check the hub before each call and start it again if it stopped or is older than the
+  installed deskc.
+- `deskc open` prints the board address and the log file. `deskc stop` stops the hub, so every
+  board.
+- `deskc forget [name]` removes a project from the list. Its files stay.
+- State and the log are in `~/.local/state/deskc/`.
+- `deskc serve` runs the hub in the terminal instead. `deskc mcp --no-board` serves only the
   tools.
+- The hub answers only requests for `localhost`, `127.0.0.1` and `*.localhost`. It refuses a
+  change that comes from another web page.
 
-If the board is down, the agent's work is not lost: the tools write the files, and the board
-shows them when it starts.
+If the hub is down, the agent's work is not lost: the tools write the files, and the board shows
+them when the hub starts.
 
 ## Files
 

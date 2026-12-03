@@ -166,6 +166,9 @@ def watch_files(boards: Boards) -> None:
 # frame itself, so the page scrolls on a message from the board. It scrolls the inner element
 # under the pointer when there is one that can move, else the page.
 SCROLL_BRIDGE = """<script>
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") parent.postMessage({ deskc: "key", key: "Escape" }, "*");
+});
 addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== parent || !m || m.deskc !== "scroll") return;

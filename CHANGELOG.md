@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.13]
+
+- `propose_option` takes `width` (320 to 2560). The card renders the page at that width and scales
+  it to fit, so a full desktop layout shows as a desktop layout. Without `width` nothing changes.
+- New **Open** button on each option card: the option at full size, with tabs, arrow keys and the
+  keys 1 to 9 to flip between the options of the design, **Choose** and **Esc** to close. (#1)
+
 ## [0.1.12]
 
 - `deskc install` writes `uvx deskc@latest mcp`. Plain `uvx deskc mcp` keeps the first version it

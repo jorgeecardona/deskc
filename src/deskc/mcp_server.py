@@ -21,7 +21,7 @@ from typing import Any, TextIO, cast
 from deskc import __version__, hub
 from deskc.log import LOG
 from deskc.projects import slugify
-from deskc.store import Project
+from deskc.store import MAX_WIDTH, MIN_WIDTH, Project
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
@@ -83,6 +83,7 @@ def show(target: str | None, action: str) -> None:
 
 _STR = {"type": "string"}
 _STR_LIST = {"type": "array", "items": _STR}
+_WIDTH = {"type": "integer", "minimum": MIN_WIDTH, "maximum": MAX_WIDTH}
 
 
 @dataclass(frozen=True)
@@ -161,13 +162,17 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     serves: list[str] | None = None,
     view: str | None = None,
     title: str | None = None,
+    width: int | None = None,
 ) -> str:
     """Add or replace one design option as a full HTML page.
 
     Pass ``view`` (for example ``web:/sales/invoices``) and ``title`` to create a new design.
+    ``width`` is the design width in CSS pixels.
     """
     LOG.info("agent proposed option %s in design %s", option_id, design)
-    SESSION.project.propose_option(design, option_id, html, note, tuple(serves or ()), view, title)
+    SESSION.project.propose_option(
+        design, option_id, html, note, tuple(serves or ()), view, title, width
+    )
     show(f"{design}/{option_id}", f"proposed option {option_id}")
     return f"wrote option {option_id} of design {design}"
 
@@ -220,7 +225,12 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "propose_option",
             "Add or replace one design option as a full HTML page. Pass view (for example "
-            "web:/sales/invoices) and title to create a new design.",
+            "web:/sales/invoices) and title to create a new design. width is the design width "
+            "of the page in CSS pixels (320 to 2560), for example 1280 for a desktop page or 390 "
+            "for a phone page. The board renders the page in a viewport of that width and scales "
+            "it to fit the card, so people can compare full layouts. Give every option of one "
+            "design the same width. Do not put zoom or a fixed body width in the HTML. Without "
+            "width the page is shown at the card width.",
             {
                 "design": _STR,
                 "option_id": _STR,
@@ -229,6 +239,7 @@ TOOLS: dict[str, Tool] = {
                 "serves": _STR_LIST,
                 "view": _STR,
                 "title": _STR,
+                "width": _WIDTH,
             },
             ("design", "option_id", "html", "note"),
             propose_option,
@@ -273,6 +284,9 @@ def _check_arguments(tool: Tool, arguments: Any) -> dict[str, Any]:  # noqa: ANN
             raise ValueError(msg)
         if schema["type"] == "string" and not isinstance(value, str):
             msg = f"argument {name} must be a string"
+            raise ValueError(msg)
+        if schema["type"] == "integer" and (isinstance(value, bool) or not isinstance(value, int)):
+            msg = f"argument {name} must be a whole number"
             raise ValueError(msg)
         if schema["type"] == "array" and not (
             isinstance(value, list) and all(isinstance(v, str) for v in cast("list[Any]", value))

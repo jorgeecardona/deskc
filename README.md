@@ -95,18 +95,27 @@ them when the hub starts.
 ## Files
 
 ```text
-product/designs/<design>.yaml     view, title, chosen, options (id, file, note, state, x, y)
+product/designs/<design>.yaml     view, title, chosen, options (id, file, note, state, x, y, width)
 product/designs/<design>/<id>.html   one full HTML page per option
 product/docs/<document>.md        markdown, optional front matter: title, x, y
 ```
 
 `--root DIR` sets the folder that holds `product/` (default: the current folder).
 
+## Compare options
+
+- Give every option of a design the same `width`. The card shows the real layout, scaled down.
+  Without `width` the page is shown at the card width (about 420 px), as before.
+- Click **Open** on a card to see that option at full size. Flip to the others with the tabs,
+  the left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
+  **Esc** closes it.
+
 ## Agent tools
 
 - `list_artifacts`: the designs, their options and the documents.
 - `get_choices`: what a person chose, and the state of every option.
-- `propose_option`: add or replace one option as a full HTML page.
+- `propose_option`: add or replace one option as a full HTML page. Pass `width` (320 to 2560, for
+  example 1280) so the board renders the page at that width and scales it to the card.
 - `read_document`, `write_document`: markdown documents.
 - `point_at`: show on the board which card the agent is looking at.
 

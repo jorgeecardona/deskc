@@ -19,6 +19,8 @@ from typing import Any
 import markdown
 import yaml
 
+MIN_WIDTH = 320
+MAX_WIDTH = 2560
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n?", re.DOTALL)
 
@@ -32,6 +34,7 @@ class Option:
     serves: tuple[str, ...]
     x: int | None = None
     y: int | None = None
+    width: int | None = None  # design width in CSS pixels; None shows the page at the card width
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,7 @@ def load_design(path: Path) -> Design:
             serves=tuple(o.get("serves", ())),
             x=o.get("x"),
             y=o.get("y"),
+            width=o.get("width"),
         )
         for o in raw["options"]
     )
@@ -166,15 +170,19 @@ class Project:
         serves: tuple[str, ...] = (),
         view: str | None = None,
         title: str | None = None,
+        width: int | None = None,
     ) -> None:
         """Add or replace one option of a design: write its HTML page and its YAML entry.
 
         ``view`` and ``title`` are required when the design does not exist yet. The state of an
-        option is ``proposed`` here: only a person chooses.
+        option is ``proposed`` here: only a person chooses. ``width`` is the design width in CSS
+        pixels (320 to 2560). Replacing an option without ``width`` keeps the stored one.
         """
         check_name("option id", option_id)
         if "<" not in page:
             raise ValueError("page must be HTML")
+        if width is not None and (isinstance(width, bool) or not MIN_WIDTH <= width <= MAX_WIDTH):
+            raise ValueError(f"width must be a whole number from {MIN_WIDTH} to {MAX_WIDTH}")
         path = self.design_path(slug)
         raw: dict[str, Any]
         if path.exists():
@@ -185,16 +193,19 @@ class Project:
             raise ValueError(f"design {slug!r} does not exist: pass view (and title) to create it")
         file = f"{slug}/{option_id}.html"
         write_atomic(self.designs / file, page)
-        entry = {
+        entry: dict[str, Any] = {
             "id": option_id,
             "file": file,
             "note": note,
             "state": "proposed",
             "serves": list(serves),
         }
+        if width is not None:
+            entry["width"] = width
         for i, o in enumerate(raw["options"]):
             if o["id"] == option_id:
-                entry.update({k: o[k] for k in ("x", "y") if k in o})
+                kept = ("x", "y") if width is not None else ("x", "y", "width")
+                entry.update({k: o[k] for k in kept if k in o})
                 entry["state"] = o.get("state", "proposed")
                 raw["options"][i] = entry
                 break

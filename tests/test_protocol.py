@@ -67,6 +67,18 @@ def test_call_writes_the_files() -> None:
         ({"design": "x", "option_id": "a", "html": PAGE}, "missing argument: note"),
         ({"design": "x", "option_id": "a", "html": PAGE, "note": 1}, "must be a string"),
         ({"design": "x", "option_id": "a", "html": PAGE, "note": "n", "z": 1}, "unknown argument"),
+        (
+            {"design": "x", "option_id": "a", "html": PAGE, "note": "n", "width": "wide"},
+            "whole number",
+        ),
+        (
+            {"design": "x", "option_id": "a", "html": PAGE, "note": "n", "width": True},
+            "whole number",
+        ),
+        (
+            {"design": "x", "option_id": "a", "html": PAGE, "note": "n", "view": "w", "width": 100},
+            "width must be",
+        ),
     ],
 )
 def test_bad_input_is_a_tool_error_the_agent_can_read(
@@ -99,3 +111,21 @@ def test_run_answers_one_line_per_request() -> None:
     run(keep=False, stdin=io.StringIO("\n".join(lines) + "\n"), stdout=out)
     replies = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [r["id"] for r in replies] == [1, 2]
+
+
+def test_width_reaches_the_file_and_the_tool_schema() -> None:
+    args = {
+        "design": "home",
+        "option_id": "a",
+        "html": PAGE,
+        "note": "n",
+        "view": "web:/",
+        "width": 1280,
+    }
+    assert (
+        ask("tools/call", {"name": "propose_option", "arguments": args})["result"]["isError"]
+        is False
+    )
+    assert SESSION.project.load_designs()[0].options[0].width == 1280
+    tool = next(t for t in ask("tools/list")["result"]["tools"] if t["name"] == "propose_option")
+    assert tool["inputSchema"]["properties"]["width"]["minimum"] == 320

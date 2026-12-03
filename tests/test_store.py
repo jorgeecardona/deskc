@@ -73,3 +73,18 @@ def test_snapshot_lists_files_without_dotfiles(project: Project) -> None:
     project.propose_option("home", "a", PAGE, "first", view="web:/")
     names = set(project.snapshot())
     assert names == {"designs/home.yaml", "designs/home/a.html"}
+
+
+def test_width_is_saved_and_kept_when_the_option_is_replaced(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/", width=1280)
+    project.propose_option("home", "a", PAGE + "<b>", "second")
+    assert project.load_designs()[0].options[0].width == 1280
+    project.propose_option("home", "a", PAGE, "third", width=390)
+    assert project.load_designs()[0].options[0].width == 390
+
+
+@pytest.mark.parametrize("width", [319, 2561, 0, -5, True])
+def test_a_bad_width_is_refused_and_nothing_is_written(project: Project, width: int) -> None:
+    with pytest.raises(ValueError, match="width must be"):
+        project.propose_option("home", "a", PAGE, "n", view="web:/", width=width)
+    assert not project.design_path("home").exists()

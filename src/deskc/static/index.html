@@ -1,0 +1,384 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Design board</title>
+<style>
+  :root { --line:#e3e6ec; --ink:#1d2433; --mute:#5b6477; --accent:#2f5bea; }
+  * { box-sizing: border-box; }
+  html, body { height:100%; margin:0; overflow:hidden; font:14px system-ui; color:var(--ink); }
+  header { position:fixed; inset:0 0 auto 0; z-index:10; height:48px; background:#fff;
+           border-bottom:1px solid var(--line); padding:0 16px; display:flex; gap:12px; align-items:center; }
+  header h1 { font-size:16px; margin:0; flex:1; }
+  #people { display:flex; gap:6px; }
+  .chip { font-size:12px; color:#fff; padding:2px 9px; border-radius:99px; }
+  #live { font-size:12px; color:var(--mute); }
+  #live.on::before { content:"● "; color:#2e9e5b; }
+  #live.off::before { content:"● "; color:#d64545; }
+  button { font:inherit; border:1px solid var(--accent); color:var(--accent); background:#fff;
+           border-radius:6px; padding:4px 10px; cursor:pointer; }
+  button:hover { background:var(--accent); color:#fff; }
+  #viewport { position:absolute; inset:48px 0 0 0; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
+              cursor:grab; touch-action:none; }
+  #viewport.panning { cursor:grabbing; }
+  #viewport, #viewport * { user-select:none; -webkit-user-select:none; }
+  #world { position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform; }
+  .label { position:absolute; left:0; top:0; font-weight:600; font-size:15px; white-space:nowrap; }
+  .label small { display:block; font:12px ui-monospace,monospace; color:var(--mute); font-weight:400; }
+  .card { position:absolute; left:0; top:0; width:420px; background:#fff; border:2px solid var(--line); border-radius:12px;
+          box-shadow:0 2px 8px #0001; }
+  .card.chosen { border-color:#2e9e5b; }
+  .card.rejected .frame { opacity:.5; }
+  .card.flash { border-color:var(--accent); }
+  .card.mine { box-shadow:0 10px 28px #0003; }
+  .meta { padding:10px 12px; display:flex; gap:8px; align-items:center; cursor:move; user-select:none; }
+  .meta b { font-size:15px; }
+  .meta .note { color:var(--mute); flex:1; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:99px; background:#e8eaf0; color:var(--mute); }
+  .chosen .badge { background:#dff5e6; color:#17663a; }
+  .serves { padding:0 12px 8px; color:var(--mute); font-size:12px; min-height:22px; }
+  .frame { height:300px; border-top:1px solid var(--line); border-radius:0 0 10px 10px; overflow:hidden; }
+  .frame iframe { border:0; width:100%; height:100%; background:#fff; pointer-events:none; }
+  .card.interactive .frame iframe { pointer-events:auto; }
+  .card.doc { width:520px; border-color:#c9ced9; }
+  .card.doc .frame { height:360px; }
+  .card.doc .badge { background:#e8eaf0; }
+  .cursor { position:absolute; pointer-events:none; z-index:5; transition:transform .06s linear; }
+  .cursor svg { display:block; }
+  .cursor span { position:absolute; left:14px; top:14px; color:#fff; font-size:11px; padding:1px 6px;
+                 border-radius:6px; white-space:nowrap; }
+  #hint { position:fixed; left:16px; bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
+</style>
+<header>
+  <h1>Design board</h1>
+  <div id="people"></div>
+  <button id="fit">Fit</button>
+  <span id="live" class="off">connecting</span>
+</header>
+<div id="viewport"><div id="world"></div></div>
+<div id="hint">Drag a card by its header. Drag the background to pan. Scroll to zoom. Double-click a card to use its page.</div>
+<script>
+const viewport = document.getElementById("viewport");
+const world = document.getElementById("world");
+const live = document.getElementById("live");
+const people = document.getElementById("people");
+
+const PALETTE = ["#e5484d", "#2f5bea", "#2e9e5b", "#c47a00", "#8e4ec6", "#0e8f8f"];
+const me = {
+  id: Math.random().toString(36).slice(2, 8),
+  name: "Guest-" + Math.random().toString(36).slice(2, 5),
+  color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+};
+
+const view = { x: 40, y: 20, z: 1 };
+let designs = [];
+let docs = [];
+const cards = new Map();      // "slug/id" -> { el, d, o }
+const labels = new Map();     // slug -> element
+const users = new Map();      // id -> { name, color, x, y, seen, el }
+let drag = null;              // { key, dx, dy }
+let pan = null;               // { sx, sy, vx, vy }
+let pointer = { x: 0, y: 0 };
+
+const key = (d, o) => `${d.slug}/${o.id}`;
+const defaultPos = (i, j) => ({ x: 40 + j * 460, y: 70 + i * 470 });
+
+function applyView() {
+  world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+}
+
+function toWorld(clientX, clientY) {
+  const r = viewport.getBoundingClientRect();
+  return { x: (clientX - r.left - view.x) / view.z, y: (clientY - r.top - view.y) / view.z };
+}
+
+// ---------- model -> DOM (keyed, so an update never reloads a page) ----------
+async function refresh() {
+  [designs, docs] = await Promise.all([
+    fetch("/api/designs").then(r => r.json()),
+    fetch("/api/docs").then(r => r.json()),
+  ]);
+  sync();
+}
+
+function sync() {
+  const seen = new Set();
+  designs.forEach((d, i) => d.options.forEach((o, j) => {
+    const k = key(d, o);
+    seen.add(k);
+    let c = cards.get(k);
+    if (!c) { c = { el: makeCard(d, o), d, o }; cards.set(k, c); world.append(c.el); }
+    c.d = d; c.o = o;
+    updateCard(c, i, j);
+  }));
+  docs.forEach((doc, k) => {
+    const kk = "doc/" + doc.slug;
+    seen.add(kk);
+    let c = cards.get(kk);
+    if (!c) { c = { el: makeDocCard(doc), doc, kind: "doc", w: 524 }; cards.set(kk, c); world.append(c.el); }
+    c.doc = doc;
+    updateDocCard(c, k);
+  });
+  for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
+  layoutLabels();
+}
+
+function makeCard(d, o) {
+  const el = document.createElement("div");
+  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button>Choose</button></div>
+    <div class="serves"></div><div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
+  el.querySelector("iframe").src = `/files/${o.file}?v=${Date.now()}`;
+  el.querySelector("button").onclick = () =>
+    post("/api/choose", { design: d.slug, option: o.id });
+  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, key(d, o)));
+  el.querySelector(".frame").addEventListener("dblclick", () => {
+    document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
+    el.classList.add("interactive");
+  });
+  return el;
+}
+
+function updateCard(c, i, j) {
+  const { el, d, o } = c;
+  const k = key(d, o);
+  const keepInteractive = el.classList.contains("interactive");
+  el.className = `card ${o.state}` + (keepInteractive ? " interactive" : "") + (drag && drag.key === k ? " mine" : "");
+  el.querySelector("b").textContent = o.id.toUpperCase();
+  el.querySelector(".note").textContent = o.note;
+  el.querySelector(".badge").textContent = o.state;
+  el.querySelector(".serves").textContent = o.serves.length ? "serves " + o.serves.join(", ") : "";
+  if (!(drag && drag.key === k)) {
+    const p = o.x == null ? defaultPos(i, j) : { x: o.x, y: o.y };
+    c.x = p.x; c.y = p.y;
+    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  }
+}
+
+function makeDocCard(doc) {
+  const el = document.createElement("div");
+  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge">document</span></div>
+    <div class="frame"><iframe sandbox=""></iframe></div>`;
+  el.querySelector("iframe").src = `/docs/${doc.slug}.html?v=${Date.now()}`;
+  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, "doc/" + doc.slug));
+  el.querySelector(".frame").addEventListener("dblclick", () => {
+    document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
+    el.classList.add("interactive");
+  });
+  return el;
+}
+
+function updateDocCard(c, k) {
+  const { el, doc } = c;
+  const kk = "doc/" + doc.slug;
+  const keepInteractive = el.classList.contains("interactive");
+  el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
+  el.querySelector("b").textContent = doc.title;
+  if (!(drag && drag.key === kk)) {
+    const p = doc.x == null ? { x: 40 + k * 560, y: 70 + designs.length * 470 } : { x: doc.x, y: doc.y };
+    c.x = p.x; c.y = p.y;
+    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  }
+}
+
+function reloadDoc(slug) {
+  const c = cards.get("doc/" + slug);
+  if (!c) return;
+  c.el.querySelector("iframe").src = `/docs/${slug}.html?v=${Date.now()}`;
+  c.el.classList.add("flash");
+  setTimeout(() => c.el.classList.remove("flash"), 600);
+}
+
+function layoutLabels() {
+  for (const d of designs) {
+    let el = labels.get(d.slug);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "label";
+      el.innerHTML = "<span></span><small></small>";
+      world.append(el);
+      labels.set(d.slug, el);
+    }
+    if (el.firstChild.textContent !== d.title) el.firstChild.textContent = d.title;
+    if (el.lastChild.textContent !== d.view) el.lastChild.textContent = d.view;
+    const cs = d.options.map(o => cards.get(key(d, o))).filter(Boolean);
+    if (!cs.length) continue;
+    el.style.transform = `translate(${Math.min(...cs.map(c => c.x))}px, ${Math.min(...cs.map(c => c.y)) - 42}px)`;
+  }
+}
+
+function setCardPos(c, x, y) {
+  c.x = x; c.y = y;
+  c.el.style.transform = `translate(${x}px, ${y}px)`;
+  if (c.kind !== "doc") c.o = { ...c.o, x, y };
+  layoutLabels();
+}
+
+function reloadFrame(file) {
+  for (const c of cards.values()) {
+    if (!c.o || c.o.file !== file) continue;
+    c.el.querySelector("iframe").src = `/files/${file}?v=${Date.now()}`;
+    c.el.classList.add("flash");
+    setTimeout(() => c.el.classList.remove("flash"), 600);
+  }
+}
+
+// ---------- talking to the server ----------
+function post(url, body) {
+  return fetch(url, { method: "POST", body: JSON.stringify(body), keepalive: true });
+}
+
+let lastSent = 0;
+function sendPresence(force) {
+  const t = performance.now();
+  if (!force && t - lastSent < 40) return;
+  lastSent = t;
+  const c = drag && cards.get(drag.key);
+  post("/api/presence", {
+    id: me.id, name: me.name, color: me.color, x: pointer.x, y: pointer.y,
+    drag: c ? { key: drag.key, x: c.x, y: c.y } : null,
+  });
+}
+
+// ---------- interaction: drag a card, pan, zoom ----------
+function startDrag(e, k) {
+  if (e.target.tagName === "BUTTON" || e.button !== 0) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const c = cards.get(k);
+  const w = toWorld(e.clientX, e.clientY);
+  drag = { key: k, dx: w.x - c.x, dy: w.y - c.y };
+  c.el.classList.add("mine");
+  viewport.setPointerCapture(e.pointerId);
+}
+
+viewport.addEventListener("pointerdown", (e) => {
+  document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
+  if (drag || e.button !== 0) return;
+  e.preventDefault();
+  pan = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+  viewport.classList.add("panning");
+  viewport.setPointerCapture(e.pointerId);
+});
+
+viewport.addEventListener("pointermove", (e) => {
+  pointer = toWorld(e.clientX, e.clientY);
+  if (drag) {
+    const c = cards.get(drag.key);
+    setCardPos(c, Math.round(pointer.x - drag.dx), Math.round(pointer.y - drag.dy));
+  } else if (pan) {
+    view.x = pan.vx + (e.clientX - pan.sx);
+    view.y = pan.vy + (e.clientY - pan.sy);
+    applyView();
+  }
+  sendPresence(false);
+});
+
+function endPointer() {
+  if (drag) {
+    const c = cards.get(drag.key);
+    sendPresence(true);
+    post("/api/move", c.kind === "doc"
+      ? { kind: "doc", slug: c.doc.slug, x: c.x, y: c.y }
+      : { design: c.d.slug, option: c.o.id, x: c.x, y: c.y });
+    c.el.classList.remove("mine");
+    drag = null;
+    sendPresence(true);
+  }
+  pan = null;
+  viewport.classList.remove("panning");
+}
+viewport.addEventListener("pointerup", endPointer);
+viewport.addEventListener("pointercancel", endPointer);
+
+viewport.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const r = viewport.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const z = Math.min(2, Math.max(0.2, view.z * Math.exp(-e.deltaY * 0.0015)));
+  view.x = mx - (mx - view.x) * (z / view.z);
+  view.y = my - (my - view.y) * (z / view.z);
+  view.z = z;
+  applyView();
+}, { passive: false });
+
+function fit() {
+  const cs = [...cards.values()];
+  if (!cs.length) return;
+  const x0 = Math.min(...cs.map(c => c.x)), y0 = Math.min(...cs.map(c => c.y)) - 50;
+  const x1 = Math.max(...cs.map(c => c.x + (c.w ?? 424))), y1 = Math.max(...cs.map(c => c.y + 440));
+  const r = viewport.getBoundingClientRect();
+  const z = Math.min(1, r.width / (x1 - x0 + 80), r.height / (y1 - y0 + 80));
+  view.z = z;
+  view.x = (r.width - (x1 - x0) * z) / 2 - x0 * z;
+  view.y = (r.height - (y1 - y0) * z) / 2 - y0 * z;
+  applyView();
+}
+document.getElementById("fit").onclick = fit;
+
+// ---------- other people: cursors and live drags ----------
+function onPresence(m) {
+  if (m.id === me.id) return;
+  let u = users.get(m.id);
+  if (!u) {
+    const el = document.createElement("div");
+    el.className = "cursor";
+    el.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 1l5 13 2-5 5-2z" fill="${m.color}" stroke="#fff"/></svg><span style="background:${m.color}"></span>`;
+    el.querySelector("span").textContent = m.name;
+    world.append(el);
+    u = { el };
+    users.set(m.id, u);
+  }
+  Object.assign(u, { name: m.name, color: m.color, seen: Date.now() });
+  u.el.style.transform = `translate(${m.x}px, ${m.y}px)`;
+  if (m.drag) {
+    const c = cards.get(m.drag.key);
+    if (c && !(drag && drag.key === m.drag.key)) {
+      setCardPos(c, m.drag.x, m.drag.y);
+      c.el.style.outline = `3px solid ${m.color}`;
+      u.dragging = m.drag.key;
+    }
+  } else if (u.dragging) {
+    const c = cards.get(u.dragging);
+    if (c) c.el.style.outline = "";
+    u.dragging = null;
+  }
+  renderPeople();
+}
+
+function renderPeople() {
+  const all = [{ name: me.name + " (you)", color: me.color }, ...users.values()];
+  people.replaceChildren(...all.map(u => {
+    const s = document.createElement("span");
+    s.className = "chip";
+    s.style.background = u.color;
+    s.textContent = u.name;
+    return s;
+  }));
+}
+
+setInterval(() => {
+  let changed = false;
+  for (const [id, u] of users) {
+    if (Date.now() - u.seen > 8000) { u.el.remove(); users.delete(id); changed = true; }
+  }
+  if (changed) renderPeople();
+}, 2000);
+
+// ---------- live connection ----------
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { live.textContent = "live"; live.className = "on"; };
+  es.onerror = () => { live.textContent = "reconnecting"; live.className = "off"; };
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "presence") onPresence(m);
+    else if (m.type === "file") {
+      if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
+      else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.md$/, "")); refresh(); }
+      else refresh();
+    }
+  };
+}
+
+applyView();
+renderPeople();
+refresh().then(() => { fit(); connect(); sendPresence(true); });
+</script>

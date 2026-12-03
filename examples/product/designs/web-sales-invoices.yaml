@@ -1,0 +1,31 @@
+view: web:/sales/invoices
+title: Invoices list
+chosen: b
+options:
+- id: a
+  file: web-sales-invoices/a.html
+  note: Table first, filters on top
+  state: rejected
+  serves:
+  - N-12
+- id: b
+  file: web-sales-invoices/b.html
+  note: Cards first, filters in a side panel
+  state: chosen
+  serves:
+  - N-12
+- id: c
+  file: web-sales-invoices/c.html
+  note: Grouped by status, one column per status
+  state: rejected
+  serves:
+  - N-12
+  - N-14
+- id: d
+  file: web-sales-invoices/d.html
+  note: Big late counter first, then the list
+  state: proposed
+  serves:
+  - N-12
+  x: 1450
+  y: 72

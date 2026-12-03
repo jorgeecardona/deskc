@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Invoices A</title>
+<style>
+body{font:14px system-ui;margin:0;color:#1d2433;background:#fff}
+header{padding:16px 20px;border-bottom:1px solid #e3e6ec;display:flex;gap:12px;align-items:center}
+h1{font-size:18px;margin:0;flex:1}
+select,input{padding:6px 8px;border:1px solid #c9ced9;border-radius:6px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 20px;border-bottom:1px solid #eef0f4}
+th{color:#5b6477;font-weight:600;font-size:12px;text-transform:uppercase}
+.s{padding:2px 8px;border-radius:99px;font-size:12px}
+.paid{background:#dff5e6;color:#17663a}.due{background:#fff1d6;color:#8a5a00}.late{background:#fde0e0;color:#a11d1d}
+</style>
+<header><h1>Invoices</h1><input placeholder="Search"><select><option>All statuses</option></select><select><option>This month</option></select></header>
+<table>
+<tr><th>Number</th><th>Client</th><th>Amount</th><th>Status</th></tr>
+<tr><td>INV-1042</td><td>Acme GmbH</td><td>1,200.00</td><td><span class="s paid">Paid</span></td></tr>
+<tr><td>INV-1043</td><td>Nordlicht AG</td><td>860.00</td><td><span class="s due">Due</span></td></tr>
+<tr><td>INV-1044</td><td>Blue Fox</td><td>3,410.50</td><td><span class="s late">Late</span></td></tr>
+<tr><td>INV-1045</td><td>Kiefer &amp; Sohn</td><td>240.00</td><td><span class="s paid">Paid</span></td></tr>
+</table>

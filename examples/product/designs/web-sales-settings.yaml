@@ -1,0 +1,20 @@
+view: web:/settings/integrations
+title: Integrations settings
+chosen: b
+options:
+- id: a
+  file: web-sales-settings/a.html
+  note: One row per integration, a switch at the right
+  state: rejected
+  serves:
+  - N-20
+  x: 518
+  y: 736
+- id: b
+  file: web-sales-settings/b.html
+  note: Large tiles, status as a colored badge
+  state: chosen
+  serves:
+  - N-20
+  x: 1080
+  y: 906

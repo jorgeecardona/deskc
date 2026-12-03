@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Invoices B</title>
+<style>
+body{font:14px system-ui;margin:0;color:#1d2433;background:#f5f6f9;display:flex;min-height:100vh}
+aside{width:170px;background:#fff;border-right:1px solid #e3e6ec;padding:16px}
+aside h2{font-size:12px;text-transform:uppercase;color:#5b6477;margin:0 0 8px}
+aside label{display:block;margin:6px 0}
+main{flex:1;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-content:start}
+.card{background:#fff;border:1px solid #e3e6ec;border-radius:10px;padding:12px}
+.card b{display:block;font-size:16px;margin:6px 0}
+.tag{font-size:12px;color:#5b6477}
+.late{border-left:4px solid #d64545}.due{border-left:4px solid #e0a31a}.paid{border-left:4px solid #2e9e5b}
+</style>
+<aside><h2>Status</h2><label><input type="checkbox" checked> Paid</label><label><input type="checkbox" checked> Due</label><label><input type="checkbox" checked> Late</label><h2 style="margin-top:16px">Period</h2><label><input type="radio" checked> This month</label><label><input type="radio"> Last month</label></aside>
+<main>
+<div class="card paid"><span class="tag">INV-1042</span><b>1,200.00</b>Acme GmbH</div>
+<div class="card due"><span class="tag">INV-1043</span><b>860.00</b>Nordlicht AG</div>
+<div class="card late" style="background:#fff0f0"><span class="tag">INV-1044 · LATE 12 DAYS</span><b>3,410.50</b>Blue Fox</div>
+<div class="card paid"><span class="tag">INV-1045</span><b>240.00</b>Kiefer &amp; Sohn</div>
+</main>

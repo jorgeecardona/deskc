@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Invoices C</title>
+<style>
+body{font:14px system-ui;margin:0;color:#1d2433;background:#fff;padding:16px}
+h1{font-size:18px;margin:0 0 12px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.col{background:#f5f6f9;border-radius:10px;padding:10px}
+.col h2{font-size:13px;margin:0 0 8px;display:flex;justify-content:space-between}
+.item{background:#fff;border:1px solid #e3e6ec;border-radius:8px;padding:8px;margin-bottom:8px}
+.item small{color:#5b6477;display:block}
+.late h2{color:#a11d1d}.due h2{color:#8a5a00}.paid h2{color:#17663a}
+</style>
+<h1>Invoices</h1>
+<div class="cols">
+<div class="col late"><h2>Late <span>1</span></h2><div class="item"><b>INV-1044</b> 3,410.50<small>Blue Fox · 12 days late</small></div></div>
+<div class="col due"><h2>Due <span>1</span></h2><div class="item"><b>INV-1043</b> 860.00<small>Nordlicht AG · in 5 days</small></div></div>
+<div class="col paid"><h2>Paid <span>2</span></h2><div class="item"><b>INV-1042</b> 1,200.00<small>Acme GmbH</small></div><div class="item"><b>INV-1045</b> 240.00<small>Kiefer &amp; Sohn</small></div></div>
+</div>

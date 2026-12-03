@@ -1,0 +1,16 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.2.0
+_src_path: _starter
+author_email: jorgeecardona@gmail.com
+author_name: Jorge Cardona
+description: Local live board where an agent proposes design options and documents
+    and people choose and move them
+dist_name: deskc
+gitlab_group: cardona-oss
+has_examples: false
+has_rust: false
+import_package: deskc
+license_year: 2026
+project_slug: deskc
+python_floor: '3.11'
+test_dir: tests

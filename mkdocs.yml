@@ -1,4 +1,5 @@
 site_name: deskc
+site_url: https://cardona-oss.gitlab.io/deskc/
 site_description: Local live board where an agent proposes design options and documents and people choose and move them
 repo_url: https://gitlab.com/cardona-oss/deskc
 repo_name: cardona-oss/deskc
@@ -57,6 +58,12 @@ exclude_docs: |
 
 plugins:
   - search
+  - llmstxt:
+      markdown_description: "Open a local board, ask your agent for design options and documents, then choose and move them yourself. Files are the source of truth and an MCP server gives the agent its tools."
+      full_output: llms-full.txt
+      sections:
+        Usage documentation:
+          - index.md
   - mkdocstrings:
       handlers:
         python:

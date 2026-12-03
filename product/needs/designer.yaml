@@ -1,0 +1,58 @@
+who: person who asks an agent for design options and decides between them
+
+needs:
+
+  - id: DK-1
+    text: >
+      When an agent writes or changes a design option, the person can see the change on the open board
+      without reloading.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-03'
+        quote: "a running app locally maybe that would allow my agent show me live the changes as they manipulate the code that changes the board"
+        locator: conversation 2026-12-03
+    proofs:
+      - "test:tests/test_server.py::test_a_changed_file_is_seen_by_the_watcher"
+      - "test:tests/test_server.py::test_hub_sends_each_message_to_every_subscriber"
+
+  - id: DK-2
+    text: >
+      When the person compares options, they can move the cards themselves and choose one, and the
+      position and the choice stay in the files.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-03'
+        quote: "is noot a board like miro, I can't move myself anything"
+        locator: conversation 2026-12-03
+    proofs:
+      - "test:tests/test_store.py::test_choose_marks_the_others_rejected"
+      - "test:tests/test_store.py::test_replacing_an_option_keeps_its_position_and_state"
+
+  - id: DK-3
+    text: >
+      When an agent works on the board, it can add options and write documents, and it cannot choose
+      an option for the person.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-03'
+        quote: "that the tool would have a local mcp no?"
+        locator: conversation 2026-12-03
+    proofs:
+      - "test:tests/test_mcp.py::test_tools_and_errors"
+
+  - id: DK-4
+    text: >
+      When the person wants more than design options, they can keep documents on the same board, and
+      an agent rewrite does not move them.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-03'
+        quote: "a general page, a word-like document, maybe excel-like sheets and so on"
+        locator: conversation 2026-12-03
+    proofs:
+      - "test:tests/test_store.py::test_document_keeps_position_when_rewritten"
+      - "test:tests/test_store.py::test_document_html_is_escaped"

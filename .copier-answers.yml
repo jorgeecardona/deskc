@@ -12,5 +12,5 @@ has_rust: false
 import_package: deskc
 license_year: 2026
 project_slug: deskc
-python_floor: '3.11'
+python_floor: '3.12'
 test_dir: tests

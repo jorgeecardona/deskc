@@ -3,6 +3,15 @@
 <p align="center"><strong>Open a local board, ask your agent for design options, then choose and move them yourself.</strong></p>
 
 <p align="center">
+  <a href="https://pypi.org/project/deskc/"><img alt="PyPI" src="https://img.shields.io/pypi/v/deskc?style=flat-square"></a>
+  <a href="https://pypi.org/project/deskc/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/deskc?style=flat-square"></a>
+  <a href="https://cardona-oss.gitlab.io/deskc/"><img alt="Docs" src="https://img.shields.io/badge/docs-cardona--oss.gitlab.io%2Fdeskc-blue?style=flat-square"></a>
+  <a href="https://gitlab.com/cardona-oss/deskc/-/pipelines"><img alt="Pipeline" src="https://img.shields.io/gitlab/pipeline-status/cardona-oss%2Fdeskc?branch=main&style=flat-square"></a>
+  <a href="https://gitlab.com/cardona-oss/deskc/-/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <a href="https://cardona-oss.gitlab.io/deskc/">Docs</a> ·
   <a href="https://gitlab.com/cardona-oss/deskc/-/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
@@ -16,7 +25,7 @@ updates at once. You drag cards, zoom, and pick an option. Your pick is saved in
 
 Use it to compare alternative pages or visual designs side by side while an agent works.
 
-Status: demo. Design options and markdown documents work. Sheets and decks are not built.
+Status: alpha. Design options and markdown documents work. Sheets and decks are not built.
 
 ## Install
 
@@ -24,7 +33,7 @@ Status: demo. Design options and markdown documents work. Sheets and decks are n
 uv tool install deskc
 ```
 
-Python 3.11 or later. Linux, macOS, Windows (not tested on the last two).
+Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
 
 ## Quickstart
 
@@ -79,13 +88,14 @@ There is no tool to choose an option. Only a person chooses.
 
 ## Links
 
+- Docs: https://cardona-oss.gitlab.io/deskc/
 - Source: https://gitlab.com/cardona-oss/deskc
-- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Changelog: https://gitlab.com/cardona-oss/deskc/-/blob/main/CHANGELOG.md
 
 ## Contributing
 
-`uv sync && make install-hooks`, then `make check`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+`uv sync && make install-hooks`, then `make check`. See [CONTRIBUTING.md](https://gitlab.com/cardona-oss/deskc/-/blob/main/CONTRIBUTING.md).
 
 ## License
 
-MIT © 2026 Jorge Cardona (see [LICENSE](LICENSE)).
+MIT © 2026 Jorge Cardona (see [LICENSE](https://gitlab.com/cardona-oss/deskc/-/blob/main/LICENSE)).

@@ -1,0 +1,10 @@
+# prodc.toml: product needs for deskc. Run: prodc status
+
+[prodc]
+needs = ["product/needs/*.yaml"]
+issues = ["docs/issues/*.md"]
+
+[proofs.test]
+kind = "pytest"
+root = "."
+results = "build/junit.xml"

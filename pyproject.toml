@@ -3,19 +3,18 @@ name = "deskc"
 dynamic = ["version"]  # the single source of truth is __version__ in src/deskc/__init__.py (see [tool.hatch.version])
 description = "Local live board where an agent proposes design options and documents and people choose and move them"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Jorge Cardona", email = "jorgeecardona@gmail.com" }]
-keywords = []
+keywords = ["design", "whiteboard", "mcp", "agent", "canvas", "live"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: User Interfaces",
     "Typing :: Typed",
 ]
 dependencies = ["pyyaml>=6", "markdown>=3.6", "mcp>=2,<3"]
@@ -29,6 +28,7 @@ docs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",
+    "mkdocs-llmstxt>=0.5",
 ]
 
 [project.urls]
@@ -60,7 +60,7 @@ include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/deskc/__init__.py" }]
 
 [dependency-groups]
-dev = ["ruff>=0.6", "pyright>=1.1.390", "pytest>=8"]
+dev = ["ruff>=0.6", "pyright[nodejs]>=1.1.390", "pytest>=8", "prodc>=0.11.4,<0.12"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -68,7 +68,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -107,7 +107,7 @@ known-first-party = ["deskc"]
 [tool.pyright]
 include = ["src", "tests"]
 extraPaths = ["src"]
-pythonVersion = "3.11"
+pythonVersion = "3.12"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4]
+
+- A card with no saved position now goes to the nearest free spot, so a new document or option
+  never lands on top of another card.
+
 ## [0.1.3]
 
 - `deskc install` adds deskc to `.mcp.json` and keeps the other servers.

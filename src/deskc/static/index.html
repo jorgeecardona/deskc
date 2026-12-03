@@ -118,6 +118,7 @@ function sync() {
     updateDocCard(c, k);
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
+  placeLoose();
   layoutLabels();
 }
 
@@ -145,10 +146,10 @@ function updateCard(c, i, j) {
   el.querySelector(".note").textContent = o.note;
   el.querySelector(".badge").textContent = o.state;
   el.querySelector(".serves").textContent = o.serves.length ? "serves " + o.serves.join(", ") : "";
-  if (!(drag && drag.key === k)) {
-    const p = o.x == null ? defaultPos(i, j) : { x: o.x, y: o.y };
-    c.x = p.x; c.y = p.y;
-    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  c.start = defaultPos(i, j);
+  if (!(drag && drag.key === k) && o.x != null) {
+    c.x = o.x; c.y = o.y;
+    el.style.transform = `translate(${o.x}px, ${o.y}px)`;
   }
 }
 
@@ -171,10 +172,40 @@ function updateDocCard(c, k) {
   const keepInteractive = el.classList.contains("interactive");
   el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
   el.querySelector("b").textContent = doc.title;
-  if (!(drag && drag.key === kk)) {
-    const p = doc.x == null ? { x: 40 + k * 560, y: 70 + designs.length * 470 } : { x: doc.x, y: doc.y };
-    c.x = p.x; c.y = p.y;
-    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  c.start = { x: 40 + k * 560, y: 70 + designs.length * 470 };
+  if (!(drag && drag.key === kk) && doc.x != null) {
+    c.x = doc.x; c.y = doc.y;
+    el.style.transform = `translate(${doc.x}px, ${doc.y}px)`;
+  }
+}
+
+// A card with no saved position goes to its default spot, or to the nearest free spot when
+// another card is already there. Cards a person placed never move.
+const SIZE = { card: { w: 440, h: 430 }, doc: { w: 540, h: 450 } };
+
+function placeLoose() {
+  const sizeOf = (c) => (c.kind === "doc" ? SIZE.doc : SIZE.card);
+  const placed = [];
+  const loose = [];
+  for (const [k, c] of cards) {
+    const saved = c.kind === "doc" ? c.doc.x != null : c.o.x != null;
+    if (saved || (drag && drag.key === k)) placed.push({ x: c.x, y: c.y, ...sizeOf(c) });
+    else loose.push(c);
+  }
+  const free = (x, y, s) => !placed.some(r => x < r.x + r.w && r.x < x + s.w && y < r.y + r.h && r.y < y + s.h);
+  for (const c of loose) {
+    const s = sizeOf(c);
+    let spot = c.start;
+    search: if (!free(spot.x, spot.y, s)) {
+      for (let y = c.start.y; y < c.start.y + 4000; y += 40) {
+        for (let x = 40; x < 4000; x += 40) {
+          if (free(x, y, s)) { spot = { x, y }; break search; }
+        }
+      }
+    }
+    c.x = spot.x; c.y = spot.y;
+    c.el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+    placed.push({ ...spot, ...s });
   }
 }
 
@@ -207,7 +238,8 @@ function layoutLabels() {
 function setCardPos(c, x, y) {
   c.x = x; c.y = y;
   c.el.style.transform = `translate(${x}px, ${y}px)`;
-  if (c.kind !== "doc") c.o = { ...c.o, x, y };
+  if (c.kind === "doc") c.doc = { ...c.doc, x, y };
+  else c.o = { ...c.o, x, y };
   layoutLabels();
 }
 

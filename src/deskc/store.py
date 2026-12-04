@@ -213,6 +213,43 @@ class Project:
             raw["options"].append(entry)
         self._save_design(slug, raw)
 
+    def design_css_path(self, slug: str) -> Path:
+        """The stylesheet that every option of design ``slug`` can link as ``shared.css``."""
+        return self.designs / check_name("design", slug) / "shared.css"
+
+    def write_design_css(self, slug: str, css: str) -> None:
+        """Create or replace the shared stylesheet of a design.
+
+        Options link it with ``<link rel="stylesheet" href="shared.css">``. The board reloads the
+        pages of the design when it changes.
+        """
+        if not css.strip():
+            raise ValueError("css is empty")
+        if "</style" in css.lower():
+            raise ValueError("css must be plain CSS, without HTML tags")
+        write_atomic(self.design_css_path(slug), css)
+
+    def patch_option(self, slug: str, option_id: str, find: str, replace: str) -> None:
+        """Replace one piece of an option's HTML without sending the whole page again.
+
+        ``find`` must appear exactly once, so the change cannot land in the wrong place.
+        """
+        check_name("option id", option_id)
+        raw = yaml.safe_load(self.design_path(slug).read_text())
+        entry = next((o for o in raw["options"] if o["id"] == option_id), None)
+        if entry is None:
+            raise KeyError(option_id)
+        if not find:
+            raise ValueError("find is empty")
+        path = self.designs / entry["file"]
+        page = path.read_text()
+        count = page.count(find)
+        if count != 1:
+            raise ValueError(
+                f"find must match exactly once in option {option_id}, but it matches {count} times"
+            )
+        write_atomic(path, page.replace(find, replace, 1))
+
     def doc_path(self, slug: str) -> Path:
         return self.docs / f"{check_name('document', slug)}.md"
 

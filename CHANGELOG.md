@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.17]
+
+- New agent tool `write_design_css`: one stylesheet for all options of a design, linked as
+  `shared.css`. Options no longer resend the same CSS. The board reloads the design's pages when it
+  changes. (#2)
+- New agent tool `patch_option`: replace one exact piece of an option's HTML. `find` must match
+  exactly once.
+
 ## [0.1.16]
 
 - Fix: the **Choose** and **Open** buttons on a card did nothing with a real mouse. A press on a

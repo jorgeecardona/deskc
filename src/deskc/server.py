@@ -354,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
             target = (project.designs / path.removeprefix("/files/")).resolve()
             if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
+            elif target.suffix == ".css":
+                self._send(200, target.read_bytes(), "text/css; charset=utf-8")
             else:
                 page = with_scroll_bridge(target.read_text())
                 self._send(200, page.encode(), "text/html; charset=utf-8")

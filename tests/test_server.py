@@ -227,3 +227,18 @@ def test_option_and_document_pages_carry_the_scroll_bridge(
         status, page = client.call("GET", path, host)
         assert status == 200
         assert 'm.deskc !== "scroll"' in page
+
+
+def test_the_shared_stylesheet_is_served_as_css_without_the_bridge(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).write_design_css("home", "body { color: red }")
+    host = f"shop.localhost:{client.port}"
+    status, css = client.call("GET", "/files/home/shared.css", host)
+    assert (status, css) == (200, "body { color: red }")
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", "/files/home/shared.css", headers={"Host": host})
+    assert connection.getresponse().getheader("Content-Type").startswith("text/css")  # pyright: ignore[reportOptionalMemberAccess]
+    connection.close()

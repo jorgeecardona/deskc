@@ -45,9 +45,11 @@ def test_tools_list_has_no_choose_tool() -> None:
     assert sorted(names) == [
         "get_choices",
         "list_artifacts",
+        "patch_option",
         "point_at",
         "propose_option",
         "read_document",
+        "write_design_css",
         "write_document",
     ]
 
@@ -129,3 +131,24 @@ def test_width_reaches_the_file_and_the_tool_schema() -> None:
     assert SESSION.project.load_designs()[0].options[0].width == 1280
     tool = next(t for t in ask("tools/list")["result"]["tools"] if t["name"] == "propose_option")
     assert tool["inputSchema"]["properties"]["width"]["minimum"] == 320
+
+
+def test_css_and_patch_tools_edit_the_files() -> None:
+    page = "<!doctype html><link rel=stylesheet href=shared.css><h1>One</h1>"
+    propose = {"design": "home", "option_id": "a", "html": page, "note": "n", "view": "web:/"}
+    ask("tools/call", {"name": "propose_option", "arguments": propose})
+    css = ask(
+        "tools/call",
+        {"name": "write_design_css", "arguments": {"design": "home", "css": "h1{color:red}"}},
+    )
+    assert css["result"]["isError"] is False
+    patch = {"design": "home", "option_id": "a", "find": "<h1>One</h1>", "replace": "<h1>Two</h1>"}
+    assert (
+        ask("tools/call", {"name": "patch_option", "arguments": patch})["result"]["isError"]
+        is False
+    )
+    assert "<h1>Two</h1>" in (SESSION.project.designs / "home" / "a.html").read_text()
+    twice = {**patch, "find": "<"}
+    bad = ask("tools/call", {"name": "patch_option", "arguments": twice})["result"]
+    assert bad["isError"] is True
+    assert "matches" in bad["content"][0]["text"]

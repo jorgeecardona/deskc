@@ -322,6 +322,13 @@ function setCardPos(c, x, y) {
   placeAgents();
 }
 
+// A change to a design's shared stylesheet reloads every page of that design.
+function reloadDesign(slug) {
+  const d = designs.find(x => x.slug === slug);
+  if (!d) return;
+  for (const o of d.options) reloadFrame(o.file);
+}
+
 function reloadFrame(file) {
   const [slug, name] = file.split("/");
   const open = slug === overlay.design ? overlay.frames.get(name.replace(/\.html$/, "")) : null;
@@ -711,7 +718,8 @@ function connect() {
     if (m.type === "presence") onPresence(m);
     else if (m.type === "agent") onAgent(m);
     else if (m.type === "file") {
-      if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
+      if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
+      else if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
       else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.md$/, "")); refresh(); }
       else refresh();
     }

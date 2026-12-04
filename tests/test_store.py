@@ -88,3 +88,34 @@ def test_a_bad_width_is_refused_and_nothing_is_written(project: Project, width: 
     with pytest.raises(ValueError, match="width must be"):
         project.propose_option("home", "a", PAGE, "n", view="web:/", width=width)
     assert not project.design_path("home").exists()
+
+
+def test_the_shared_css_is_written_inside_the_design_folder(project: Project) -> None:
+    project.write_design_css("home", "body { margin: 0 }")
+    assert (project.designs / "home" / "shared.css").read_text() == "body { margin: 0 }"
+
+
+@pytest.mark.parametrize("css", ["", "  \n", "</style><script>x</script>"])
+def test_bad_css_is_refused(project: Project, css: str) -> None:
+    with pytest.raises(ValueError, match="css"):
+        project.write_design_css("home", css)
+
+
+def test_a_patch_changes_only_the_matching_piece(project: Project) -> None:
+    project.propose_option("home", "a", "<h1>One</h1><p>two</p>", "n", view="web:/")
+    project.patch_option("home", "a", "<h1>One</h1>", "<h1>Uno</h1>")
+    assert (project.designs / "home" / "a.html").read_text() == "<h1>Uno</h1><p>two</p>"
+
+
+@pytest.mark.parametrize(("find", "reason"), [("<div>", "0 times"), ("<", "4 times"), ("", "empty")])
+def test_a_patch_must_match_exactly_once(project: Project, find: str, reason: str) -> None:
+    project.propose_option("home", "a", "<h1>One</h1><p>two</p>", "n", view="web:/")
+    with pytest.raises(ValueError, match=reason):
+        project.patch_option("home", "a", find, "x")
+    assert (project.designs / "home" / "a.html").read_text() == "<h1>One</h1><p>two</p>"
+
+
+def test_patching_an_unknown_option_is_a_key_error(project: Project) -> None:
+    project.propose_option("home", "a", "<p>x</p>", "n", view="web:/")
+    with pytest.raises(KeyError):
+        project.patch_option("home", "zzz", "x", "y")

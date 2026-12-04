@@ -28,6 +28,9 @@ A shared board of design options and documents. People watch it live in a browse
 - Propose design options as complete HTML pages (inline CSS, no external files). Give each
   option a short note that says what is different from the others.
 - Write documents as markdown. Start with a '# Title' line.
+- Options of one design share CSS: write it once with write_design_css and link it from each
+  option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
+  instead of sending the whole page again.
 - Read get_choices before you change a design: a person may have chosen or rejected options.
 - Never ask to choose an option for the person. You cannot.
 """
@@ -177,6 +180,21 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     return f"wrote option {option_id} of design {design}"
 
 
+def write_design_css(design: str, css: str) -> str:
+    """Create or replace the stylesheet shared by every option of a design."""
+    LOG.info("agent wrote the shared css of design %s", design)
+    SESSION.project.write_design_css(design, css)
+    return f"wrote shared.css of design {design}"
+
+
+def patch_option(design: str, option_id: str, find: str, replace: str) -> str:
+    """Replace one exact piece of an option's HTML. ``find`` must appear exactly once."""
+    LOG.info("agent patched option %s in design %s", option_id, design)
+    SESSION.project.patch_option(design, option_id, find, replace)
+    show(f"{design}/{option_id}", f"patched option {option_id}")
+    return f"patched option {option_id} of design {design}"
+
+
 def point_at(target: str, note: str) -> str:
     """Show on the board that the agent is looking at a card, with a short note."""
     if "/" not in target:
@@ -243,6 +261,27 @@ TOOLS: dict[str, Tool] = {
             },
             ("design", "option_id", "html", "note"),
             propose_option,
+            read_only=False,
+        ),
+        Tool(
+            "write_design_css",
+            "Create or replace the stylesheet shared by every option of a design (design must be "
+            "a name you already use in propose_option). Each option links it with "
+            '<link rel="stylesheet" href="shared.css">. Put the common CSS here and keep each '
+            "option's own CSS small. The board reloads the design's pages when it changes.",
+            {"design": _STR, "css": _STR},
+            ("design", "css"),
+            write_design_css,
+            read_only=False,
+        ),
+        Tool(
+            "patch_option",
+            "Replace one exact piece of an option's HTML without sending the whole page. find "
+            "must appear exactly once in the page (include enough context to be unique), else "
+            "the call fails and says how many times it matched.",
+            {"design": _STR, "option_id": _STR, "find": _STR, "replace": _STR},
+            ("design", "option_id", "find", "replace"),
+            patch_option,
             read_only=False,
         ),
         Tool(

@@ -38,9 +38,11 @@ def test_tools_and_errors(tmp_path: Path) -> None:
     assert names == [
         "get_choices",
         "list_artifacts",
+        "patch_option",
         "point_at",
         "propose_option",
         "read_document",
+        "write_design_css",
         "write_document",
     ]
     assert ok_text == "wrote option a of design home"

@@ -97,6 +97,7 @@ them when the hub starts.
 ```text
 product/designs/<design>.yaml     view, title, chosen, options (id, file, note, state, x, y, width)
 product/designs/<design>/<id>.html   one full HTML page per option
+product/designs/<design>/shared.css  optional stylesheet shared by the options of a design
 product/docs/<document>.md        markdown, optional front matter: title, x, y
 ```
 
@@ -116,6 +117,11 @@ product/docs/<document>.md        markdown, optional front matter: title, x, y
 - `get_choices`: what a person chose, and the state of every option.
 - `propose_option`: add or replace one option as a full HTML page. Pass `width` (320 to 2560, for
   example 1280) so the board renders the page at that width and scales it to the card.
+- `write_design_css`: one stylesheet shared by every option of a design. Options link it with
+  `<link rel="stylesheet" href="shared.css">`. The board reloads the design's pages when it
+  changes.
+- `patch_option`: replace one exact piece of an option's HTML (`find` must match once), without
+  sending the whole page again.
 - `read_document`, `write_document`: markdown documents.
 - `point_at`: show on the board which card the agent is looking at.
 

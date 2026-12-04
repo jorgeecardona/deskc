@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from deskc import __version__, hub
+from deskc import __version__, catalog, hub
 from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
@@ -36,6 +36,10 @@ A shared board of design options and documents. People watch it live in a browse
   wait for a choice or a note, or get_feedback to read what is waiting. Answer each event with
   reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
   person left feedback: read it before you go on.
+- If the project has a component catalog (Storybook), design with its real components: call
+  list_stories to see them, and propose_story_option to put a story on the board. A story card
+  shows the true component, not a drawing. If list_stories says the catalog is not running, tell
+  the person the command it gives. You cannot start it.
 - Read get_choices before you change a design: a person may have chosen or rejected options.
 - Never ask to choose an option for the person. You cannot.
 """
@@ -188,6 +192,77 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     return f"wrote option {option_id} of design {design}"
 
 
+MAX_STORIES = 200
+
+
+def _catalog() -> catalog.CatalogConfig:
+    """The catalog settings, or a ``ValueError`` that tells the agent what to do."""
+    config = catalog.load_config(SESSION.project.root)
+    if config is None:
+        suggested = catalog.find_catalog_dir(SESSION.project.root)
+        hint = f" A Storybook config is in {suggested}." if suggested else ""
+        raise ValueError(
+            "this project has no catalog. The person runs: deskc catalog --url "
+            f"http://localhost:6006 --dir <folder>.{hint}"
+        )
+    return config
+
+
+def _start_hint(config: catalog.CatalogConfig) -> str:
+    runtime = catalog.detect_runtime(SESSION.project.root, config)
+    if runtime.command:
+        return f"Ask the person to start it: {runtime.command}"
+    return f"Ask the person to start it. {runtime.problem}"
+
+
+def list_stories(query: str | None = None) -> dict[str, Any]:
+    """The stories of the project's component catalog, optionally filtered by ``query``."""
+    LOG.info("agent listed the catalog (query %r)", query)
+    show(None, "looking at the catalog")
+    config = _catalog()
+    try:
+        stories = catalog.fetch_stories(config)
+    except ConnectionError as exc:
+        raise ValueError(f"{exc}. {_start_hint(config)}") from exc
+    needle = (query or "").lower()
+    found = [s for s in stories if needle in f"{s.id} {s.title} {s.name}".lower()]
+    return {
+        "total": len(stories),
+        "matching": len(found),
+        "shown": min(len(found), MAX_STORIES),
+        "stories": [
+            {"id": s.id, "title": s.title, "name": s.name, "component": s.component_path}
+            for s in found[:MAX_STORIES]
+        ],
+    }
+
+
+def propose_story_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
+    design: str,
+    option_id: str,
+    story: str,
+    note: str,
+    serves: list[str] | None = None,
+    view: str | None = None,
+    title: str | None = None,
+    width: int | None = None,
+) -> str:
+    """Add or replace one design option that shows a story of the component catalog."""
+    LOG.info("agent proposed story %s as option %s in design %s", story, option_id, design)
+    config = _catalog()
+    try:
+        known = {s.id for s in catalog.fetch_stories(config)}
+    except ConnectionError:
+        known = None  # the catalog is stopped: accept the id, the card shows it when it starts
+    if known is not None and story not in known:
+        raise ValueError(f"the catalog has no story {story!r}: call list_stories")
+    SESSION.project.propose_story_option(
+        design, option_id, story, note, tuple(serves or ()), view, title, width
+    )
+    show(f"{design}/{option_id}", f"proposed story {story}")
+    return f"wrote option {option_id} of design {design} (story {story})"
+
+
 def get_feedback(design: str | None = None) -> list[dict[str, Any]]:
     """The person's choices and notes that you have not handled yet, oldest first."""
     LOG.info("agent read the feedback")
@@ -304,6 +379,36 @@ TOOLS: dict[str, Tool] = {
             },
             ("design", "option_id", "html", "note"),
             propose_option,
+            read_only=False,
+        ),
+        Tool(
+            "list_stories",
+            "The stories of the project's component catalog (Storybook): id, title, name and "
+            "component file. Pass query to filter by text. Fails with the command to start the "
+            "catalog when it is not running.",
+            {"query": _STR},
+            (),
+            list_stories,
+            read_only=True,
+        ),
+        Tool(
+            "propose_story_option",
+            "Add or replace one design option that shows a real story of the component catalog "
+            "(an id from list_stories). The card renders the true component. Same design, "
+            "view, title, note, serves and width arguments as propose_option. Use it to compare "
+            "variants of real components, for example two stories of one Button.",
+            {
+                "design": _STR,
+                "option_id": _STR,
+                "story": _STR,
+                "note": _STR,
+                "serves": _STR_LIST,
+                "view": _STR,
+                "title": _STR,
+                "width": _WIDTH,
+            },
+            ("design", "option_id", "story", "note"),
+            propose_story_option,
             read_only=False,
         ),
         Tool(
@@ -424,7 +529,7 @@ def call_tool(name: str, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (par
         raise RpcError(INVALID_PARAMS, f"unknown tool: {name}")
     try:
         output = tool.run(**_check_arguments(tool, arguments))
-    except (ValueError, KeyError, FileNotFoundError) as exc:
+    except (ValueError, KeyError, FileNotFoundError, ConnectionError) as exc:
         text, is_error = str(exc) or exc.__class__.__name__, True
     else:
         text, is_error = (output if isinstance(output, str) else json.dumps(output)), False

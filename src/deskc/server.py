@@ -32,7 +32,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, cast
 
-from deskc import __version__, hub
+from deskc import __version__, catalog, hub
 from deskc.log import LOG
 from deskc.projects import Registry
 from deskc.store import Project
@@ -333,6 +333,15 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._not_found()
 
+    @staticmethod
+    def _catalog_info(project: Project) -> dict[str, object]:
+        """The catalog address the page points story frames at. ``url`` is None without one."""
+        try:
+            config = catalog.load_config(project.root)
+        except ValueError as exc:
+            return {"url": None, "error": str(exc)}
+        return {"url": config.url if config else None}
+
     def _board_get(self, board: ProjectBoard, path: str) -> None:
         project = board.project
         api: dict[str, Callable[[], object]] = {
@@ -344,6 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
             "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
+            "/api/catalog": lambda: self._catalog_info(project),
         }
         if path == "/":
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")

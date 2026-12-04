@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.19]
+
+- Component catalog. An agent can put a real component on the board: a story from the project's
+  running Storybook. New tools `list_stories` and `propose_story_option`, and a new command
+  `deskc catalog` that saves the address in `product/deskc.yaml`, checks that the catalog runs, and
+  prints the exact command to start it (it never installs or starts anything).
+
 ## [0.1.18]
 
 - Feedback to the agent. In the full size view a person can add a note or ask for changes on an

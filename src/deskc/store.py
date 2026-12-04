@@ -26,6 +26,7 @@ import yaml
 MIN_WIDTH = 320
 MAX_WIDTH = 2560
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+STORY_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")  # a Storybook story id
 FRONT_MATTER = re.compile(r"\A---\n(.*?)\n---\n?", re.DOTALL)
 
 
@@ -39,6 +40,7 @@ class Option:
     x: int | None = None
     y: int | None = None
     width: int | None = None  # design width in CSS pixels; None shows the page at the card width
+    story: str | None = None  # catalog story id; the option has no HTML file then
 
 
 @dataclass(frozen=True)
@@ -116,13 +118,14 @@ def load_design(path: Path) -> Design:
     options = tuple(
         Option(
             id=o["id"],
-            file=o["file"],
+            file=o.get("file", ""),
             note=o.get("note", ""),
             state="chosen" if raw.get("chosen") == o["id"] else o.get("state", "proposed"),
             serves=tuple(o.get("serves", ())),
             x=o.get("x"),
             y=o.get("y"),
             width=o.get("width"),
+            story=o.get("story"),
         )
         for o in raw["options"]
     )
@@ -209,6 +212,41 @@ class Project:
         check_name("option id", option_id)
         if "<" not in page:
             raise ValueError("page must be HTML")
+        file = f"{slug}/{option_id}.html"
+        self._upsert(slug, {"id": option_id, "file": file}, note, serves, view, title, width)
+        write_atomic(self.designs / file, page)
+
+    def propose_story_option(  # noqa: PLR0913, PLR0917 (mirrors the tool's arguments)
+        self,
+        slug: str,
+        option_id: str,
+        story: str,
+        note: str,
+        serves: tuple[str, ...] = (),
+        view: str | None = None,
+        title: str | None = None,
+        width: int | None = None,
+    ) -> None:
+        """Add or replace one option that shows a story of the project's component catalog.
+
+        The option has no HTML file: the board points a frame at the catalog's server. ``story``
+        is the id that ``list_stories`` returns.
+        """
+        check_name("option id", option_id)
+        if not STORY_ID.match(story):
+            raise ValueError(f"not a story id: {story!r}")
+        self._upsert(slug, {"id": option_id, "story": story}, note, serves, view, title, width)
+
+    def _upsert(  # noqa: PLR0913, PLR0917 (the shared part of both proposals)
+        self,
+        slug: str,
+        entry: dict[str, Any],
+        note: str,
+        serves: tuple[str, ...],
+        view: str | None,
+        title: str | None,
+        width: int | None,
+    ) -> None:
         if width is not None and (isinstance(width, bool) or not MIN_WIDTH <= width <= MAX_WIDTH):
             raise ValueError(f"width must be a whole number from {MIN_WIDTH} to {MAX_WIDTH}")
         path = self.design_path(slug)
@@ -219,19 +257,11 @@ class Project:
             raw = {"view": view, "title": title or slug, "chosen": None, "options": []}
         else:
             raise ValueError(f"design {slug!r} does not exist: pass view (and title) to create it")
-        file = f"{slug}/{option_id}.html"
-        write_atomic(self.designs / file, page)
-        entry: dict[str, Any] = {
-            "id": option_id,
-            "file": file,
-            "note": note,
-            "state": "proposed",
-            "serves": list(serves),
-        }
+        entry.update({"note": note, "state": "proposed", "serves": list(serves)})
         if width is not None:
             entry["width"] = width
         for i, o in enumerate(raw["options"]):
-            if o["id"] == option_id:
+            if o["id"] == entry["id"]:
                 kept = ("x", "y") if width is not None else ("x", "y", "width")
                 entry.update({k: o[k] for k in kept if k in o})
                 entry["state"] = o.get("state", "proposed")
@@ -352,6 +382,8 @@ class Project:
             raise KeyError(option_id)
         if not find:
             raise ValueError("find is empty")
+        if "file" not in entry:
+            raise ValueError(f"option {option_id} is a catalog story: it has no HTML to patch")
         path = self.designs / entry["file"]
         page = path.read_text()
         count = page.count(find)
@@ -404,4 +436,7 @@ class Project:
                         out[f"{base.name}/{p.relative_to(base)}"] = p.stat().st_mtime
         if self.notes_path.exists():
             out["notes.jsonl"] = self.notes_path.stat().st_mtime
+        settings = self.root / "product" / "deskc.yaml"
+        if settings.exists():
+            out["deskc.yaml"] = settings.stat().st_mtime
         return out

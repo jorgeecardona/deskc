@@ -137,12 +137,41 @@ only grows: one JSON event per line.
   changes.
 - `patch_option`: replace one exact piece of an option's HTML (`find` must match once), without
   sending the whole page again.
+- `list_stories`, `propose_story_option`: show a real component from the project's catalog (see
+  Component catalog below).
 - `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
   on the board (see Feedback below).
 - `read_document`, `write_document`: markdown documents.
 - `point_at`: show on the board which card the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.
+
+## Component catalog
+
+Use this when you want options that are real React components, not drawings. A catalog is a
+running Storybook. deskc reads its story list and shows a story as a card.
+
+1. Run `deskc catalog`. It finds the Storybook folder and prints the command to save it.
+2. Save it: `deskc catalog --url http://localhost:6006 --dir apps/website`
+3. Start the catalog with the command `deskc catalog` prints, for example
+   `cd apps/website && pnpm run storybook`.
+4. Ask the agent to compare stories. It calls `list_stories`, then `propose_story_option`.
+
+```yaml
+# product/deskc.yaml
+catalog:
+  url: http://localhost:6006
+  dir: apps/website
+  manager: pnpm   # only if the folder has no lockfile, or two
+```
+
+deskc stays Python. It does not run Node and it never installs or starts the catalog. It picks the
+package manager from `manager`, then `packageManager` in `package.json`, then the lockfile. If it
+cannot choose, it says so and you pass `--manager npm|pnpm|yarn|bun`.
+
+A story card is a frame that points at the catalog's own server. The address must be on this
+computer and not the hub's port. Story cards do not get the shared stylesheet or the scroll
+bridge, and they need the catalog to be running.
 
 ## Key features
 

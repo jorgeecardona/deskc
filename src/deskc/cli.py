@@ -7,8 +7,12 @@ import os
 import sys
 import webbrowser
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from deskc import __version__
+
+if TYPE_CHECKING:
+    from deskc import catalog
 
 
 def project_root(given: Path | None) -> Path:
@@ -43,6 +47,14 @@ def main(argv: list[str] | None = None) -> None:
     forget = sub.add_parser("forget", help="remove a project from the hub's list")
     forget.add_argument("name", nargs="?", help="default: the project of this folder")
     sub.add_parser("install", help="add deskc to .mcp.json in the project folder")
+    cat = sub.add_parser(
+        "catalog", help="show or set the project's component catalog (a running Storybook)"
+    )
+    cat.add_argument("--url", help="where the catalog runs, for example http://localhost:6006")
+    cat.add_argument("--dir", help="folder with the Storybook config, relative to the project")
+    cat.add_argument(
+        "--manager", choices=("npm", "pnpm", "yarn", "bun"), help="the package manager"
+    )
     args = parser.parse_args(argv)
 
     root = project_root(args.root)
@@ -56,6 +68,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.stdout.write(f"{'added deskc to' if changed else 'deskc is already in'} {path}\n")
         if changed:
             sys.stdout.write("Restart your agent. Its tools start the hub.\n")
+        return
+    if args.command == "catalog":
+        _catalog_command(root, args)
         return
     if args.command in ("open", "stop", "forget"):
         _hub_command(args.command, root, args)
@@ -96,3 +111,55 @@ def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:
     )
     if not args.no_browser:
         webbrowser.open(registration.url)
+
+
+def _catalog_command(root: Path, args: argparse.Namespace) -> None:
+    """Handle ``deskc catalog``: save the settings if given, then report the state."""
+    from deskc import catalog
+
+    try:
+        current = catalog.load_config(root)
+        if args.url or args.dir or args.manager:
+            url = args.url or (current.url if current else None)
+            if url is None:
+                sys.exit("deskc: pass --url, for example --url http://localhost:6006")
+            catalog.save_config(
+                root,
+                catalog.CatalogConfig(
+                    url,
+                    args.dir or (current.dir if current else None),
+                    args.manager or (current.manager if current else None),
+                ),
+            )
+            sys.stdout.write(f"saved {catalog.config_path(root)}\n")
+        state = catalog.status(root)
+    except ValueError as exc:
+        sys.exit(f"deskc: {exc}")
+    sys.stdout.write(_catalog_report(state))
+
+
+def _catalog_report(state: "catalog.Status") -> str:  # noqa: UP037
+    """The text of ``deskc catalog``: one fact per line, and the exact command to run."""
+    if state.config is None:
+        lines = ["no catalog is set for this project"]
+        if state.suggested_dir:
+            lines.append(f"found a Storybook config in: {state.suggested_dir}")
+            lines.append(
+                f"set it with: deskc catalog --url http://localhost:6006 --dir {state.suggested_dir}"
+            )
+        else:
+            lines.append("set it with: deskc catalog --url http://localhost:6006 --dir <folder>")
+        return "\n".join(lines) + "\n"
+    lines = [f"catalog: {state.config.url}"]
+    if state.running:
+        lines.append(f"running, {state.stories} stories")
+        return "\n".join(lines) + "\n"
+    lines.append("not running")
+    runtime = state.runtime
+    if runtime is not None:
+        lines.append(f"node: {runtime.node or 'not found'}")
+        lines.append(f"package manager: {runtime.manager or 'not chosen'}")
+        lines.append(
+            f"start it with: {runtime.command}" if runtime.command else str(runtime.problem)
+        )
+    return "\n".join(lines) + "\n"

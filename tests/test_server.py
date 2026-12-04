@@ -260,3 +260,18 @@ def test_a_person_leaves_a_note_through_the_page(hub_client: tuple[Client, Path]
     assert [(n["author"], n["kind"], n["text"]) for n in listing] == [
         ("person", "changes", "bigger buttons")
     ]
+
+
+def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    name = register(client, folder)
+    host = f"{name}.localhost"
+    assert client.call("GET", "/api/catalog", host) == (200, {"url": None})
+    settings = folder / "product" / "deskc.yaml"
+    settings.write_text("catalog:\n  url: http://localhost:6006/\n")
+    assert client.call("GET", "/api/catalog", host) == (200, {"url": "http://localhost:6006"})
+    settings.write_text("catalog:\n  url: https://example.com\n")
+    status, data = client.call("GET", "/api/catalog", host)
+    assert status == 200
+    assert data["url"] is None
+    assert "catalog url" in data["error"]

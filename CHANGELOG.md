@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.14]
+
+- A long option note no longer makes its card header tall. The note shows two lines (the whole
+  note is in the tooltip and in the full size view), so the pages of all cards line up.
+
 ## [0.1.13]
 
 - `propose_option` takes `width` (320 to 2560). The card renders the page at that width and scales

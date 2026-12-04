@@ -48,7 +48,9 @@
   .card.mine { box-shadow:0 10px 28px #0003; }
   .meta { padding:10px 12px; display:flex; gap:8px; align-items:center; cursor:move; user-select:none; }
   .meta b { font-size:15px; }
-  .meta .note { color:var(--mute); flex:1; }
+  .meta .note { color:var(--mute); flex:1; min-width:0; display:-webkit-box; -webkit-box-orient:vertical;
+                -webkit-line-clamp:2; line-clamp:2; overflow:hidden; line-height:1.3; }
+  .card:not(.doc) .meta { height:58px; }
   .badge { font-size:11px; padding:2px 8px; border-radius:99px; background:#e8eaf0; color:var(--mute); }
   .chosen .badge { background:#dff5e6; color:#17663a; }
   .serves { padding:0 12px 8px; color:var(--mute); font-size:12px; min-height:22px; }
@@ -216,6 +218,7 @@ function updateCard(c, i, j) {
   el.className = `card ${o.state}` + (keepInteractive ? " interactive" : "") + (drag && drag.key === k ? " mine" : "");
   el.querySelector("b").textContent = o.id.toUpperCase();
   el.querySelector(".note").textContent = o.note;
+  el.querySelector(".note").title = o.note;
   el.querySelector(".badge").textContent = o.state;
   el.querySelector(".serves").textContent = o.serves.length ? "serves " + o.serves.join(", ") : "";
   const g = frameGeometry(o);

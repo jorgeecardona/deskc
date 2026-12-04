@@ -37,3 +37,10 @@ def test_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert "added deskc to" in capsys.readouterr().out
     main(["--root", str(tmp_path), "install"])
     assert "already in" in capsys.readouterr().out
+
+
+def test_version_flag_prints_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out.startswith("deskc 0.")

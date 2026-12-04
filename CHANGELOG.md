@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.15]
+
+- `deskc --version` prints the version.
+
 ## [0.1.14]
 
 - A long option note no longer makes its card header tall. The note shows two lines (the whole

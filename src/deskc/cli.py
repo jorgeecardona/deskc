@@ -8,6 +8,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from deskc import __version__
+
 
 def project_root(given: Path | None) -> Path:
     """The project root: ``--root``, else ``DESKC_ROOT``, else found from the current folder."""
@@ -22,6 +24,7 @@ def project_root(given: Path | None) -> Path:
 def main(argv: list[str] | None = None) -> None:
     """Run a ``deskc`` subcommand."""
     parser = argparse.ArgumentParser(prog="deskc", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"deskc {__version__}")
     parser.add_argument(
         "--root",
         type=Path,

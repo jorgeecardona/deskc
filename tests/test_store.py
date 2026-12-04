@@ -107,7 +107,9 @@ def test_a_patch_changes_only_the_matching_piece(project: Project) -> None:
     assert (project.designs / "home" / "a.html").read_text() == "<h1>Uno</h1><p>two</p>"
 
 
-@pytest.mark.parametrize(("find", "reason"), [("<div>", "0 times"), ("<", "4 times"), ("", "empty")])
+@pytest.mark.parametrize(
+    ("find", "reason"), [("<div>", "0 times"), ("<", "4 times"), ("", "empty")]
+)
 def test_a_patch_must_match_exactly_once(project: Project, find: str, reason: str) -> None:
     project.propose_option("home", "a", "<h1>One</h1><p>two</p>", "n", view="web:/")
     with pytest.raises(ValueError, match=reason):

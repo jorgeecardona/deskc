@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.16]
+
+- Fix: the **Choose** and **Open** buttons on a card did nothing with a real mouse. A press on a
+  button started a canvas pan, which captured the pointer, so the button never got its click.
+  A press on a button, link or field no longer starts a pan.
+
 ## [0.1.15]
 
 - `deskc --version` prints the version.

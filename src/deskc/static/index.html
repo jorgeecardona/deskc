@@ -364,6 +364,9 @@ function startDrag(e, k) {
 }
 
 viewport.addEventListener("pointerdown", (e) => {
+  // A press on a button must not start a pan: the pan captures the pointer, and the button
+  // would never get its click.
+  if (e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
   document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
   if (drag || e.button !== 0) return;
   e.preventDefault();

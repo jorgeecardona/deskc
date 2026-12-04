@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18]
+
+- Feedback to the agent. In the full size view a person can add a note or ask for changes on an
+  option. The agent reads them with `get_feedback`, waits with `wait_for_feedback`, and answers with
+  `reply_feedback`. A choice is also an event. Cards show a notes badge. Tool results tell the
+  agent when feedback waits.
+
 ## [0.1.17]
 
 - New agent tool `write_design_css`: one stylesheet for all options of a design, linked as

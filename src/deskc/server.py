@@ -343,6 +343,7 @@ class Handler(BaseHTTPRequestHandler):
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
+            "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
         }
         if path == "/":
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -428,6 +429,13 @@ class Handler(BaseHTTPRequestHandler):
                 body["option"],
                 body["design"],
             )
+        elif self.path == "/api/note":
+            kind = str(body.get("kind", "note"))
+            if kind not in ("note", "changes"):
+                raise ValueError("kind must be note or changes")
+            note = project.add_note(str(body["target"]), "person", kind, str(body["text"]))
+            LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
+            return {"ok": True, "id": note.id}
         elif self.path == "/api/agent":
             board.feed.set_agent(agent_message(body))
         elif self.path == "/api/presence":

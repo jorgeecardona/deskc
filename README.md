@@ -98,6 +98,7 @@ them when the hub starts.
 product/designs/<design>.yaml     view, title, chosen, options (id, file, note, state, x, y, width)
 product/designs/<design>/<id>.html   one full HTML page per option
 product/designs/<design>/shared.css  optional stylesheet shared by the options of a design
+product/notes.jsonl               notes, choices and the agent's answers, one event per line
 product/docs/<document>.md        markdown, optional front matter: title, x, y
 ```
 
@@ -111,6 +112,20 @@ product/docs/<document>.md        markdown, optional front matter: title, x, y
   the left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
   **Esc** closes it.
 
+## Feedback
+
+People talk to the agent through the board. Everything is one file, `product/notes.jsonl`, that
+only grows: one JSON event per line.
+
+- **Open** an option, type in the box, then **Add note** or **Changes wanted** (needs text).
+- **Choose** adds a choice event.
+- The agent reads the events that it has not handled with `get_feedback`, or waits for them with
+  `wait_for_feedback` (up to 300 s). It answers with `reply_feedback`, which shows its reply under
+  your note and marks the event handled.
+- Each tool result ends with "N unhandled feedback event(s)" while something waits, so the agent
+  sees feedback without polling.
+- A card with notes shows a badge. It says "changes wanted" until the agent handles the event.
+
 ## Agent tools
 
 - `list_artifacts`: the designs, their options and the documents.
@@ -122,6 +137,8 @@ product/docs/<document>.md        markdown, optional front matter: title, x, y
   changes.
 - `patch_option`: replace one exact piece of an option's HTML (`find` must match once), without
   sending the whole page again.
+- `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
+  on the board (see Feedback below).
 - `read_document`, `write_document`: markdown documents.
 - `point_at`: show on the board which card the agent is looking at.
 

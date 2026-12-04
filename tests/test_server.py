@@ -242,3 +242,21 @@ def test_the_shared_stylesheet_is_served_as_css_without_the_bridge(
     connection.request("GET", "/files/home/shared.css", headers={"Host": host})
     assert connection.getresponse().getheader("Content-Type").startswith("text/css")  # pyright: ignore[reportOptionalMemberAccess]
     connection.close()
+
+
+def test_a_person_leaves_a_note_through_the_page(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).propose_option("home", "a", PAGE, "first", view="web:/")
+    host = f"shop.localhost:{client.port}"
+    note = {"target": "home/a", "kind": "changes", "text": "bigger buttons"}
+    assert client.call("POST", "/api/note", host, note)[0] == 200
+    assert client.call("POST", "/api/note", host, {**note, "text": " "})[0] == 400
+    assert client.call("POST", "/api/note", host, {**note, "kind": "handled"})[0] == 400
+    assert client.call("POST", "/api/note", host, {**note, "target": "nope/x"})[0] == 400
+    assert client.call("POST", "/api/note", host, note, "http://evil.com")[0] == 403
+    status, listing = client.call("GET", "/api/notes", host)
+    assert status == 200
+    assert [(n["author"], n["kind"], n["text"]) for n in listing] == [
+        ("person", "changes", "bigger buttons")
+    ]

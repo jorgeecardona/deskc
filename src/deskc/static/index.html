@@ -65,6 +65,19 @@
   .frame iframe { transform-origin:0 0; }
   #overlay { position:fixed; inset:48px 0 0 0; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
+  #ov-foot { background:#fff; border-top:1px solid var(--line); padding:8px 14px; }
+  #ov-thread { max-height:110px; overflow:auto; font-size:13px; margin-bottom:6px; }
+  #ov-thread .ev { margin:2px 0; }
+  #ov-thread .who { font-weight:600; }
+  #ov-thread .agent { color:var(--mute); }
+  #ov-thread .tag { font-size:11px; padding:1px 7px; border-radius:99px; background:#e8eaf0; color:var(--mute); margin-left:6px; }
+  #ov-thread .tag.changes { background:#fde8d4; color:#9a4a00; }
+  #ov-compose { display:flex; gap:8px; }
+  #ov-text { flex:1; font:inherit; padding:5px 9px; border:1px solid var(--line); border-radius:6px; }
+  #ov-text.need { border-color:#d64545; }
+  .nbadge { font-size:11px; padding:2px 8px; border-radius:99px; background:#e8eaf0; color:var(--mute); border:0; cursor:pointer; }
+  .nbadge.changes { background:#fde8d4; color:#9a4a00; }
+  .nbadge:hover { background:#d9deea; color:var(--ink); }
   #ov-head { display:flex; gap:10px; align-items:center; padding:8px 14px; background:#fff; border-bottom:1px solid var(--line); }
   #ov-title { font-weight:600; }
   #ov-tabs { display:flex; gap:6px; }
@@ -99,6 +112,13 @@
     <button id="ov-choose">Choose</button><button id="ov-close">Close (Esc)</button>
   </div>
   <div id="ov-body"></div>
+  <div id="ov-foot">
+    <div id="ov-thread"></div>
+    <div id="ov-compose">
+      <input id="ov-text" placeholder="Leave a note for the agent">
+      <button id="ov-add">Add note</button><button id="ov-changes">Changes wanted</button>
+    </div>
+  </div>
 </div>
 <div id="viewport"><div id="world"></div></div>
 <div id="hint">Drag a card by its header. Drag the background to pan. Scroll over a card to scroll its page. Scroll on the background, or hold Ctrl, to zoom. Double-click a card to use its page.</div>
@@ -125,6 +145,7 @@ const me = {
 const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
+let notes = [];               // the events of product/notes.jsonl, oldest first
 const cards = new Map();      // "slug/id" -> { el, d, o }
 const labels = new Map();     // slug -> element
 const users = new Map();      // id -> { name, color, x, y, seen, el }
@@ -162,9 +183,10 @@ function toWorld(clientX, clientY) {
 
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
-  [designs, docs] = await Promise.all([
+  [designs, docs, notes] = await Promise.all([
     fetch("/api/designs").then(r => r.json()),
     fetch("/api/docs").then(r => r.json()),
+    fetch("/api/notes").then(r => r.json()),
   ]);
   sync();
 }
@@ -197,12 +219,13 @@ function sync() {
 
 function makeCard(d, o) {
   const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button class="open" title="Open full size">Open</button><button class="choose">Choose</button></div>
+  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button class="nbadge" hidden></button><button class="open" title="Open full size">Open</button><button class="choose">Choose</button></div>
     <div class="serves"></div><div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
   el.querySelector("iframe").src = `/files/${o.file}?v=${Date.now()}`;
   el.querySelector(".choose").onclick = () =>
     post("/api/choose", { design: d.slug, option: o.id });
   el.querySelector(".open").onclick = () => openOverlay(d.slug, o.id);
+  el.querySelector(".nbadge").onclick = () => openOverlay(d.slug, o.id);
   el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, key(d, o)));
   el.querySelector(".frame").addEventListener("dblclick", () => {
     document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
@@ -221,6 +244,7 @@ function updateCard(c, i, j) {
   el.querySelector(".note").title = o.note;
   el.querySelector(".badge").textContent = o.state;
   el.querySelector(".serves").textContent = o.serves.length ? "serves " + o.serves.join(", ") : "";
+  updateNoteBadge(c);
   const g = frameGeometry(o);
   el.style.width = o.width ? `${g.cardW + 4}px` : "";
   el.querySelector(".frame").style.height = o.width ? `${g.frameH}px` : "";
@@ -451,6 +475,70 @@ function fit() {
 }
 document.getElementById("fit").onclick = fit;
 
+// ---------- notes: what people say about an option, and what the agent answered ----------
+const feedbackFor = (target) => notes.filter(n => n.target === target);
+const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n => n.ref));
+
+function updateNoteBadge(c) {
+  const badge = c.el.querySelector(".nbadge");
+  if (!badge) return;
+  const mine = feedbackFor(key(c.d, c.o)).filter(n => n.author === "person" && n.kind !== "choice");
+  const done = handledIds();
+  const open = mine.filter(n => n.kind === "changes" && !done.has(n.id)).length;
+  badge.hidden = mine.length === 0;
+  badge.textContent = open ? "changes wanted" : `${mine.length} note${mine.length === 1 ? "" : "s"}`;
+  badge.className = "nbadge" + (open ? " changes" : "");
+}
+
+async function refreshNotes() {
+  notes = await fetch("/api/notes").then(r => r.json());
+  for (const c of cards.values()) if (c.o) updateNoteBadge(c);
+  if (overlay.design) renderThread();
+}
+
+function renderThread() {
+  const target = `${overlay.design}/${overlay.current}`;
+  const done = handledIds();
+  const rows = feedbackFor(target).filter(n => n.kind !== "handled").map(n => {
+    const row = document.createElement("div");
+    row.className = "ev" + (n.author === "agent" ? " agent" : "");
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = n.author === "agent" ? "Agent: " : "You: ";
+    row.append(who);
+    const text = n.kind === "choice" ? "chose this option" : n.text;
+    row.append(document.createTextNode(text));
+    const tag = document.createElement("span");
+    if (n.kind === "changes") { tag.className = "tag changes"; tag.textContent = "changes wanted"; row.append(tag); }
+    if (n.author === "person" && done.has(n.id)) {
+      const ok = document.createElement("span");
+      ok.className = "tag"; ok.textContent = "handled"; row.append(ok);
+    }
+    return row;
+  });
+  const thread = document.getElementById("ov-thread");
+  thread.replaceChildren(...rows);
+  thread.style.display = rows.length ? "" : "none";
+  thread.scrollTop = thread.scrollHeight;
+  layoutOverlay();
+}
+
+async function sendNote(kind) {
+  const input = document.getElementById("ov-text");
+  const text = input.value.trim();
+  if (!text) {
+    if (kind === "changes") { input.classList.add("need"); input.focus(); setTimeout(() => input.classList.remove("need"), 1200); }
+    return;
+  }
+  input.value = "";
+  await post("/api/note", { target: `${overlay.design}/${overlay.current}`, kind, text });
+}
+document.getElementById("ov-add").onclick = () => sendNote("note");
+document.getElementById("ov-changes").onclick = () => sendNote("changes");
+document.getElementById("ov-text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendNote("note");
+});
+
 // ---------- full size view of one design: flip between its options ----------
 const overlay = { design: null, current: null, frames: new Map() };  // frames: option id -> iframe
 const ovEl = document.getElementById("overlay");
@@ -509,7 +597,7 @@ function buildOverlay() {
     ovBody.append(f);
     overlay.frames.set(o.id, f);
   }
-  layoutOverlay();
+  renderThread();
 }
 
 // One option shows at a time. A page wider than the window is scaled down, never cut off.
@@ -533,6 +621,7 @@ document.getElementById("ov-close").onclick = closeOverlay;
 window.addEventListener("resize", () => { if (overlay.design) layoutOverlay(); });
 window.addEventListener("keydown", (e) => {
   if (!overlay.design || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;
   const d = designs.find(x => x.slug === overlay.design);
   if (e.key === "Escape") closeOverlay();
   else if (e.key === "ArrowRight") flipOverlay(1);
@@ -718,7 +807,8 @@ function connect() {
     if (m.type === "presence") onPresence(m);
     else if (m.type === "agent") onAgent(m);
     else if (m.type === "file") {
-      if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
+      if (m.path === "notes.jsonl") refreshNotes();
+      else if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
       else if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
       else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.md$/, "")); refresh(); }
       else refresh();

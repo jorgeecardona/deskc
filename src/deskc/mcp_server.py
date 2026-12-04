@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -21,7 +22,7 @@ from typing import Any, TextIO, cast
 from deskc import __version__, hub
 from deskc.log import LOG
 from deskc.projects import slugify
-from deskc.store import MAX_WIDTH, MIN_WIDTH, Project
+from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
@@ -31,6 +32,10 @@ A shared board of design options and documents. People watch it live in a browse
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
+- After you propose options, tell the person to look at the board. Call wait_for_feedback to
+  wait for a choice or a note, or get_feedback to read what is waiting. Answer each event with
+  reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
+  person left feedback: read it before you go on.
 - Read get_choices before you change a design: a person may have chosen or rejected options.
 - Never ask to choose an option for the person. You cannot.
 """
@@ -87,6 +92,9 @@ def show(target: str | None, action: str) -> None:
 _STR = {"type": "string"}
 _STR_LIST = {"type": "array", "items": _STR}
 _WIDTH = {"type": "integer", "minimum": MIN_WIDTH, "maximum": MAX_WIDTH}
+_BOOL = {"type": "boolean"}
+_SECONDS = {"type": "integer", "minimum": 1, "maximum": 300}
+WAIT_STEP = 0.5
 
 
 @dataclass(frozen=True)
@@ -180,6 +188,41 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     return f"wrote option {option_id} of design {design}"
 
 
+def get_feedback(design: str | None = None) -> list[dict[str, Any]]:
+    """The person's choices and notes that you have not handled yet, oldest first."""
+    LOG.info("agent read the feedback")
+    show(None, "reading your feedback")
+    return [asdict(n) for n in _unhandled(design)]
+
+
+def _unhandled(design: str | None) -> list[Note]:
+    events = SESSION.project.unhandled()
+    return [n for n in events if design is None or n.target.startswith(f"{design}/")]
+
+
+def reply_feedback(id: str, text: str = "", *, handled: bool = True) -> str:  # noqa: A002
+    """Answer one feedback event: an optional reply the person sees, and mark it handled."""
+    LOG.info("agent answered feedback %s", id)
+    SESSION.project.handle_note(id, text, handled=handled)
+    return f"answered {id}"
+
+
+def wait_for_feedback(timeout: int = 120, design: str | None = None) -> list[dict[str, Any]]:
+    """Wait until the person leaves feedback you have not handled, then return it.
+
+    Returns at once if some is already waiting, and an empty list after ``timeout`` seconds.
+    """
+    LOG.info("agent waits for feedback (up to %d s)", timeout)
+    show(None, "waiting for your feedback")
+    deadline = time.monotonic() + min(max(timeout, 1), 300)
+    while True:
+        found = _unhandled(design)
+        if found or time.monotonic() >= deadline:
+            show(None, "read your feedback" if found else "stopped waiting")
+            return [asdict(n) for n in found]
+        time.sleep(WAIT_STEP)
+
+
 def write_design_css(design: str, css: str) -> str:
     """Create or replace the stylesheet shared by every option of a design."""
     LOG.info("agent wrote the shared css of design %s", design)
@@ -264,6 +307,35 @@ TOOLS: dict[str, Tool] = {
             read_only=False,
         ),
         Tool(
+            "get_feedback",
+            "The choices and notes that people left on the board and you have not handled yet. "
+            "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
+            "wanted, choice) and text. Pass design to limit it to one design.",
+            {"design": _STR},
+            (),
+            get_feedback,
+            read_only=True,
+        ),
+        Tool(
+            "reply_feedback",
+            "Answer one feedback event by id: text is an optional reply the person sees next to "
+            "their note, and the event is marked handled (set handled false to only reply).",
+            {"id": _STR, "text": _STR, "handled": _BOOL},
+            ("id",),
+            reply_feedback,
+            read_only=False,
+        ),
+        Tool(
+            "wait_for_feedback",
+            "Wait until a person chooses an option or leaves a note you have not handled, then "
+            "return it. Returns at once if something is waiting, and an empty list after "
+            "timeout seconds (1 to 300, default 120). Use it after you propose options.",
+            {"timeout": _SECONDS, "design": _STR},
+            (),
+            wait_for_feedback,
+            read_only=True,
+        ),
+        Tool(
             "write_design_css",
             "Create or replace the stylesheet shared by every option of a design (design must be "
             "a name you already use in propose_option). Each option links it with "
@@ -297,6 +369,9 @@ TOOLS: dict[str, Tool] = {
 }
 
 
+FEEDBACK_TOOLS = ("get_feedback", "reply_feedback", "wait_for_feedback")
+
+
 class RpcError(Exception):
     """A JSON-RPC error answer."""
 
@@ -327,6 +402,9 @@ def _check_arguments(tool: Tool, arguments: Any) -> dict[str, Any]:  # noqa: ANN
         if schema["type"] == "integer" and (isinstance(value, bool) or not isinstance(value, int)):
             msg = f"argument {name} must be a whole number"
             raise ValueError(msg)
+        if schema["type"] == "boolean" and not isinstance(value, bool):
+            msg = f"argument {name} must be true or false"
+            raise ValueError(msg)
         if schema["type"] == "array" and not (
             isinstance(value, list) and all(isinstance(v, str) for v in cast("list[Any]", value))
         ):
@@ -350,6 +428,10 @@ def call_tool(name: str, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (par
         text, is_error = str(exc) or exc.__class__.__name__, True
     else:
         text, is_error = (output if isinstance(output, str) else json.dumps(output)), False
+        if name not in FEEDBACK_TOOLS:
+            waiting = len(SESSION.project.unhandled())
+            if waiting:
+                text += f"\n\n{waiting} unhandled feedback event(s): call get_feedback."
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 

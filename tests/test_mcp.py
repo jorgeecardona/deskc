@@ -37,11 +37,14 @@ def test_tools_and_errors(tmp_path: Path) -> None:
     names, ok_text, bad_is_error, bad_text = anyio.run(_session_run, tmp_path)
     assert names == [
         "get_choices",
+        "get_feedback",
         "list_artifacts",
         "patch_option",
         "point_at",
         "propose_option",
         "read_document",
+        "reply_feedback",
+        "wait_for_feedback",
         "write_design_css",
         "write_document",
     ]

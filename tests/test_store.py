@@ -121,3 +121,67 @@ def test_patching_an_unknown_option_is_a_key_error(project: Project) -> None:
     project.propose_option("home", "a", "<p>x</p>", "n", view="web:/")
     with pytest.raises(KeyError):
         project.patch_option("home", "zzz", "x", "y")
+
+
+def test_a_choice_and_a_note_are_events_the_agent_has_not_handled(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.propose_option("home", "b", PAGE, "second")
+    project.add_note("home/a", "person", "note", "make the header smaller")
+    project.choose("home", "b")
+    pending = project.unhandled()
+    assert [(n.kind, n.target) for n in pending] == [("note", "home/a"), ("choice", "home/b")]
+
+
+def test_the_agent_handles_an_event_with_a_reply(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    note = project.add_note("home/a", "person", "changes", "use blue")
+    project.handle_note(note.id, "done: blue now")
+    assert project.unhandled() == []
+    kinds = [(n.author, n.kind, n.ref) for n in project.load_notes()]
+    assert kinds == [
+        ("person", "changes", None),
+        ("agent", "reply", note.id),
+        ("agent", "handled", note.id),
+    ]
+
+
+def test_a_reply_alone_keeps_the_event_open(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    note = project.add_note("home/a", "person", "note", "why this grid?")
+    project.handle_note(note.id, "because of the table", handled=False)
+    assert [n.id for n in project.unhandled()] == [note.id]
+
+
+@pytest.mark.parametrize(
+    ("author", "kind", "target", "text", "reason"),
+    [
+        ("person", "note", "home/a", "  ", "text is empty"),
+        ("person", "reply", "home/a", "x", "cannot write"),
+        ("agent", "note", "home/a", "x", "cannot write"),
+        ("person", "note", "home/zzz", "x", "unknown target"),
+        ("person", "note", "../x", "x", "unknown target"),
+        ("person", "note", "home/a", "x" * 2001, "longer than"),
+    ],
+)
+def test_a_bad_note_is_refused(  # noqa: PLR0913, PLR0917
+    project: Project, author: str, kind: str, target: str, text: str, reason: str
+) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    with pytest.raises(ValueError, match=reason):
+        project.add_note(target, author, kind, text)
+    assert project.load_notes() == []
+
+
+def test_a_damaged_line_in_the_log_is_skipped(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.add_note("home/a", "person", "note", "one")
+    with project.notes_path.open("a") as log:
+        log.write("{not json\n")
+    project.add_note("home/a", "person", "note", "two")
+    assert [n.text for n in project.load_notes()] == ["one", "two"]
+
+
+def test_the_notes_file_is_in_the_snapshot(project: Project) -> None:
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.add_note("home/a", "person", "note", "x")
+    assert "notes.jsonl" in project.snapshot()

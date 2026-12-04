@@ -11,8 +11,12 @@ input.
 from __future__ import annotations
 
 import html
+import json
+import os
 import re
+import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +48,29 @@ class Design:
     title: str
     chosen: str | None
     options: tuple[Option, ...]
+
+
+@dataclass(frozen=True)
+class Note:
+    """One event in ``product/notes.jsonl``: a note, a choice, or the agent's answer to one.
+
+    ``author`` is ``person`` or ``agent``. ``kind`` is ``note``, ``changes`` (changes wanted) and
+    ``choice`` for a person, ``reply`` and ``handled`` for the agent. ``ref`` is the id of the
+    event that a ``reply`` or ``handled`` answers.
+    """
+
+    id: str
+    at: str
+    target: str
+    author: str
+    kind: str
+    text: str
+    ref: str | None = None
+
+
+PERSON_KINDS = ("note", "changes", "choice")
+AGENT_KINDS = ("reply", "handled")
+MAX_NOTE = 2000
 
 
 @dataclass(frozen=True)
@@ -150,6 +177,7 @@ class Project:
         for o in raw["options"]:
             o["state"] = "chosen" if o["id"] == option_id else "rejected"
         self._save_design(slug, raw)
+        self.add_note(f"{slug}/{option_id}", "person", "choice", "")
 
     def move_option(self, slug: str, option_id: str, x: int, y: int) -> None:
         """Write the canvas position of one option."""
@@ -212,6 +240,89 @@ class Project:
         else:
             raw["options"].append(entry)
         self._save_design(slug, raw)
+
+    # ---------- notes: feedback between the person and the agent ----------
+
+    @property
+    def notes_path(self) -> Path:
+        return self.root / "product" / "notes.jsonl"
+
+    def target_exists(self, target: str) -> bool:
+        """Whether ``target`` (``design/option`` or ``doc/slug``) names a card of this project."""
+        kind, _, rest = target.partition("/")
+        if kind == "doc":
+            return bool(NAME.match(rest)) and self.doc_path(rest).exists()
+        if not NAME.match(kind) or not NAME.match(rest) or not self.design_path(kind).exists():
+            return False
+        raw = yaml.safe_load(self.design_path(kind).read_text())
+        return any(o["id"] == rest for o in raw["options"])
+
+    def add_note(
+        self, target: str, author: str, kind: str, text: str, ref: str | None = None
+    ) -> Note:
+        """Append one event to the notes log and return it.
+
+        The log is append-only, so the hub and an agent can write at the same time without losing
+        each other's events.
+        """
+        allowed = PERSON_KINDS if author == "person" else AGENT_KINDS if author == "agent" else ()
+        if kind not in allowed:
+            raise ValueError(f"a {author} cannot write a {kind!r} event")
+        text = text.strip()
+        if kind in ("note", "changes") and not text:
+            raise ValueError("text is empty")
+        if len(text) > MAX_NOTE:
+            raise ValueError(f"text is longer than {MAX_NOTE} characters")
+        if not self.target_exists(target):
+            raise ValueError(f"unknown target {target!r}: use design/option or doc/slug")
+        note = Note(
+            secrets.token_hex(4),
+            datetime.now(UTC).isoformat(timespec="seconds"),
+            target,
+            author,
+            kind,
+            text,
+            ref,
+        )
+        line = json.dumps(note.__dict__, ensure_ascii=False) + "\n"
+        self.notes_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.notes_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, line.encode())  # one write, so a line is never mixed with another
+        finally:
+            os.close(fd)
+        return note
+
+    def load_notes(self) -> list[Note]:
+        """Every event in the notes log, oldest first. A damaged line is skipped."""
+        try:
+            lines = self.notes_path.read_text().splitlines()
+        except FileNotFoundError:
+            return []
+        out: list[Note] = []
+        for line in lines:
+            try:
+                out.append(Note(**json.loads(line)))
+            except (ValueError, TypeError):
+                continue
+        return out
+
+    def unhandled(self) -> list[Note]:
+        """The person's events that the agent has not marked ``handled``, oldest first."""
+        events = self.load_notes()
+        done = {e.ref for e in events if e.kind == "handled"}
+        return [e for e in events if e.author == "person" and e.id not in done]
+
+    def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:
+        """Answer one of the person's events: an optional reply, and mark it handled."""
+        events = {e.id: e for e in self.load_notes()}
+        target = events.get(note_id)
+        if target is None or target.author != "person":
+            raise KeyError(note_id)
+        if text.strip():
+            self.add_note(target.target, "agent", "reply", text, note_id)
+        if handled:
+            self.add_note(target.target, "agent", "handled", "", note_id)
 
     def design_css_path(self, slug: str) -> Path:
         """The stylesheet that every option of design ``slug`` can link as ``shared.css``."""
@@ -291,4 +402,6 @@ class Project:
                 for p in base.rglob("*"):
                     if p.is_file() and not p.name.startswith("."):
                         out[f"{base.name}/{p.relative_to(base)}"] = p.stat().st_mtime
+        if self.notes_path.exists():
+            out["notes.jsonl"] = self.notes_path.stat().st_mtime
         return out

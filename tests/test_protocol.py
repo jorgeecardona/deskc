@@ -44,11 +44,14 @@ def test_tools_list_has_no_choose_tool() -> None:
     names = [t["name"] for t in ask("tools/list")["result"]["tools"]]
     assert sorted(names) == [
         "get_choices",
+        "get_feedback",
         "list_artifacts",
         "patch_option",
         "point_at",
         "propose_option",
         "read_document",
+        "reply_feedback",
+        "wait_for_feedback",
         "write_design_css",
         "write_document",
     ]
@@ -152,3 +155,49 @@ def test_css_and_patch_tools_edit_the_files() -> None:
     bad = ask("tools/call", {"name": "patch_option", "arguments": twice})["result"]
     assert bad["isError"] is True
     assert "matches" in bad["content"][0]["text"]
+
+
+def _call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = ask("tools/call", {"name": name, "arguments": arguments})["result"]
+    return result
+
+
+def test_feedback_reaches_the_agent_and_is_marked_handled() -> None:
+    page = "<!doctype html><p>x</p>"
+    _call(
+        "propose_option",
+        {"design": "home", "option_id": "a", "html": page, "note": "n", "view": "web:/"},
+    )
+    SESSION.project.add_note("home/a", "person", "changes", "use blue")
+    listing = _call("list_artifacts", {})
+    assert "1 unhandled feedback event(s): call get_feedback." in listing["content"][0]["text"]
+    (event,) = json.loads(_call("get_feedback", {})["content"][0]["text"])
+    assert (event["kind"], event["text"]) == ("changes", "use blue")
+    assert _call("reply_feedback", {"id": event["id"], "text": "done"})["isError"] is False
+    assert json.loads(_call("get_feedback", {})["content"][0]["text"]) == []
+    assert "unhandled" not in _call("list_artifacts", {})["content"][0]["text"]
+
+
+def test_wait_for_feedback_returns_at_once_when_something_waits_and_times_out_when_not() -> None:
+    page = "<!doctype html><p>x</p>"
+    _call(
+        "propose_option",
+        {"design": "home", "option_id": "a", "html": page, "note": "n", "view": "web:/"},
+    )
+    assert json.loads(_call("wait_for_feedback", {"timeout": 1})["content"][0]["text"]) == []
+    SESSION.project.add_note("home/a", "person", "note", "hi")
+    (event,) = json.loads(_call("wait_for_feedback", {"timeout": 1})["content"][0]["text"])
+    assert event["text"] == "hi"
+
+
+def test_replying_to_an_unknown_event_is_a_tool_error() -> None:
+    result = _call("reply_feedback", {"id": "nope"})
+    assert result["isError"] is True
+
+
+def test_feedback_arguments_are_checked() -> None:
+    assert "whole number" in _call("wait_for_feedback", {"timeout": "soon"})["content"][0]["text"]
+    assert (
+        "true or false"
+        in _call("reply_feedback", {"id": "x", "handled": "yes"})["content"][0]["text"]
+    )

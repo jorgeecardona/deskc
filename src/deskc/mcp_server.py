@@ -81,8 +81,11 @@ def configure(root: Path) -> None:
     SESSION.registration = None
 
 
-def show(target: str | None, action: str) -> None:
-    """Tell the board where the agent is and what it just did. The page draws it as a cursor."""
+def show(target: str | None, action: str, *, attention: bool = False) -> None:
+    """Tell the board where the agent is and what it just did. The page draws it as a cursor.
+
+    ``attention`` asks the hub to open the board for the person if no page of it is open.
+    """
     if SESSION.registration is None:
         return
     hub.tell(
@@ -93,6 +96,7 @@ def show(target: str | None, action: str) -> None:
             "color": AGENT_COLOR,
             "target": target,
             "action": action,
+            "attention": attention,
         },
     )
 
@@ -169,7 +173,7 @@ def write_document(slug: str, markdown: str, title: str | None = None) -> str:
     """Create or replace a document. Its place on the canvas is kept."""
     LOG.info("agent wrote document %s", slug)
     SESSION.project.write_document(slug, markdown, title)
-    show(f"doc/{slug}", f"wrote {slug}")
+    show(f"doc/{slug}", f"wrote {slug}", attention=True)
     return f"wrote document {slug}"
 
 
@@ -192,7 +196,7 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     SESSION.project.propose_option(
         design, option_id, html, note, tuple(serves or ()), view, title, width
     )
-    show(f"{design}/{option_id}", f"proposed option {option_id}")
+    show(f"{design}/{option_id}", f"proposed option {option_id}", attention=True)
     return f"wrote option {option_id} of design {design}"
 
 
@@ -263,7 +267,7 @@ def propose_story_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     SESSION.project.propose_story_option(
         design, option_id, story, note, tuple(serves or ()), view, title, width
     )
-    show(f"{design}/{option_id}", f"proposed story {story}")
+    show(f"{design}/{option_id}", f"proposed story {story}", attention=True)
     return f"wrote option {option_id} of design {design} (story {story})"
 
 
@@ -282,7 +286,7 @@ def propose_url_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     SESSION.project.propose_url_option(
         design, option_id, url, note, tuple(serves or ()), view, title, width
     )
-    show(f"{design}/{option_id}", f"proposed page {url}")
+    show(f"{design}/{option_id}", f"proposed page {url}", attention=True)
     board = SESSION.registration.name if SESSION.registration else SESSION.project.name
     text = f"wrote option {option_id} of design {design} (page {url})"
     return "\n".join([text, *(f"Warning: {p}" for p in pages.probe(url, board))])

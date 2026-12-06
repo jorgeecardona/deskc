@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.22]
+
+- The hub opens the board in your browser when an agent proposes an option or writes a document and
+  no page of the project is open. At most once every 10 minutes per project. Not over SSH or
+  without a display. `DESKC_NO_OPEN=1` turns it off.
+- `?embed=1` shows only the canvas. `?focus=<design>/<option>` centers one card.
+
 ## [0.1.21]
 
 - Real pages as options. New tool `propose_url_option` shows a page of the running app in a card,

@@ -73,3 +73,23 @@ def test_without_a_board_the_result_has_no_link(tmp_path: Path) -> None:
     configure(tmp_path)
     result = call_tool("write_document", {"slug": "plan", "markdown": "# Plan\n"})
     assert "Board:" not in result["content"][0]["text"]
+
+
+def test_a_proposal_asks_the_hub_to_open_the_board(
+    tmp_path: Path, registered: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[dict[str, object]] = []
+
+    def tell(name: str, message: dict[str, object]) -> None:
+        told.append(message)
+
+    monkeypatch.setattr(hub, "tell", tell)
+    configure(tmp_path)
+    keep_board()("propose_option")
+    call_tool(
+        "propose_option",
+        {"design": "home", "option_id": "a", "html": PAGE, "note": "n", "view": "web:/"},
+    )
+    call_tool("get_choices", {})
+    assert [m["attention"] for m in told] == [True, False]
+    assert told[0]["target"] == "home/a"

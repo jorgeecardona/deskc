@@ -24,6 +24,7 @@ import signal
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict
 from http import HTTPStatus
@@ -31,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
 from typing import Any, cast
+from urllib.parse import quote
 
 from deskc import __version__, catalog, hub
 from deskc.log import LOG
@@ -42,6 +44,7 @@ POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
 
 class Feed:
@@ -91,6 +94,7 @@ class ProjectBoard:
         self.project = project
         self.feed = Feed()
         self.seen: dict[str, float] | None = None  # None until the first page opens
+        self.opened_at: float | None = None  # when the hub last opened a page for this project
 
 
 class Boards:
@@ -249,6 +253,23 @@ def home_page(boards: Boards, port: int) -> str:
     )
 
 
+def open_browser(url: str) -> None:
+    """Open ``url`` in the person's browser, unless this machine has no screen to open it on.
+
+    ``DESKC_NO_OPEN=1`` turns it off. Without a display (SSH, a server) it does nothing, so it
+    never starts a text browser in the hub's terminal.
+    """
+    if os.environ.get("DESKC_NO_OPEN"):
+        return
+    headless_linux = (
+        sys.platform.startswith("linux")
+        and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    ) or os.environ.get("SSH_CONNECTION")
+    if headless_linux:
+        return
+    webbrowser.open(url)
+
+
 def _terminate(signum: int, frame: FrameType | None) -> None:
     """Turn SIGTERM into a normal exit, so the state file is removed."""
     del signum, frame
@@ -260,9 +281,31 @@ class HubServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, port: int, boards: Boards) -> None:
+    def __init__(
+        self, port: int, boards: Boards, opener: Callable[[str], None] = open_browser
+    ) -> None:
         super().__init__(("127.0.0.1", port), Handler)
         self.boards = boards
+        self.opener = opener
+
+    def open_for(self, board: ProjectBoard, target: str | None) -> bool:
+        """Open the board in the person's browser if none of its pages is open. Returns whether.
+
+        It opens a project's board at most once every ``OPEN_COOLDOWN_SECONDS``, so a person who
+        closed the page is not pulled back by each new proposal.
+        """
+        now = time.monotonic()
+        if board.feed.count() > 0:
+            return False
+        if board.opened_at is not None and now - board.opened_at < OPEN_COOLDOWN_SECONDS:
+            return False
+        board.opened_at = now
+        url = f"http://{board.project.name}.localhost:{self.server_address[1]}/"
+        if target:
+            url += f"?focus={quote(target, safe='/')}"
+        LOG.info("[%s] opening the board for the person: %s", board.project.name, url)
+        threading.Thread(target=self.opener, args=(url,), daemon=True).start()
+        return True
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -448,6 +491,9 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True, "id": note.id}
         elif self.path == "/api/agent":
             board.feed.set_agent(agent_message(body))
+            if body.get("attention") is True:
+                target = body.get("target")
+                self.server.open_for(board, target if isinstance(target, str) else None)
         elif self.path == "/api/presence":
             board.feed.publish({"type": "presence", **body})
         else:
@@ -480,10 +526,12 @@ class Handler(BaseHTTPRequestHandler):
             LOG.info("[%s] page left %s (%d open)", board.project.name, who, feed.count())
 
 
-def make_server(port: int, boards: Boards) -> HubServer | None:
+def make_server(
+    port: int, boards: Boards, opener: Callable[[str], None] = open_browser
+) -> HubServer | None:
     """Bind the hub to ``127.0.0.1:port``. Returns None when the port is taken."""
     try:
-        return HubServer(port, boards)
+        return HubServer(port, boards, opener)
     except OSError:
         return None
 

@@ -21,6 +21,9 @@
   #side { position:fixed; left:0; top:48px; bottom:0; width:240px; z-index:9; background:#fff;
           border-right:1px solid var(--line); overflow:auto; padding:10px 10px 40px; }
   body.side-closed #side { display:none; }
+  /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
+  body.embed header, body.embed #side { display:none; }
+  body.embed #viewport { inset:0; }
   #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
   #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
                 color:var(--ink); background:none; }
@@ -845,5 +848,13 @@ function connect() {
 
 applyView();
 renderPeople();
-refresh().then(() => { fit(); connect(); sendPresence(true); });
+// ?embed=1 hides the header and the contents list. ?focus=design/option centers one card.
+const params = new URLSearchParams(location.search);
+document.body.classList.toggle("embed", params.get("embed") === "1");
+refresh().then(() => {
+  fit();
+  if (params.get("focus")) focusOn([params.get("focus")]);
+  connect();
+  sendPresence(true);
+});
 </script>

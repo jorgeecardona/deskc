@@ -88,6 +88,12 @@ project, share it.
   only reads never adds a project. When the hub starts, it drops projects with no design and no
   document.
 - Every write result ends with `Board: <address>`, so the agent can give you the link.
+- When an agent proposes an option or writes a document and no page of that project is open, the
+  hub opens the board in your browser, centered on the new card. It does this at most once every
+  10 minutes per project. It does nothing over SSH or without a display. Set `DESKC_NO_OPEN=1` in
+  your shell profile to turn it off, then run `deskc stop` so the next hub picks it up.
+- `?embed=1` hides the header and the contents list, for a program that shows the board inside its
+  own page. `?focus=<design>/<option>` (or `doc/<slug>`) centers one card.
 - State and the log are in `~/.local/state/deskc/`.
 - `deskc serve` runs the hub in the terminal instead. `deskc mcp --no-board` serves only the
   tools.

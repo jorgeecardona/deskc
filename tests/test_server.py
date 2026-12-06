@@ -3,6 +3,8 @@
 import http.client
 import json
 import threading
+import time
+import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,7 @@ from deskc.server import (
     HubServer,
     agent_message,
     make_server,
+    open_browser,
     origin_ok,
     parse_host,
 )
@@ -275,3 +278,100 @@ def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -
     assert status == 200
     assert data["url"] is None
     assert "catalog url" in data["error"]
+
+
+@pytest.fixture
+def opening_hub(tmp_path: Path) -> Iterator[tuple[Client, Boards, Path, list[str]]]:
+    """A hub whose browser opener records the addresses instead of opening a browser."""
+    opened: list[str] = []
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    server = make_server(0, boards, opened.append)
+    assert server is not None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = tmp_path / "shop"
+    (folder / "product").mkdir(parents=True)
+    yield Client(server.server_address[1]), boards, folder, opened
+    server.shutdown()
+    server.server_close()
+
+
+def agent_post(client: Client, name: str, **extra: object) -> None:
+    body = {"id": "a1", "name": "Claude", "color": "#d9772b", "action": "proposed", **extra}
+    assert client.call("POST", "/api/agent", f"{name}.localhost", body)[0] == 200
+
+
+def wait_for(opened: list[str], count: int) -> None:
+    for _ in range(100):
+        if len(opened) >= count:
+            return
+        time.sleep(0.02)
+
+
+def test_a_proposal_opens_the_board_when_no_page_is_open(
+    opening_hub: tuple[Client, Boards, Path, list[str]],
+) -> None:
+    client, _, folder, opened = opening_hub
+    name = register(client, folder)
+    agent_post(client, name, target="home/a", attention=True)
+    wait_for(opened, 1)
+    assert opened == [f"http://{name}.localhost:{client.port}/?focus=home/a"]
+
+
+def test_the_board_is_not_opened_again_within_the_cooldown(
+    opening_hub: tuple[Client, Boards, Path, list[str]],
+) -> None:
+    client, _, folder, opened = opening_hub
+    name = register(client, folder)
+    agent_post(client, name, target="home/a", attention=True)
+    agent_post(client, name, target="home/b", attention=True)
+    wait_for(opened, 1)
+    time.sleep(0.1)
+    assert len(opened) == 1
+
+
+def test_the_board_is_not_opened_when_a_page_is_already_open(
+    opening_hub: tuple[Client, Boards, Path, list[str]],
+) -> None:
+    client, boards, folder, opened = opening_hub
+    name = register(client, folder)
+    board = boards.get(name)
+    assert board is not None
+    board.feed.subscribe()
+    agent_post(client, name, target="home/a", attention=True)
+    time.sleep(0.1)
+    assert opened == []
+
+
+def test_a_message_without_attention_does_not_open_the_board(
+    opening_hub: tuple[Client, Boards, Path, list[str]],
+) -> None:
+    client, _, folder, opened = opening_hub
+    name = register(client, folder)
+    agent_post(client, name, target="home/a")
+    agent_post(client, name, target=None, attention=False)
+    time.sleep(0.1)
+    assert opened == []
+
+
+def test_the_browser_is_not_opened_when_the_person_turned_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", calls.append)
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.setenv("DESKC_NO_OPEN", "1")
+    open_browser("http://x.localhost:8765/")
+    monkeypatch.delenv("DESKC_NO_OPEN")
+    open_browser("http://x.localhost:8765/")
+    assert calls == ["http://x.localhost:8765/"]
+
+
+def test_the_browser_is_not_opened_over_ssh(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", calls.append)
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setenv("SSH_CONNECTION", "1.2.3.4 5 6.7.8.9 22")
+    monkeypatch.delenv("DESKC_NO_OPEN", raising=False)
+    open_browser("http://x.localhost:8765/")
+    assert calls == []

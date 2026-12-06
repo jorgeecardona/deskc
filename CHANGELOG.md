@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.20]
+
+- Every write result (`propose_option`, `write_document` and the other tools that change the
+  board) ends with the board link, and the tool text tells the agent to give it to the person.
+- A project is added to the hub on its first write, not when the agent starts. A folder where the
+  agent only reads no longer shows up in the list.
+- When the hub starts it drops projects with no design and no document, or whose folder is gone.
+
 ## [0.1.19]
 
 - Component catalog. An agent can put a real component on the board: a story from the project's

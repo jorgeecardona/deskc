@@ -53,3 +53,21 @@ def test_names_survive_a_restart_and_forget_frees_them(tmp_path: Path) -> None:
     assert again.forget("demo")
     assert not again.forget("demo")
     assert Registry(path).projects() == []
+
+
+def test_prune_drops_empty_and_missing_projects_and_keeps_the_rest(tmp_path: Path) -> None:
+    full = tmp_path / "full"
+    (full / "product" / "designs").mkdir(parents=True)
+    (full / "product" / "designs" / "home.yaml").write_text("view: web:/\noptions: []\n")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    registry = Registry(tmp_path / "state" / "projects.json")
+    for folder in (full, empty, gone):
+        registry.register(folder)
+    gone.rmdir()
+    assert registry.prune() == ["empty", "gone"]
+    assert [p.name for p in registry.projects()] == ["full"]
+    assert [p.name for p in Registry(tmp_path / "state" / "projects.json").projects()] == ["full"]
+    assert registry.prune() == []

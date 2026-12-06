@@ -32,7 +32,8 @@ A shared board of design options and documents. People watch it live in a browse
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
-- After you propose options, tell the person to look at the board. Call wait_for_feedback to
+- After you propose options or write a document, give the person the "Board:" link from the
+  tool result and say what to look at. Call wait_for_feedback to
   wait for a choice or a note, or get_feedback to read what is waiting. Answer each event with
   reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
   person left feedback: read it before you go on.
@@ -475,6 +476,15 @@ TOOLS: dict[str, Tool] = {
 
 
 FEEDBACK_TOOLS = ("get_feedback", "reply_feedback", "wait_for_feedback")
+# Tools that put something on the board. The first one starts the hub and adds the project to it,
+# and each result carries the board link for the agent to give to the person.
+BOARD_TOOLS = (
+    "propose_option",
+    "propose_story_option",
+    "write_document",
+    "write_design_css",
+    "patch_option",
+)
 
 
 class RpcError(Exception):
@@ -533,6 +543,8 @@ def call_tool(name: str, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (par
         text, is_error = str(exc) or exc.__class__.__name__, True
     else:
         text, is_error = (output if isinstance(output, str) else json.dumps(output)), False
+        if name in BOARD_TOOLS and SESSION.registration is not None:
+            text += f"\n\nBoard: {SESSION.registration.url} (give this link to the person)"
         if name not in FEEDBACK_TOOLS:
             waiting = len(SESSION.project.unhandled())
             if waiting:
@@ -559,10 +571,11 @@ def handle(method: str, params: dict[str, Any]) -> dict[str, Any]:
     raise RpcError(METHOD_NOT_FOUND, f"method not found: {method}")
 
 
-def answer(line: str, before_call: Callable[[], None] | None = None) -> dict[str, Any] | None:
+def answer(line: str, before_call: Callable[[str], None] | None = None) -> dict[str, Any] | None:
     """Return the JSON-RPC answer to one incoming line, or None when no answer is due.
 
-    ``before_call`` runs before each tool call. ``run`` uses it to restart a stopped board.
+    ``before_call`` runs before each tool call, with the tool's name. ``run`` uses it to start
+    the board and to restart a stopped one.
     """
     try:
         loaded: Any = json.loads(line)
@@ -578,7 +591,8 @@ def answer(line: str, before_call: Callable[[], None] | None = None) -> dict[str
         return None  # a notification, such as notifications/initialized
     params = message.get("params")
     if method == "tools/call" and before_call is not None:
-        before_call()
+        tool_name = cast("dict[str, Any]", params).get("name") if isinstance(params, dict) else None
+        before_call(tool_name if isinstance(tool_name, str) else "")
     try:
         result = handle(method, cast("dict[str, Any]", params) if isinstance(params, dict) else {})
     except RpcError as exc:
@@ -590,14 +604,20 @@ def _error(code: int, message: str) -> dict[str, Any]:
     return {"code": code, "message": message}
 
 
-def keep_board() -> Callable[[], None]:
+def keep_board() -> Callable[[str], None]:
     """Return a function that makes sure the hub runs and this project is on it.
+
+    It acts when the project already has a design or a document, or when the tool about to run
+    puts something on the board. A project the agent only reads from never gets a board, so the
+    hub's list holds only projects that have something to show.
 
     It never raises: a hub that cannot start must not stop the tools, because they write files
     that the board shows later.
     """
 
-    def keep() -> None:
+    def keep(tool: str = "") -> None:
+        if tool not in BOARD_TOOLS and not SESSION.project.has_content():
+            return
         try:
             registration = hub.register(SESSION.project.root)
         except (TimeoutError, OSError, ValueError) as exc:
@@ -633,7 +653,7 @@ def run(
     sink = stdout or sys.stdout
     before = keep_board() if keep else None
     if before is not None:
-        before()
+        before("")
     for line in source:
         if not line.strip():
             continue

@@ -98,6 +98,23 @@ class Registry:
             n += 1
         return f"{second}-{n}"
 
+    def prune(self) -> list[str]:
+        """Drop every project whose folder is gone or that has no design and no document.
+
+        Returns the names it dropped. The files of a project are never touched.
+        """
+        with self._lock:
+            gone = sorted(
+                name
+                for name, root in self._roots.items()
+                if not root.is_dir() or not Project(name, root).has_content()
+            )
+            for name in gone:
+                del self._roots[name]
+            if gone:
+                self._save()
+            return gone
+
     def forget(self, name: str) -> bool:
         """Remove a project from the list. Its files stay. Returns whether it was there."""
         with self._lock:

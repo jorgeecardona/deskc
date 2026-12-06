@@ -505,6 +505,9 @@ def serve(port: int, state: Path | None = None) -> None:
     me = hub.Hub(os.getpid(), port, __version__)
     hub.write(me)
     LOG.info("hub %s on %s", __version__, hub.home_url(port))
+    dropped = boards.registry.prune()
+    if dropped:
+        LOG.info("dropped projects with no designs or documents: %s", ", ".join(dropped))
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")
     signal.signal(signal.SIGTERM, _terminate)
     threading.Thread(target=watch_files, args=(boards,), daemon=True).start()

@@ -83,6 +83,11 @@ project, share it.
 - `deskc open` prints the board address and the log file. `deskc stop` stops the hub, so every
   board.
 - `deskc forget [name]` removes a project from the list. Its files stay.
+- A project gets a board on its first write (`propose_option`, `write_document` and the other
+  tools that change the board), or at once if it already has a design or a document. An agent that
+  only reads never adds a project. When the hub starts, it drops projects with no design and no
+  document.
+- Every write result ends with `Board: <address>`, so the agent can give you the link.
 - State and the log are in `~/.local/state/deskc/`.
 - `deskc serve` runs the hub in the terminal instead. `deskc mcp --no-board` serves only the
   tools.

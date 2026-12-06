@@ -162,6 +162,10 @@ class Project:
     def docs(self) -> Path:
         return self.root / "product" / "docs"
 
+    def has_content(self) -> bool:
+        """Whether the project has a design or a document. An empty project is not worth a board."""
+        return any(self.designs.glob("*.yaml")) or any(self.docs.glob("*.md"))
+
     def design_path(self, slug: str) -> Path:
         return self.designs / f"{check_name('design', slug)}.yaml"
 

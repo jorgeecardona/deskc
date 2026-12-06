@@ -160,16 +160,19 @@ const key = (d, o) => `${d.slug}/${o.id}`;
 // the board, so allow-same-origin lets its scripts load without giving them the board.
 const NO_CATALOG = "<p style='font:14px system-ui;padding:16px;color:#5b6477'>This project has no catalog. Run <code>deskc catalog</code>.</p>";
 function frameSource(o) {
+  if (o.url) return { src: o.url };
   if (!o.story) return { src: `/files/${o.file}?v=${Date.now()}` };
   if (!catalogUrl) return { srcdoc: NO_CATALOG };
   return { src: `${catalogUrl}/iframe.html?id=${encodeURIComponent(o.story)}&viewMode=story` };
 }
 function setFrame(f, o) {
-  f.setAttribute("sandbox", o.story ? "allow-scripts allow-same-origin" : "allow-scripts");
+  const live = o.story || o.url;
+  f.setAttribute("sandbox", o.url ? "allow-scripts allow-same-origin allow-forms"
+    : o.story ? "allow-scripts allow-same-origin" : "allow-scripts");
   const { src, srcdoc } = frameSource(o);
-  // A story frame loads once: the catalog reloads it itself, and a new src would reset it.
-  if (o.story && f.dataset.story === `${src ?? ""}|${srcdoc ?? ""}`) return;
-  f.dataset.story = o.story ? `${src ?? ""}|${srcdoc ?? ""}` : "";
+  // A story or app frame loads once: its server reloads it itself, and a new src would reset it.
+  if (live && f.dataset.story === `${src ?? ""}|${srcdoc ?? ""}`) return;
+  f.dataset.story = live ? `${src ?? ""}|${srcdoc ?? ""}` : "";
   if (srcdoc !== undefined) { f.removeAttribute("src"); f.srcdoc = srcdoc; }
   else { f.removeAttribute("srcdoc"); f.src = src; }
 }
@@ -266,9 +269,9 @@ function updateCard(c, i, j) {
   el.querySelector(".note").title = o.note;
   el.querySelector(".badge").textContent = o.state;
   el.querySelector(".serves").textContent =
-    [o.story ? `catalog story ${o.story}` : "", o.serves.length ? "serves " + o.serves.join(", ") : ""]
+    [o.story ? `catalog story ${o.story}` : "", o.url ? `page ${o.url}` : "", o.serves.length ? "serves " + o.serves.join(", ") : ""]
       .filter(Boolean).join(" · ");
-  if (o.story) setFrame(el.querySelector("iframe"), o);
+  if (o.story || o.url) setFrame(el.querySelector("iframe"), o);
   updateNoteBadge(c);
   const g = frameGeometry(o);
   el.style.width = o.width ? `${g.cardW + 4}px` : "";

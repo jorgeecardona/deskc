@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.21]
+
+- Real pages as options. New tool `propose_url_option` shows a page of the running app in a card,
+  at an address on this computer. The result warns when nothing answers, when the app refuses to
+  be framed, and when cookies will not reach a frame at `localhost`.
+
 ## [0.1.20]
 
 - Every write result (`propose_option`, `write_document` and the other tools that change the

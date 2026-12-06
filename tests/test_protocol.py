@@ -51,6 +51,7 @@ def test_tools_list_has_no_choose_tool() -> None:
         "point_at",
         "propose_option",
         "propose_story_option",
+        "propose_url_option",
         "read_document",
         "reply_feedback",
         "wait_for_feedback",

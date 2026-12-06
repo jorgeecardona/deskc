@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from deskc import __version__, catalog, hub
+from deskc import __version__, catalog, hub, pages
 from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
@@ -37,6 +37,9 @@ A shared board of design options and documents. People watch it live in a browse
   wait for a choice or a note, or get_feedback to read what is waiting. Answer each event with
   reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
   person left feedback: read it before you go on.
+- To compare real screens, run the app and propose its pages with propose_url_option (an address
+  on this computer). The card shows the real page, not a drawing. Use width 1280 for a desktop
+  page. Read the warnings in the result: some apps refuse to be framed.
 - If the project has a component catalog (Storybook), design with its real components: call
   list_stories to see them, and propose_story_option to put a story on the board. A story card
   shows the true component, not a drawing. If list_stories says the catalog is not running, tell
@@ -264,6 +267,27 @@ def propose_story_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     return f"wrote option {option_id} of design {design} (story {story})"
 
 
+def propose_url_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
+    design: str,
+    option_id: str,
+    url: str,
+    note: str,
+    serves: list[str] | None = None,
+    view: str | None = None,
+    title: str | None = None,
+    width: int | None = None,
+) -> str:
+    """Add or replace one design option that shows a page of the running app."""
+    LOG.info("agent proposed url %s as option %s in design %s", url, option_id, design)
+    SESSION.project.propose_url_option(
+        design, option_id, url, note, tuple(serves or ()), view, title, width
+    )
+    show(f"{design}/{option_id}", f"proposed page {url}")
+    board = SESSION.registration.name if SESSION.registration else SESSION.project.name
+    text = f"wrote option {option_id} of design {design} (page {url})"
+    return "\n".join([text, *(f"Warning: {p}" for p in pages.probe(url, board))])
+
+
 def get_feedback(design: str | None = None) -> list[dict[str, Any]]:
     """The person's choices and notes that you have not handled yet, oldest first."""
     LOG.info("agent read the feedback")
@@ -413,6 +437,27 @@ TOOLS: dict[str, Tool] = {
             read_only=False,
         ),
         Tool(
+            "propose_url_option",
+            "Add or replace one design option that shows a page of the running app (an address "
+            "on this computer, for example http://localhost:5173/settings). The card shows the "
+            "real page. Same design, view, title, note, serves and width arguments as "
+            "propose_option; use width 1280 for a desktop page. The result lists warnings, for "
+            "example when nothing answers or the app refuses to be framed.",
+            {
+                "design": _STR,
+                "option_id": _STR,
+                "url": _STR,
+                "note": _STR,
+                "serves": _STR_LIST,
+                "view": _STR,
+                "title": _STR,
+                "width": _WIDTH,
+            },
+            ("design", "option_id", "url", "note"),
+            propose_url_option,
+            read_only=False,
+        ),
+        Tool(
             "get_feedback",
             "The choices and notes that people left on the board and you have not handled yet. "
             "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
@@ -481,6 +526,7 @@ FEEDBACK_TOOLS = ("get_feedback", "reply_feedback", "wait_for_feedback")
 BOARD_TOOLS = (
     "propose_option",
     "propose_story_option",
+    "propose_url_option",
     "write_document",
     "write_design_css",
     "patch_option",

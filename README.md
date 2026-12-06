@@ -142,6 +142,8 @@ only grows: one JSON event per line.
   changes.
 - `patch_option`: replace one exact piece of an option's HTML (`find` must match once), without
   sending the whole page again.
+- `propose_url_option`: show a page of your running app as an option (an address on this
+  computer, for example `http://localhost:5173/settings`). See Real pages below.
 - `list_stories`, `propose_story_option`: show a real component from the project's catalog (see
   Component catalog below).
 - `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
@@ -150,6 +152,21 @@ only grows: one JSON event per line.
 - `point_at`: show on the board which card the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.
+
+## Real pages
+
+Use this when you want options that are the real app, not drawings. Run the app, then ask the
+agent to compare its pages. The agent calls `propose_url_option` and the card shows the page in a
+frame.
+
+- The address must be on this computer (`localhost`, `127.0.0.1`, `[::1]` or `*.localhost`) and
+  must not use the hub's port. Use `width` 1280 for a desktop page.
+- The result lists warnings: nothing answers at the address, or the app sends `X-Frame-Options` or
+  a `frame-ancestors` policy that refuses a frame.
+- Cookies: a frame at `localhost` does not get the app's cookies, so a logged-in app shows its
+  login page. Open the app as `<project>.localhost:<port>` (the same name as the board) and the
+  cookies are sent.
+- The card loads once. The app's own dev server reloads it.
 
 ## Component catalog
 

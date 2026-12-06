@@ -23,6 +23,8 @@ from typing import Any
 import markdown
 import yaml
 
+from deskc.pages import check_page_url
+
 MIN_WIDTH = 320
 MAX_WIDTH = 2560
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -41,6 +43,7 @@ class Option:
     y: int | None = None
     width: int | None = None  # design width in CSS pixels; None shows the page at the card width
     story: str | None = None  # catalog story id; the option has no HTML file then
+    url: str | None = None  # a page of the running app; the option has no HTML file then
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,7 @@ def load_design(path: Path) -> Design:
             y=o.get("y"),
             width=o.get("width"),
             story=o.get("story"),
+            url=o.get("url"),
         )
         for o in raw["options"]
     )
@@ -241,7 +245,28 @@ class Project:
             raise ValueError(f"not a story id: {story!r}")
         self._upsert(slug, {"id": option_id, "story": story}, note, serves, view, title, width)
 
-    def _upsert(  # noqa: PLR0913, PLR0917 (the shared part of both proposals)
+    def propose_url_option(  # noqa: PLR0913, PLR0917 (mirrors the tool's arguments)
+        self,
+        slug: str,
+        option_id: str,
+        url: str,
+        note: str,
+        serves: tuple[str, ...] = (),
+        view: str | None = None,
+        title: str | None = None,
+        width: int | None = None,
+    ) -> None:
+        """Add or replace one option that shows a page of the running app.
+
+        The option has no HTML file: the board points a frame at ``url``, which must be on this
+        computer (see ``deskc.pages``).
+        """
+        check_name("option id", option_id)
+        self._upsert(
+            slug, {"id": option_id, "url": check_page_url(url)}, note, serves, view, title, width
+        )
+
+    def _upsert(  # noqa: PLR0913, PLR0917 (the shared part of the proposals)
         self,
         slug: str,
         entry: dict[str, Any],
@@ -387,7 +412,7 @@ class Project:
         if not find:
             raise ValueError("find is empty")
         if "file" not in entry:
-            raise ValueError(f"option {option_id} is a catalog story: it has no HTML to patch")
+            raise ValueError(f"option {option_id} is a catalog story or a url: it has no HTML")
         path = self.designs / entry["file"]
         page = path.read_text()
         count = page.count(find)

@@ -319,6 +319,7 @@ def load_document(path: Path) -> Document:
 PAGE = """<!doctype html><meta charset="utf-8"><style>
 body{{font:16px/1.6 Georgia,serif;color:#1d2433;margin:0 auto;max-width:820px;padding:32px 28px;background:#fff}}
 img,svg,canvas,video{{max-width:100%}}
+@media print{{body{{max-width:none;padding:0}}}}
 h1,h2,h3{{font-family:system-ui;line-height:1.2}} h1{{font-size:24px}} h2{{font-size:18px}}
 code{{background:#f0f2f6;padding:1px 4px;border-radius:4px}} pre{{background:#f0f2f6;padding:10px;overflow:auto}}
 table{{border-collapse:collapse}} td,th{{border:1px solid #d5d9e2;padding:4px 8px}}
@@ -654,7 +655,7 @@ class Project:
             for e in events
             if e.author == "person"
             and e.id not in done
-            and (not e.target.startswith("shot/") or self.target_exists(e.target))
+            and (not e.target.startswith(("shot/", "doc/")) or self.target_exists(e.target))
         ]
 
     def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:
@@ -718,6 +719,23 @@ class Project:
             replace(load_document(p), changed=self.unread_version(p.stem) is not None)
             for p in sorted(found, key=lambda p: p.stem)
         ]
+
+    def remove_document(self, slug: str) -> Path:
+        """Move a document to ``product/docs/.trash`` and return where it went.
+
+        Its open events no longer wait for the agent.
+        """
+        path = self.doc_path(slug)
+        if not path.exists():
+            raise KeyError(slug)
+        trash = self.docs / ".trash"
+        trash.mkdir(exist_ok=True)
+        (trash / ".gitignore").write_text("*\n")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        target = trash / f"{slug}-{stamp}{path.suffix}"
+        path.rename(target)
+        self.mark_read(slug)
+        return target
 
     def unread_version(self, slug: str) -> Path | None:
         """The copy of a document as the person last read it, while a newer one is unread."""

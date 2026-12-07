@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.29]
+
+- **Remove** a document from the board. Its file moves to `product/docs/.trash/`.
+- A long document shows a list of its headings beside the text.
+- **Print / PDF** opens the document on its own and starts printing.
+
 ## [0.1.28]
 
 - What changed. When an agent rewrites a document, its card says **changed**, and the new and

@@ -47,6 +47,7 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
 SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
+PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
@@ -215,6 +216,35 @@ const selectorOf = (el) => {
   style.textContent = "[data-deskc-new]{background:#e6f6eb;box-shadow:-8px 0 0 -4px #2e9e5b}"
     + "svg[data-deskc-new],img[data-deskc-new]{outline:3px solid #2e9e5b}";
   document.documentElement.append(style);
+})();
+// A list of a long document's headings, in the empty margin beside it when there is room.
+(() => {
+  if (!window.deskcDocument) return;
+  const headings = [...document.querySelectorAll("h2, h3")];
+  if (headings.length < 3) return;
+  const nav = document.createElement("nav");
+  const style = document.createElement("style");
+  style.textContent = "[data-deskc]{position:fixed;top:32px;left:20px;max-height:calc(100vh - 64px);overflow:auto;"
+    + "font:13px/1.35 system-ui}[data-deskc] button{all:unset;display:block;cursor:pointer;color:#5b6477;padding:4px 0}"
+    + "[data-deskc] button:hover{color:#1d2433}[data-deskc] button.sub{padding-left:12px}@media print{[data-deskc]{display:none}}";
+  nav.setAttribute("data-deskc", "contents");
+  for (const h of headings) {
+    const b = document.createElement("button");
+    b.textContent = h.textContent;
+    if (h.localName === "h3") b.className = "sub";
+    b.onclick = () => h.scrollIntoView({ behavior: "smooth" });
+    nav.append(b);
+  }
+  const place = () => {
+    // The margin left of the text. Outside <body>, so pins and quotes do not see the list.
+    const box = document.body.getBoundingClientRect();
+    const room = box.left + parseFloat(getComputedStyle(document.body).paddingLeft);
+    nav.style.display = room >= 190 ? "" : "none";
+    nav.style.width = `${Math.min(240, room - 40)}px`;
+  };
+  document.documentElement.append(style, nav);
+  place();
+  addEventListener("resize", place);
 })();
 // The page's text as one string, and where each text node starts in it.
 const pageText = () => {
@@ -611,9 +641,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:
-            self._board_page(project, path)
+            self._board_page(project, path, printing=urlsplit(self.path).query == "print=1")
 
-    def _board_page(self, project: Project, path: str) -> None:
+    def _board_page(self, project: Project, path: str, *, printing: bool) -> None:
         """An option or document as a page, or a design's stylesheet."""
         if path.startswith("/files/"):
             target = (project.designs / path.removeprefix("/files/")).resolve()
@@ -628,12 +658,18 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 slug = path.removeprefix("/docs/").removesuffix(".html")
                 page = project.render_document(slug)
-                page += changes_script(project, slug, page)
+                if printing:
+                    page += "<script>addEventListener('load', () => print());</script>"
+                else:
+                    page += changes_script(project, slug, page)
+                    page += "<script>window.deskcDocument = true;</script>"
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
+                # The print dialog is a modal, which the sandbox blocks unless allowed.
+                headers = PRINTING if printing else SANDBOXED
                 bridged = with_page_bridge(page).encode()
-                self._send(200, bridged, "text/html; charset=utf-8", SANDBOXED)
+                self._send(200, bridged, "text/html; charset=utf-8", headers)
         else:
             self._not_found()
 
@@ -714,6 +750,19 @@ class Handler(BaseHTTPRequestHandler):
                 body["design"],
             )
 
+    def _card_post(self, project: Project, body: dict[str, Any]) -> None:
+        """The person read a document, or removed a document or a screenshot."""
+        if self.path == "/api/doc/read":
+            project.mark_read(str(body["slug"]))
+        elif self.path == "/api/doc/delete":
+            kept = project.remove_document(str(body["slug"]))
+            LOG.info(
+                "[%s] person removed document %s, kept at %s", project.name, body["slug"], kept
+            )
+        else:
+            project.remove_shot(str(body["id"]))
+            LOG.info("[%s] person removed screenshot %s", project.name, body["id"])
+
     def do_POST(self) -> None:
         routed = self._route()
         if routed is None:
@@ -761,11 +810,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         elif self.path == "/api/move":
             self._move(project, body)
-        elif self.path == "/api/doc/read":
-            project.mark_read(str(body["slug"]))
-        elif self.path == "/api/shot/delete":
-            project.remove_shot(str(body["id"]))
-            LOG.info("[%s] person removed screenshot %s", project.name, body["id"])
+        elif self.path in ("/api/doc/read", "/api/doc/delete", "/api/shot/delete"):
+            self._card_post(project, body)
         elif self.path == "/api/note":
             kind = str(body.get("kind", "note"))
             if kind not in ("note", "changes"):

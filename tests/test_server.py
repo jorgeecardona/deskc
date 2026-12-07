@@ -397,6 +397,25 @@ def test_a_changed_document_carries_the_version_last_read(
     assert client.call("POST", "/api/doc/read", host, {"slug": "../x"})[0] == 400
 
 
+def test_only_the_print_page_may_open_the_print_dialog(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.write_document("brief", "# Brief")
+    host = f"shop.localhost:{client.port}"
+    for path, allowed in (("/docs/brief.html", False), ("/docs/brief.html?print=1", True)):
+        connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        connection.request("GET", path, headers={"Host": host})
+        reply = connection.getresponse()
+        policy = str(reply.getheader("Content-Security-Policy"))
+        assert ("allow-modals" in policy) is allowed
+        assert (b"print()" in reply.read()) is allowed
+        assert "allow-same-origin" not in policy
+        connection.close()
+    assert client.call("POST", "/api/doc/delete", host, {"slug": "brief"})[0] == 200
+    assert project.load_documents() == []
+
+
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     name = register(client, folder)

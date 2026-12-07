@@ -154,6 +154,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
+- A long document lists its headings beside the text when the window is wide enough.
+- **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.
 
 ## Screenshots
 

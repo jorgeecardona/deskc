@@ -118,3 +118,17 @@ def test_the_same_text_again_is_not_a_change(project: Project) -> None:
     project.write_document("brief", "# Brief")
     project.write_document("brief", "# Brief", "New title")
     assert project.unread_version("brief") is None
+
+
+def test_a_removed_document_goes_to_the_trash_with_its_events(project: Project) -> None:
+    project.write_document("brief", "# Brief\n\none")
+    project.write_document("brief", "# Brief\n\ntwo")
+    project.add_note("doc/brief", "person", "note", "hm")
+    kept = project.remove_document("brief")
+    assert kept.parent.name == ".trash"
+    assert "two" in kept.read_text()
+    assert project.load_documents() == []
+    assert project.unhandled() == []
+    assert project.unread_version("brief") is None
+    with pytest.raises(KeyError):
+        project.remove_document("brief")

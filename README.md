@@ -111,6 +111,7 @@ product/designs/<design>/<id>.html   one full HTML page per option
 product/designs/<design>/shared.css  optional stylesheet shared by the options of a design
 product/notes.jsonl               notes (with pins), choices, the agent's answers: one per line
 product/docs/<document>.md        markdown, optional front matter: title, x, y
+product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 ```
 
 `--root DIR` sets the folder that holds `product/` (default: the current folder).
@@ -141,6 +142,17 @@ only grows: one JSON event per line.
 - Each tool result ends with "N unhandled feedback event(s)" while something waits, so the agent
   sees feedback without polling.
 - A card with notes shows a badge. It says "changes wanted" until the agent handles the event.
+
+## Screenshots
+
+To show the agent something you see, take a screenshot and paste it on the board (Ctrl+V), or drop
+an image file. It opens full size: **Pin** a spot and write what is wrong.
+
+- The agent gets an `image` event with the file path, then your notes and pins.
+- PNG, JPEG or WebP, up to 10 MB.
+- Files are in `product/shots/`. That folder has a `.gitignore`, because a screenshot can show
+  private data. Delete the `.gitignore` to commit them.
+- **Remove** deletes the file.
 
 ## Tell another tool
 

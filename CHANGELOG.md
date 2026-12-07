@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.25]
+
+- Screenshots. Paste or drop an image on the board to show it to the agent. It opens full size, and
+  you can pin and write notes on it. The agent receives the file path. PNG, JPEG or WebP, up to
+  10 MB. **Remove** deletes it. `product/shots/` is ignored by git unless you remove its
+  `.gitignore`.
+- A design can no longer be named `doc` or `shot`.
+
 ## [0.1.24]
 
 - `on_event`: the hub runs your command when you choose an option or write a note, with the event

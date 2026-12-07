@@ -296,7 +296,7 @@ def get_feedback(design: str | None = None) -> list[dict[str, Any]]:
     """The person's choices and notes that you have not handled yet, oldest first."""
     LOG.info("agent read the feedback")
     show(None, "reading your feedback")
-    return [n.as_event() for n in _unhandled(design)]
+    return [SESSION.project.event(n) for n in _unhandled(design)]
 
 
 def _unhandled(design: str | None) -> list[Note]:
@@ -323,7 +323,7 @@ def wait_for_feedback(timeout: int = 120, design: str | None = None) -> list[dic
         found = _unhandled(design)
         if found or time.monotonic() >= deadline:
             show(None, "read your feedback" if found else "stopped waiting")
-            return [n.as_event() for n in found]
+            return [SESSION.project.event(n) for n in found]
         time.sleep(WAIT_STEP)
 
 
@@ -465,7 +465,8 @@ TOOLS: dict[str, Tool] = {
             "get_feedback",
             "The choices and notes that people left on the board and you have not handled yet. "
             "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
-            "wanted, choice) and text. A note can have a pin: the spot the person clicked. On an "
+            "wanted, choice, image) and text. image means the person pasted a screenshot (target "
+            "shot/id): read the file at path. A note can have a pin: the spot the person clicked. On an "
             "HTML option, pin.text and pin.selector name the element. On a story or app page, "
             "pin.x and pin.y are fractions of the visible frame. Pass design to limit it to one "
             "design.",

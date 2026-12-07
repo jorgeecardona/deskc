@@ -91,6 +91,12 @@
   #ov-note { flex:1; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #ov-body { flex:1; position:relative; overflow:hidden; }
   #ov-body iframe { position:absolute; top:0; border:0; background:#fff; transform-origin:0 0; }
+  .card.shot .frame { overflow:hidden; }
+  .card.shot .frame img { display:block; width:100%; }
+  .ov-shot { position:absolute; inset:0; overflow:auto; }
+  .ov-shot .box { position:relative; margin:0 auto; max-width:100%; }
+  .ov-shot img { display:block; width:100%; }
+  .ov-shot .box.pinning { cursor:crosshair; }
   #ov-layer { position:absolute; top:0; z-index:2; pointer-events:none; }
   #ov-layer.pinning { pointer-events:auto; cursor:crosshair; }
   .marker { position:absolute; width:22px; height:22px; border-radius:50%; background:#d9480f; color:#fff; border:2px solid #fff;
@@ -120,7 +126,7 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-choose">Choose</button><button id="ov-close">Close (Esc)</button>
+    <button id="ov-choose">Choose</button><button id="ov-remove" hidden>Remove</button><button id="ov-close">Close (Esc)</button>
   </div>
   <div id="ov-body"></div>
   <div id="ov-foot">
@@ -133,7 +139,7 @@
   </div>
 </div>
 <div id="viewport"><div id="world"></div></div>
-<div id="hint">Drag a card by its header. Drag the background to pan. Scroll over a card to scroll its page. Scroll on the background, or hold Ctrl, to zoom. Double-click a card to use its page.</div>
+<div id="hint">Drag a card by its header. Drag the background to pan. Scroll over a card to scroll its page. Scroll on the background, or hold Ctrl, to zoom. Double-click a card to use its page. Paste or drop a screenshot to show it to the agent.</div>
 <script>
 const viewport = document.getElementById("viewport");
 const world = document.getElementById("world");
@@ -157,6 +163,7 @@ const me = {
 const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
+let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
 let notes = [];               // the events of product/notes.jsonl, oldest first
 const cards = new Map();      // "slug/id" -> { el, d, o }
@@ -199,8 +206,17 @@ function frameGeometry(o) {
   const H = Math.round(W >= 600 ? W * 0.625 : W * 1.6);
   return { W, cardW, H, s, frameH: Math.round(H * s) };
 }
+// A screenshot card is as wide as the picture, between 240 and 520, and shows at most its top 440.
+function shotGeometry(width, height) {
+  const w = Math.max(240, Math.min(width, 520));
+  return { w, h: Math.min(440, Math.round(w * height / width)) };
+}
 function cardSize(c) {
   if (c.kind === "doc") return { w: 524, h: 440 };
+  if (c.kind === "shot") {
+    const g = shotGeometry(c.shot.width, c.shot.height);
+    return { w: g.w + 4, h: g.h + 62 };
+  }
   const g = frameGeometry(c.o);
   return { w: g.cardW + 4, h: g.frameH + 92 };
 }
@@ -218,11 +234,12 @@ function toWorld(clientX, clientY) {
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
   let catalog;
-  [designs, docs, notes, catalog] = await Promise.all([
+  [designs, docs, notes, catalog, shots] = await Promise.all([
     fetch("/api/designs").then(r => r.json()),
     fetch("/api/docs").then(r => r.json()),
     fetch("/api/notes").then(r => r.json()),
     fetch("/api/catalog").then(r => r.json()),
+    fetch("/api/shots").then(r => r.json()),
   ]);
   catalogUrl = catalog.url;
   sync();
@@ -246,6 +263,14 @@ function sync() {
     c.doc = doc;
     updateDocCard(c, k);
   });
+  for (const shot of shots) {
+    const kk = "shot/" + shot.id;
+    seen.add(kk);
+    let c = cards.get(kk);
+    if (!c) { c = { el: makeShotCard(shot), shot, kind: "shot" }; cards.set(kk, c); world.append(c.el); }
+    c.shot = shot;
+    updateShotCard(c);
+  }
   for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
   placeLoose();
   layoutLabels();
@@ -310,6 +335,36 @@ function makeDocCard(doc) {
   return el;
 }
 
+function makeShotCard(shot) {
+  const el = document.createElement("div");
+  el.innerHTML = `<div class="meta"><b>Screenshot</b><span class="note"></span><button class="nbadge" hidden></button><button class="open" title="Open full size">Open</button></div>
+    <div class="frame"><img alt="screenshot" draggable="false"></div>`;
+  const g = shotGeometry(shot.width, shot.height);
+  el.style.width = `${g.w + 4}px`;
+  el.querySelector(".frame").style.height = `${g.h}px`;
+  el.querySelector("img").src = `/shots/${shot.file}`;
+  const open = () => openOverlay("shot", shot.id);
+  el.querySelector(".open").onclick = open;
+  el.querySelector(".nbadge").onclick = open;
+  el.querySelector(".frame").addEventListener("dblclick", open);
+  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, "shot/" + shot.id));
+  return el;
+}
+
+const shotTime = (shot) => new Date(shot.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+function updateShotCard(c) {
+  const { el, shot } = c;
+  const kk = "shot/" + shot.id;
+  el.className = "card shot" + (drag && drag.key === kk ? " mine" : "");
+  el.querySelector(".note").textContent = shotTime(shot);
+  updateNoteBadge(c);
+  if (!(drag && drag.key === kk)) {
+    c.x = shot.x; c.y = shot.y;
+    el.style.transform = `translate(${shot.x}px, ${shot.y}px)`;
+  }
+}
+
 function updateDocCard(c, k) {
   const { el, doc } = c;
   const kk = "doc/" + doc.slug;
@@ -330,7 +385,7 @@ function placeLoose() {
   const placed = [];
   const loose = [];
   for (const [k, c] of cards) {
-    const saved = c.kind === "doc" ? c.doc.x != null : c.o.x != null;
+    const saved = c.kind === "shot" || (c.kind === "doc" ? c.doc.x != null : c.o.x != null);
     if (saved || (drag && drag.key === k)) placed.push({ x: c.x, y: c.y, ...sizeOf(c) });
     else loose.push(c);
   }
@@ -381,6 +436,7 @@ function setCardPos(c, x, y) {
   c.x = x; c.y = y;
   c.el.style.transform = `translate(${x}px, ${y}px)`;
   if (c.kind === "doc") c.doc = { ...c.doc, x, y };
+  else if (c.kind === "shot") c.shot = { ...c.shot, x, y };
   else c.o = { ...c.o, x, y };
   layoutLabels();
   placeAgents();
@@ -465,6 +521,7 @@ function endPointer() {
     sendPresence(true);
     post("/api/move", c.kind === "doc"
       ? { kind: "doc", slug: c.doc.slug, x: c.x, y: c.y }
+      : c.kind === "shot" ? { kind: "shot", id: c.shot.id, x: c.x, y: c.y }
       : { design: c.d.slug, option: c.o.id, x: c.x, y: c.y });
     c.el.classList.remove("mine");
     drag = null;
@@ -481,7 +538,7 @@ viewport.addEventListener("wheel", (e) => {
   // Over a card's page the wheel scrolls that page. Over the background, a card header, or with
   // Ctrl (a pinch on a trackpad), it zooms the canvas.
   const frame = !e.ctrlKey && !e.metaKey && e.target.closest ? e.target.closest(".frame") : null;
-  if (frame) {
+  if (frame && frame.querySelector("iframe")) {
     const ifr = frame.querySelector("iframe");
     const box = ifr.getBoundingClientRect();
     const f = box.width / ifr.offsetWidth;  // canvas zoom times the card's scale
@@ -522,7 +579,8 @@ const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n =
 function updateNoteBadge(c) {
   const badge = c.el.querySelector(".nbadge");
   if (!badge) return;
-  const mine = feedbackFor(key(c.d, c.o)).filter(n => n.author === "person" && n.kind !== "choice");
+  const target = c.kind === "shot" ? "shot/" + c.shot.id : key(c.d, c.o);
+  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image"].includes(n.kind));
   const done = handledIds();
   const open = mine.filter(n => n.kind === "changes" && !done.has(n.id)).length;
   badge.hidden = mine.length === 0;
@@ -532,7 +590,7 @@ function updateNoteBadge(c) {
 
 async function refreshNotes() {
   notes = await fetch("/api/notes").then(r => r.json());
-  for (const c of cards.values()) if (c.o) updateNoteBadge(c);
+  for (const c of cards.values()) if (c.o || c.kind === "shot") updateNoteBadge(c);
   if (overlay.design) renderThread();
 }
 
@@ -540,7 +598,7 @@ function renderThread() {
   const target = `${overlay.design}/${overlay.current}`;
   const done = handledIds();
   const numbers = pinNumbers(target);
-  const rows = feedbackFor(target).filter(n => n.kind !== "handled").map(n => {
+  const rows = feedbackFor(target).filter(n => !["handled", "image"].includes(n.kind)).map(n => {
     const row = document.createElement("div");
     row.className = "ev" + (n.author === "agent" ? " agent" : "");
     const who = document.createElement("span");
@@ -578,13 +636,14 @@ function renderThread() {
 
 // ---------- pins: a note that points at a spot ----------
 const currentFrame = () => overlay.frames.get(overlay.current);
-const currentOption = () => designs.find(x => x.slug === overlay.design)?.options.find(o => o.id === overlay.current);
+const currentOption = () => designOf(overlay.design)?.options.find(o => o.id === overlay.current);
 const pinNumbers = (target) => new Map(feedbackFor(target).filter(n => n.pin).map((n, i) => [n.id, i + 1]));
 
 // Send an HTML page its markers: the open pins of this option, and the one being written.
 function drawPins() {
   const o = currentOption(), f = currentFrame();
   if (!o || !f) return;
+  if (o.shot) return drawShotPins(f);
   if (!o.file) return showMarker(overlay.pin, pinNumbers(`${overlay.design}/${o.id}`).size + 1);
   showMarker(null);
   const target = `${overlay.design}/${o.id}`, numbers = pinNumbers(target), done = handledIds();
@@ -593,14 +652,26 @@ function drawPins() {
   f.contentWindow?.postMessage({ deskc: "pins", pins, draft }, "*");
 }
 
-// The marker on a story or app page, drawn by the board over the frame.
-function showMarker(pin, n) {
-  ovLayer.replaceChildren();
-  if (!pin || pin.space !== "frame") return;
+// The markers on a screenshot: its open pins and the one being written. A picture does not change,
+// so they are exact.
+function drawShotPins(view) {
+  const target = `shot/${overlay.current}`, numbers = pinNumbers(target), done = handledIds();
+  const pins = feedbackFor(target).filter(n => n.pin && !done.has(n.id)).map(n => [n.pin, numbers.get(n.id)]);
+  if (overlay.pin) pins.push([overlay.pin, numbers.size + 1]);
+  view.querySelector(".marks").replaceChildren(...pins.map(([pin, n]) => marker(pin, n)));
+}
+
+function marker(pin, n) {
   const m = document.createElement("div");
   m.className = "marker"; m.textContent = n;
   m.style.left = `${pin.x * 100}%`; m.style.top = `${pin.y * 100}%`;
-  ovLayer.append(m);
+  return m;
+}
+
+// The marker on a story or app page, drawn by the board over the frame.
+function showMarker(pin, n) {
+  ovLayer.replaceChildren();
+  if (pin?.space === "frame") ovLayer.append(marker(pin, n));
 }
 
 function setPinning(on) {
@@ -608,7 +679,8 @@ function setPinning(on) {
   overlay.pinning = on;
   document.getElementById("ov-pin").classList.toggle("on", on);
   document.getElementById("ov-text").placeholder = on ? "Click the spot on the page" : "Leave a note for the agent";
-  ovLayer.classList.toggle("pinning", on && !!o && !o.file);
+  ovLayer.classList.toggle("pinning", on && !!o && !o.file && !o.shot);
+  if (o?.shot) currentFrame()?.querySelector(".box").classList.toggle("pinning", on);
   if (o?.file) currentFrame()?.contentWindow?.postMessage({ deskc: "pin-mode", on }, "*");
 }
 
@@ -659,7 +731,7 @@ document.getElementById("ov-text").addEventListener("keydown", (e) => {
   if (e.key === "Enter") sendNote("note");
 });
 
-// ---------- full size view of one design: flip between its options ----------
+// ---------- full size view of one design (flip between its options) or one screenshot ----------
 // frames: option id -> iframe. pinning: waiting for a click on the page. pin: the spot of the note being written.
 const overlay = { design: null, current: null, frames: new Map(), pinning: false, pin: null };
 const ovLayer = document.createElement("div");
@@ -676,8 +748,33 @@ ovLayer.addEventListener("click", (e) => {
 const ovEl = document.getElementById("overlay");
 const ovBody = document.getElementById("ov-body");
 
+// A screenshot is shown like a design with one option.
+function designOf(slug) {
+  if (slug !== "shot") return designs.find(x => x.slug === slug);
+  const shot = shots.find(s => s.id === overlay.current);
+  return shot && { slug, title: "Screenshot", options: [{ id: shot.id, note: shotTime(shot), state: "", shot }] };
+}
+
+function shotView(shot) {
+  const view = document.createElement("div");
+  view.className = "ov-shot";
+  view.innerHTML = `<div class="box"><img alt="screenshot" draggable="false"><div class="marks"></div></div>`;
+  view.querySelector("img").src = `/shots/${shot.file}`;
+  const box = view.querySelector(".box");
+  box.onclick = (e) => {
+    if (!overlay.pinning) return;
+    const r = box.getBoundingClientRect();
+    const part = (v) => Math.min(1, Math.max(0, v));
+    placePin({
+      space: "image", x: part((e.clientX - r.left) / r.width), y: part((e.clientY - r.top) / r.height),
+      width: shot.width, height: shot.height,
+    });
+  };
+  return view;
+}
+
 function openOverlay(slug, optionId) {
-  if (overlay.design) cancelPin();
+  if (overlay.design) closeOverlay();
   overlay.design = slug;
   overlay.current = optionId;
   ovEl.hidden = false;
@@ -693,7 +790,7 @@ function closeOverlay() {
 }
 
 function flipOverlay(step) {
-  const d = designs.find(x => x.slug === overlay.design);
+  const d = designOf(overlay.design);
   if (!d) return;
   const i = d.options.findIndex(o => o.id === overlay.current);
   showOption(d.options[(i + step + d.options.length) % d.options.length].id);
@@ -706,11 +803,14 @@ function showOption(id) {
 }
 
 function buildOverlay() {
-  const d = designs.find(x => x.slug === overlay.design);
+  const d = designOf(overlay.design);
   if (!d) return closeOverlay();
   if (!d.options.some(o => o.id === overlay.current)) overlay.current = d.options[0].id;
   document.getElementById("ov-title").textContent = d.title;
-  document.getElementById("ov-tabs").replaceChildren(...d.options.map((o, n) => {
+  const isShot = d.slug === "shot";
+  document.getElementById("ov-choose").hidden = isShot;
+  document.getElementById("ov-remove").hidden = !isShot;
+  document.getElementById("ov-tabs").replaceChildren(...(isShot ? [] : d.options).map((o, n) => {
     const b = document.createElement("button");
     b.textContent = o.id.toUpperCase();
     b.title = `${n + 1}: ${o.note}`;
@@ -719,15 +819,15 @@ function buildOverlay() {
     return b;
   }));
   const now = d.options.find(o => o.id === overlay.current);
-  document.getElementById("ov-note").textContent = `${now.state}: ${now.note}`;
+  document.getElementById("ov-note").textContent = isShot ? now.note : `${now.state}: ${now.note}`;
   document.getElementById("ov-choose").onclick = () => post("/api/choose", { design: d.slug, option: now.id });
   for (const id of [...overlay.frames.keys()]) {
     if (!d.options.some(o => o.id === id)) { overlay.frames.get(id).remove(); overlay.frames.delete(id); }
   }
   for (const o of d.options) {
     if (overlay.frames.has(o.id)) continue;
-    const f = document.createElement("iframe");
-    setFrame(f, o);
+    const f = o.shot ? shotView(o.shot) : document.createElement("iframe");
+    if (!o.shot) setFrame(f, o);
     ovBody.append(f);
     overlay.frames.set(o.id, f);
   }
@@ -737,12 +837,19 @@ function buildOverlay() {
 
 // One option shows at a time. A page wider than the window is scaled down, never cut off.
 function layoutOverlay() {
-  const d = designs.find(x => x.slug === overlay.design);
+  const d = designOf(overlay.design);
   if (!d) return;
   const availW = ovBody.clientWidth, availH = ovBody.clientHeight;
   for (const o of d.options) {
     const f = overlay.frames.get(o.id);
     if (!f) continue;
+    if (o.shot) {
+      // The whole picture when it fits. A very tall one keeps its width and scrolls.
+      const full = Math.min(o.shot.width, availW), whole = Math.min(full, availH * o.shot.width / o.shot.height);
+      f.querySelector(".box").style.width = `${Math.floor(whole >= full / 2 ? whole : full)}px`;
+      ovLayer.style.width = "0";
+      continue;
+    }
     const W = o.width || availW, s = Math.min(1, availW / W);
     f.style.width = `${W}px`;
     f.style.height = `${availH / s}px`;
@@ -757,11 +864,51 @@ function layoutOverlay() {
 }
 
 document.getElementById("ov-close").onclick = closeOverlay;
+document.getElementById("ov-remove").onclick = async () => {
+  const id = overlay.current;
+  if (!confirm("Remove this screenshot? The image file is deleted.")) return;
+  closeOverlay();
+  await post("/api/shot/delete", { id });
+  refresh();
+};
+
+// ---------- screenshots: paste or drop one to show it to the agent ----------
+async function addShot(blob, at) {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(blob.type)) return alert("Only PNG, JPEG or WebP images.");
+  if (blob.size > 10 * 1024 * 1024) return alert("The image is larger than 10 MB.");
+  const picture = await createImageBitmap(blob);
+  const g = shotGeometry(picture.width, picture.height);
+  const r = viewport.getBoundingClientRect();
+  const point = at ?? toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  let x = Math.round(point.x - g.w / 2), y = Math.round(point.y - g.h / 2);
+  while (shots.some(s => Math.abs(s.x - x) < 20 && Math.abs(s.y - y) < 20)) { x += 30; y += 30; }
+  const query = new URLSearchParams({ w: picture.width, h: picture.height, x, y });
+  const reply = await fetch(`/api/shot?${query}`, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+  if (!reply.ok) return alert("The board did not accept the image.");
+  const { id } = await reply.json();
+  await refresh();
+  openOverlay("shot", id);
+  document.getElementById("ov-text").focus();
+}
+const imageIn = (data) => [...(data?.files ?? [])].find(f => f.type.startsWith("image/"));
+window.addEventListener("paste", (e) => {
+  const file = imageIn(e.clipboardData);
+  if (!file) return;
+  e.preventDefault();
+  addShot(file);
+});
+window.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();  // otherwise the browser leaves the board to show the file
+  const file = imageIn(e.dataTransfer);
+  if (file) addShot(file, overlay.design ? undefined : toWorld(e.clientX, e.clientY));
+});
 window.addEventListener("resize", () => { if (overlay.design) layoutOverlay(); });
 window.addEventListener("keydown", (e) => {
   if (!overlay.design || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;
-  const d = designs.find(x => x.slug === overlay.design);
+  const d = designOf(overlay.design);
   if (e.key === "Escape") escapeOverlay();
   else if (e.key === "p" || e.key === "P") togglePin();
   else if (e.key === "ArrowRight") flipOverlay(1);
@@ -842,6 +989,10 @@ function renderSide() {
   const th = document.createElement("h2"); th.textContent = `Documents (${docs.length})`; parts.push(th);
   if (!docs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
   for (const doc of docs) parts.push(sideButton(doc.title, doc.slug + ".md", () => focusOn(["doc/" + doc.slug])));
+  if (shots.length) {
+    const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; parts.push(sh);
+    for (const shot of shots) parts.push(sideButton(shotTime(shot), shot.file, () => focusOn(["shot/" + shot.id])));
+  }
   side.replaceChildren(...parts);
 }
 document.getElementById("toggle-side").onclick = () => document.body.classList.toggle("side-closed");

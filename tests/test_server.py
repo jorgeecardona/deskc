@@ -305,6 +305,63 @@ def test_a_note_and_a_choice_run_the_on_event_command(
     ]
 
 
+def test_a_screenshot_is_taken_only_from_a_page_of_the_board(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    host = f"shop.localhost:{client.port}"
+    png = b"\x89PNG\r\n\x1a\n" + b"x" * 20
+
+    def send(body: bytes, origin: str | None, length: int | None = None) -> tuple[int, bytes]:
+        connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        headers = {"Host": host, "Content-Length": str(len(body) if length is None else length)}
+        if origin:
+            headers["Origin"] = origin
+        connection.request("POST", "/api/shot?w=4&h=3&x=1&y=2", body=body, headers=headers)
+        reply = connection.getresponse()
+        result = reply.status, reply.read()
+        connection.close()
+        return result
+
+    assert send(png, None)[0] == 403
+    assert send(png, "http://evil.com")[0] == 403
+    assert send(b"", f"http://{host}", length=11 * 1024 * 1024)[0] == 413
+    assert send(b"<svg/>", f"http://{host}")[0] == 400
+    assert project.load_shots() == []
+    assert send(png, f"http://{host}")[0] == 200
+    (shot,) = project.load_shots()
+    assert (shot.width, shot.height, shot.x, shot.y) == (4, 3, 1, 2)
+
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", f"/shots/{shot.file}", headers={"Host": host})
+    reply = connection.getresponse()
+    assert reply.read() == png
+    assert reply.getheader("Content-Type") == "image/png"
+    assert reply.getheader("X-Content-Type-Options") == "nosniff"
+    assert reply.getheader("Cross-Origin-Resource-Policy") == "same-origin"
+    connection.close()
+    assert client.call("GET", f"/shots/{shot.id}.yaml", host)[0] == 404
+    assert client.call("GET", "/shots/..%2Fnotes.jsonl", host)[0] == 404
+
+    move = {"kind": "shot", "id": shot.id, "x": 9, "y": 8}
+    assert client.call("POST", "/api/move", host, move)[0] == 200
+    assert client.call("GET", "/api/shots", host)[1][0]["x"] == 9
+    assert client.call("POST", "/api/shot/delete", host, {"id": shot.id})[0] == 200
+    assert client.call("GET", "/api/shots", host)[1] == []
+
+
+def test_a_post_larger_than_its_limit_is_refused(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    headers = {"Host": f"shop.localhost:{client.port}", "Content-Length": str(2 * 1024 * 1024)}
+    connection.request("POST", "/api/note", body=b"", headers=headers)
+    assert connection.getresponse().status == 413
+    connection.close()
+
+
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     name = register(client, folder)

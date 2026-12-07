@@ -6,6 +6,7 @@ input.
 
 - Design: ``product/designs/<slug>.yaml`` plus one HTML file per option.
 - Document: ``product/docs/<slug>.md``, markdown with an optional front matter (``title``, ``x``, ``y``).
+- Screenshot: ``product/shots/<id>.png|jpg|webp`` plus ``<id>.yaml``. A person adds it on the board.
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ class Design:
     options: tuple[Option, ...]
 
 
-PIN_SPACES = ("page", "frame")
+PIN_SPACES = ("page", "frame", "image")
 MAX_PIN_TEXT = 80
 MAX_SELECTOR = 300
 MAX_PIXELS = 1_000_000
@@ -69,7 +70,8 @@ class Pin:
     CSS pixels from the top of the page, ``selector`` and ``text`` name the element, and ``ex``
     and ``ey`` are the spot inside that element (fractions). It is ``frame`` for a story or app
     page, which deskc cannot look into: ``x`` and ``y`` are fractions of the visible frame at
-    the time of writing. ``width`` and ``height`` are the viewport in CSS pixels.
+    the time of writing. ``width`` and ``height`` are the viewport in CSS pixels. It is ``image``
+    for a screenshot: ``x`` and ``y`` are fractions of the picture, ``width`` and ``height`` its size.
     """
 
     space: str
@@ -90,7 +92,7 @@ def parse_pin(raw: object) -> Pin:
     data = cast("dict[str, Any]", raw)
     space = data.get("space")
     if space not in PIN_SPACES:
-        raise ValueError("pin space must be page or frame")
+        raise ValueError("pin space must be page, frame or image")
 
     def number(key: str, low: float, high: float, default: float | None = None) -> float:
         value = data.get(key, default)
@@ -113,7 +115,7 @@ def parse_pin(raw: object) -> Pin:
     return Pin(
         space,
         round(number("x", 0, 1), 4),
-        round(number("y", 0, 1 if space == "frame" else MAX_PIXELS), 4),
+        round(number("y", 0, MAX_PIXELS if space == "page" else 1), 4),
         round(number("width", 1, MAX_PIXELS)),
         round(number("height", 1, MAX_PIXELS)),
         words("text", MAX_PIN_TEXT),
@@ -146,15 +148,50 @@ class Note:
         out = asdict(self)
         if self.pin is None:
             del out["pin"]
-        elif self.pin.space == "frame":
+        elif self.pin.space != "page":
             out["pin"] = {k: out["pin"][k] for k in ("space", "x", "y", "width", "height")}
+        if self.pin and self.pin.space == "frame":
             out["pin"]["accuracy"] = "position in the visible frame; wrong if the page was scrolled"
         return out
 
 
-PERSON_KINDS = ("note", "changes", "choice")
+PERSON_KINDS = ("note", "changes", "choice", "image")
 AGENT_KINDS = ("reply", "handled")
 MAX_NOTE = 2000
+
+
+RESERVED_SLUGS = ("doc", "shot")  # a note target starts with one of these or a design name
+MAX_SHOT_BYTES = 10 * 1024 * 1024
+MAX_SHOT_SIDE = 30_000
+SHOT_FILE = re.compile(r"^[a-z0-9-]+\.(png|jpg|webp)$")
+
+
+@dataclass(frozen=True)
+class Shot:
+    """A screenshot a person pasted or dropped on the board. ``file`` is in ``product/shots``."""
+
+    id: str
+    file: str
+    width: int
+    height: int
+    created: str
+    x: int
+    y: int
+
+
+def image_extension(data: bytes) -> str:
+    """The file extension for the picture in ``data``, read from its first bytes.
+
+    Only PNG, JPEG and WebP. Anything else, SVG included (it can carry script), raises
+    ``ValueError``.
+    """
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    raise ValueError("the image must be PNG, JPEG or WebP")
 
 
 @dataclass(frozen=True)
@@ -245,9 +282,71 @@ class Project:
     def docs(self) -> Path:
         return self.root / "product" / "docs"
 
+    @property
+    def shots(self) -> Path:
+        return self.root / "product" / "shots"
+
     def has_content(self) -> bool:
-        """Whether the project has a design or a document. An empty project is not worth a board."""
-        return any(self.designs.glob("*.yaml")) or any(self.docs.glob("*.md"))
+        """Whether there is a design, document or screenshot. An empty project needs no board."""
+        found = (self.designs.glob("*.yaml"), self.docs.glob("*.md"), self.shots.glob("*.yaml"))
+        return any(any(paths) for paths in found)
+
+    # ---------- screenshots ----------
+
+    def shot_path(self, shot_id: str) -> Path:
+        return self.shots / f"{check_name('screenshot', shot_id)}.yaml"
+
+    def load_shots(self) -> list[Shot]:
+        """Every screenshot, oldest first."""
+        found = (Shot(**yaml.safe_load(p.read_text())) for p in self.shots.glob("*.yaml"))
+        return sorted(found, key=lambda s: (s.created, s.id))
+
+    def add_shot(self, data: bytes, width: int, height: int, x: int, y: int) -> tuple[Shot, Note]:
+        """Save a person's screenshot and log the ``image`` event for the agent.
+
+        The folder gets a ``.gitignore``: a screenshot can show private data, so it is not
+        committed unless the person removes that file.
+        """
+        extension = image_extension(data)
+        if len(data) > MAX_SHOT_BYTES:
+            raise ValueError("the image is larger than 10 MB")
+        if not (1 <= width <= MAX_SHOT_SIDE and 1 <= height <= MAX_SHOT_SIDE):
+            raise ValueError("bad image size")
+        self.shots.mkdir(parents=True, exist_ok=True)
+        ignore = self.shots / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text(
+                "# Screenshots can show private data. Remove this file to commit them.\n*\n"
+            )
+        shot_id = secrets.token_hex(4)
+        created = datetime.now(UTC).isoformat(timespec="seconds")
+        shot = Shot(shot_id, f"{shot_id}.{extension}", width, height, created, x, y)
+        (self.shots / shot.file).write_bytes(data)
+        write_atomic(self.shot_path(shot_id), yaml.safe_dump(asdict(shot), sort_keys=False))
+        return shot, self.add_note(f"shot/{shot_id}", "person", "image", "")
+
+    def move_shot(self, shot_id: str, x: int, y: int) -> None:
+        """Write the canvas position of a screenshot."""
+        raw = yaml.safe_load(self.shot_path(shot_id).read_text())
+        raw["x"], raw["y"] = x, y
+        write_atomic(self.shot_path(shot_id), yaml.safe_dump(raw, sort_keys=False))
+
+    def remove_shot(self, shot_id: str) -> None:
+        """Delete a screenshot. Its open events no longer wait for the agent."""
+        path = self.shot_path(shot_id)
+        name = str(yaml.safe_load(path.read_text())["file"])
+        if SHOT_FILE.match(name):
+            (self.shots / name).unlink(missing_ok=True)
+        path.unlink()
+
+    def event(self, note: Note) -> dict[str, Any]:
+        """``note`` as an event. For a screenshot, ``path`` is the image file to read."""
+        out = note.as_event()
+        kind, _, shot_id = note.target.partition("/")
+        if kind == "shot" and self.target_exists(note.target):
+            raw = yaml.safe_load(self.shot_path(shot_id).read_text())
+            out["path"] = str(self.shots / raw["file"])
+        return out
 
     def design_path(self, slug: str) -> Path:
         return self.designs / f"{check_name('design', slug)}.yaml"
@@ -361,6 +460,8 @@ class Project:
         raw: dict[str, Any]
         if path.exists():
             raw = yaml.safe_load(path.read_text())
+        elif view and slug in RESERVED_SLUGS:
+            raise ValueError(f"a design cannot be named {slug!r}")
         elif view:
             raw = {"view": view, "title": title or slug, "chosen": None, "options": []}
         else:
@@ -386,8 +487,10 @@ class Project:
         return self.root / "product" / "notes.jsonl"
 
     def target_exists(self, target: str) -> bool:
-        """Whether ``target`` (``design/option`` or ``doc/slug``) names a card of this project."""
+        """Whether ``target`` (``design/option``, ``doc/slug`` or ``shot/id``) names a card."""
         kind, _, rest = target.partition("/")
+        if kind == "shot":
+            return bool(NAME.match(rest)) and self.shot_path(rest).exists()
         if kind == "doc":
             return bool(NAME.match(rest)) and self.doc_path(rest).exists()
         if not NAME.match(kind) or not NAME.match(rest) or not self.design_path(kind).exists():
@@ -421,7 +524,9 @@ class Project:
         if not self.target_exists(target):
             raise ValueError(f"unknown target {target!r}: use design/option or doc/slug")
         if pin and (kind not in ("note", "changes") or target.startswith("doc/")):
-            raise ValueError("only a note on a design option can have a pin")
+            raise ValueError("only a note on a design option or a screenshot can have a pin")
+        if pin and (pin.space == "image") != target.startswith("shot/"):
+            raise ValueError("an image pin belongs to a screenshot")
         note = Note(
             secrets.token_hex(4),
             datetime.now(UTC).isoformat(timespec="seconds"),
@@ -465,7 +570,13 @@ class Project:
         """The person's events that the agent has not marked ``handled``, oldest first."""
         events = self.load_notes()
         done = {e.ref for e in events if e.kind == "handled"}
-        return [e for e in events if e.author == "person" and e.id not in done]
+        return [
+            e
+            for e in events
+            if e.author == "person"
+            and e.id not in done
+            and (not e.target.startswith("shot/") or self.target_exists(e.target))
+        ]
 
     def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:
         """Answer one of the person's events: an optional reply, and mark it handled."""
@@ -551,9 +662,9 @@ class Project:
         return PAGE.format(body=body)
 
     def snapshot(self) -> dict[str, float]:
-        """Return the modification time of every file under ``product/designs`` and ``product/docs``."""
+        """Return the modification time of every file of the board under ``product/``."""
         out: dict[str, float] = {}
-        for base in (self.designs, self.docs):
+        for base in (self.designs, self.docs, self.shots):
             if base.exists():
                 for p in base.rglob("*"):
                     if p.is_file() and not p.name.startswith("."):

@@ -32,19 +32,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import FrameType
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
-from deskc.store import Project, parse_pin
+from deskc.store import MAX_SHOT_BYTES, SHOT_FILE, Project, parse_pin
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
 
@@ -394,11 +395,15 @@ class Handler(BaseHTTPRequestHandler):
         if len(args) > 1 and str(args[1]) >= "400":
             LOG.warning("request failed: %s", " ".join(str(a) for a in args))
 
-    def _send(self, status: int, body: bytes, content_type: str) -> None:
+    def _send(
+        self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -473,6 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
             "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
+            "/api/shots": lambda: [asdict(s) for s in project.load_shots()],
             "/api/catalog": lambda: self._catalog_info(project),
         }
         if path == "/":
@@ -481,7 +487,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, api[path]())
         elif path == "/events":
             self._events(board)
-        elif path.startswith("/files/"):
+        elif path.startswith("/shots/"):
+            self._send_shot(project, path.removeprefix("/shots/"))
+        else:
+            self._board_page(project, path)
+
+    def _board_page(self, project: Project, path: str) -> None:
+        """An option or document as a page, or a design's stylesheet."""
+        if path.startswith("/files/"):
             target = (project.designs / path.removeprefix("/files/")).resolve()
             if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
@@ -500,6 +513,83 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._not_found()
 
+    def _send_shot(self, project: Project, name: str) -> None:
+        target = project.shots / name
+        if not SHOT_FILE.match(name) or not target.is_file():
+            self._not_found()
+            return
+        kind = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+        # Another site must not load a person's screenshot, nor a browser read it as a page.
+        headers = {
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        }
+        self._send(200, target.read_bytes(), kind[name.rsplit(".", 1)[1]], headers)
+
+    def _body_length(self, limit: int) -> int | None:
+        """The size of the request body, or None after refusing one that is bad or too big."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if 0 <= length <= limit:
+            return length
+        self._json(413, {"error": f"the body must be at most {limit} bytes"})
+        return None
+
+    def _shot_post(self, board: ProjectBoard) -> None:
+        """Take a pasted image: raw bytes in the body, its size and place in the query."""
+        # Stricter than other posts: only a page of this board, so ``Origin`` must be there.
+        if self.headers.get("Origin") is None:
+            self._send(HTTPStatus.FORBIDDEN, b"no origin", "text/plain")
+            return
+        length = self._body_length(MAX_SHOT_BYTES)
+        if length is None:
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        data = self.rfile.read(length)
+        try:
+            width, height, x, y = (int(query[k][0]) for k in ("w", "h", "x", "y"))
+            shot, note = board.project.add_shot(data, width, height, x, y)
+        except (KeyError, ValueError) as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        LOG.info("[%s] person added screenshot %s", board.project.name, shot.id)
+        self.server.notifier.send(board.project, note)
+        self._json(200, {"ok": True, "id": shot.id})
+
+    def _json_body(self) -> dict[str, Any] | None:
+        """The JSON object in the request, or None after refusing the request."""
+        length = self._body_length(MAX_POST_BYTES)
+        if length is None:
+            return None
+        try:
+            body: Any = json.loads(self.rfile.read(length))
+        except ValueError:
+            self._json(400, {"error": "body must be JSON"})
+            return None
+        if not isinstance(body, dict):
+            self._json(400, {"error": "body must be a JSON object"})
+            return None
+        return cast("dict[str, Any]", body)
+
+    def _move(self, project: Project, body: dict[str, Any]) -> None:
+        """Save where the person dragged a card."""
+        x, y = round(body["x"]), round(body["y"])
+        if body.get("kind") == "doc":
+            project.move_document(body["slug"], x, y)
+            LOG.info("[%s] person moved document %s", project.name, body["slug"])
+        elif body.get("kind") == "shot":
+            project.move_shot(str(body["id"]), x, y)
+        else:
+            project.move_option(body["design"], body["option"], x, y)
+            LOG.info(
+                "[%s] person moved option %s of design %s",
+                project.name,
+                body["option"],
+                body["design"],
+            )
+
     def do_POST(self) -> None:
         routed = self._route()
         if routed is None:
@@ -508,15 +598,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.FORBIDDEN, b"foreign origin", "text/plain")
             return
         _, board = routed
-        try:
-            body: Any = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
-        except ValueError:
-            self._json(400, {"error": "body must be JSON"})
+        if board is not None and urlsplit(self.path).path == "/api/shot":
+            self._shot_post(board)
             return
-        if not isinstance(body, dict):
-            self._json(400, {"error": "body must be a JSON object"})
+        data = self._json_body()
+        if data is None:
             return
-        data = cast("dict[str, Any]", body)
         try:
             result = self._hub_post(data) if board is None else self._board_post(board, data)
         except (KeyError, ValueError, FileNotFoundError, TypeError):
@@ -548,17 +635,11 @@ class Handler(BaseHTTPRequestHandler):
             LOG.info(
                 "[%s] person chose %s in design %s", project.name, body["option"], body["design"]
             )
-        elif self.path == "/api/move" and body.get("kind") == "doc":
-            project.move_document(body["slug"], round(body["x"]), round(body["y"]))
-            LOG.info("[%s] person moved document %s", project.name, body["slug"])
         elif self.path == "/api/move":
-            project.move_option(body["design"], body["option"], round(body["x"]), round(body["y"]))
-            LOG.info(
-                "[%s] person moved option %s of design %s",
-                project.name,
-                body["option"],
-                body["design"],
-            )
+            self._move(project, body)
+        elif self.path == "/api/shot/delete":
+            project.remove_shot(str(body["id"]))
+            LOG.info("[%s] person removed screenshot %s", project.name, body["id"])
         elif self.path == "/api/note":
             kind = str(body.get("kind", "note"))
             if kind not in ("note", "changes"):

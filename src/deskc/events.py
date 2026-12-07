@@ -95,7 +95,7 @@ class Notifier:
 
     def send(self, project: Project, note: Note) -> None:
         """Queue one of the person's events. It returns at once."""
-        event = {"project": project.name, "root": str(project.root), **note.as_event()}
+        event = {"project": project.name, "root": str(project.root), **project.event(note)}
         with self._lock:
             if self._worker is None:
                 self._worker = threading.Thread(target=self._work, daemon=True)

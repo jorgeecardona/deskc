@@ -38,7 +38,7 @@ from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
-from deskc.store import MAX_SHOT_BYTES, SHOT_FILE, Project, parse_pin
+from deskc.store import MAX_SHOT_BYTES, SHOT_FILE, Project, parse_pin, render_page
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -174,7 +174,8 @@ def watch_files(boards: Boards) -> None:
 # page does these on a message from the board: it scrolls (the inner element under the pointer
 # when there is one that can move, else the page), reports the spot a person pins, and draws the
 # pin markers. A marker is drawn only while its element is found with the same text, and a
-# comment on selected text only while those words are found.
+# comment on selected text only while those words are found. It also marks what is new in a
+# document: it compares the two sources, so what a page's own script draws is not marked.
 PAGE_BRIDGE = """<script>
 (() => {
 let pinning = false, swallow = false, pins = [], draft = null, layer = null;
@@ -194,6 +195,27 @@ const selectorOf = (el) => {
   }
   return parts.join(" > ");
 };
+(() => {
+  const versions = window.deskcChanges;
+  if (!versions) return;
+  const blocks = (root) => [...root.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,pre,tr,blockquote,figcaption,dt,dd,svg,img")]
+    .filter((el) => !el.parentElement.closest("svg"));
+  const key = (el) => el.localName + " " + (el.localName === "img" ? el.getAttribute("src")
+    : (el.localName === "svg" ? el.innerHTML : el.textContent).replace(/\\s+/g, " ").trim());
+  const parsed = (source) => blocks(new DOMParser().parseFromString(source, "text/html")).map(key);
+  const had = new Map();
+  for (const k of parsed(versions.old)) had.set(k, (had.get(k) || 0) + 1);
+  const fresh = new Set();
+  for (const k of parsed(versions.now)) {
+    if (had.get(k) > 0) had.set(k, had.get(k) - 1);
+    else fresh.add(k);
+  }
+  for (const el of blocks(document)) if (fresh.has(key(el))) el.setAttribute("data-deskc-new", "");
+  const style = document.createElement("style");
+  style.textContent = "[data-deskc-new]{background:#e6f6eb;box-shadow:-8px 0 0 -4px #2e9e5b}"
+    + "svg[data-deskc-new],img[data-deskc-new]{outline:3px solid #2e9e5b}";
+  document.documentElement.append(style);
+})();
 // The page's text as one string, and where each text node starts in it.
 const pageText = () => {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -352,6 +374,15 @@ addEventListener("message", (e) => {
   (n && n !== document.body && n !== document.documentElement ? n : document.scrollingElement).scrollBy(m.dx, m.dy);
 });
 </script>"""
+
+
+def changes_script(project: Project, slug: str, page: str) -> str:
+    """The version the person last read and the one served, for the bridge to mark what is new."""
+    before = project.unread_version(slug)
+    if before is None:
+        return ""
+    versions = json.dumps({"old": render_page(before), "now": page}).replace("<", "\\u003c")
+    return f"<script>window.deskcChanges = {versions};</script>"
 
 
 def with_page_bridge(page: str) -> str:
@@ -595,7 +626,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
-                page = project.render_document(path.removeprefix("/docs/").removesuffix(".html"))
+                slug = path.removeprefix("/docs/").removesuffix(".html")
+                page = project.render_document(slug)
+                page += changes_script(project, slug, page)
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
@@ -728,6 +761,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         elif self.path == "/api/move":
             self._move(project, body)
+        elif self.path == "/api/doc/read":
+            project.mark_read(str(body["slug"]))
         elif self.path == "/api/shot/delete":
             project.remove_shot(str(body["id"]))
             LOG.info("[%s] person removed screenshot %s", project.name, body["id"])

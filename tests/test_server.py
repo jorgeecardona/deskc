@@ -379,6 +379,24 @@ def test_agent_pages_cannot_act_as_the_board(hub_client: tuple[Client, Path]) ->
     assert client.call("POST", "/api/note", host, note, "null")[0] == 403
 
 
+def test_a_changed_document_carries_the_version_last_read(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.write_document("brief", "# Brief\n\nfirst </script>")
+    project.write_document("brief", "# Brief\n\nsecond")
+    host = f"shop.localhost:{client.port}"
+    page = client.call("GET", "/docs/brief.html", host)[1]
+    assert "window.deskcChanges = " in page
+    assert "first" in page
+    assert "\\u003cp>" in page
+    assert client.call("POST", "/api/doc/read", host, {"slug": "brief"})[0] == 200
+    assert "window.deskcChanges = " not in client.call("GET", "/docs/brief.html", host)[1]
+    assert client.call("POST", "/api/doc/read", host, {"slug": "../x"})[0] == 400
+
+
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     name = register(client, folder)

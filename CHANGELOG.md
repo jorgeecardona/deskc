@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.28]
+
+- What changed. When an agent rewrites a document, its card says **changed**, and the new and
+  changed parts are marked in green until you have read it and closed it.
+
 ## [0.1.27]
 
 - Comment on text. In a full-size document or HTML option, select words, type, press Enter. The

@@ -64,6 +64,7 @@
   .card.doc { width:520px; border-color:#c9ced9; }
   .card.doc .frame { height:360px; }
   .card.doc .badge { background:#e8eaf0; }
+  .card.doc .badge.changed { background:#dff5e6; color:#17663a; }
   .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
   .meta .open:hover { background:#eef1f8; color:var(--ink); }
   .frame iframe { transform-origin:0 0; }
@@ -375,6 +376,9 @@ function updateDocCard(c, k) {
   const keepInteractive = el.classList.contains("interactive");
   el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
   el.querySelector("b").textContent = doc.title;
+  const badge = el.querySelector(".badge");
+  badge.textContent = doc.changed ? "changed" : "document";
+  badge.classList.toggle("changed", doc.changed);
   updateNoteBadge(c);
   c.start = { x: 40 + k * 560, y: 70 + designs.length * 470 };
   if (!(drag && drag.key === kk) && doc.x != null) {
@@ -810,9 +814,19 @@ function openOverlay(slug, optionId) {
   buildOverlay();
 }
 
+// Leaving a document that had new parts: the person has read them.
+async function markRead(slug) {
+  if (!docs.find(d => d.slug === slug)?.changed) return;
+  await post("/api/doc/read", { slug });
+  await refresh();
+  reloadDoc(slug);
+}
+
 function closeOverlay() {
+  const read = overlay.design === "doc" ? overlay.current : null;
   cancelPin();
   overlay.design = null;
+  if (read) markRead(read);
   overlay.frames.clear();
   ovBody.replaceChildren();
   ovEl.hidden = true;

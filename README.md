@@ -153,6 +153,7 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Text documents are markdown. Documents with charts or layout are HTML.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
+- After the agent rewrites a document, new and changed parts are marked until you close it.
 
 ## Screenshots
 

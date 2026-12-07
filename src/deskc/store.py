@@ -17,7 +17,7 @@ import json
 import os
 import re
 import secrets
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -215,13 +215,17 @@ def image_extension(data: bytes) -> str:
 
 @dataclass(frozen=True)
 class Document:
-    """A page to read. ``format`` is ``markdown`` or ``html``."""
+    """A page to read. ``format`` is ``markdown`` or ``html``.
+
+    ``changed`` says the agent rewrote it since the person last read it.
+    """
 
     slug: str
     title: str
     x: int | None = None
     y: int | None = None
     format: str = "markdown"
+    changed: bool = False
 
 
 def check_name(kind: str, value: str) -> str:
@@ -320,6 +324,19 @@ code{{background:#f0f2f6;padding:1px 4px;border-radius:4px}} pre{{background:#f0
 table{{border-collapse:collapse}} td,th{{border:1px solid #d5d9e2;padding:4px 8px}}
 blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b6477}}
 </style>{body}"""
+
+
+def render_page(path: Path) -> str:
+    """A document file as a full HTML page."""
+    body = split_document(path)[1]
+    if path.suffix == ".html":
+        if FULL_PAGE.match(body):
+            return body
+        if not H1.search(body):
+            body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
+        return PAGE.format(body=body)
+    text = html.escape(body, quote=False).replace("&gt;", ">")
+    return PAGE.format(body=markdown.markdown(text, extensions=["tables", "fenced_code"]))
 
 
 @dataclass(frozen=True)
@@ -697,7 +714,29 @@ class Project:
 
     def load_documents(self) -> list[Document]:
         found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
-        return [load_document(p) for p in sorted(found, key=lambda p: p.stem)]
+        return [
+            replace(load_document(p), changed=self.unread_version(p.stem) is not None)
+            for p in sorted(found, key=lambda p: p.stem)
+        ]
+
+    def unread_version(self, slug: str) -> Path | None:
+        """The copy of a document as the person last read it, while a newer one is unread."""
+        check_name("document", slug)
+        return next((self.docs / ".before").glob(f"{slug}.*"), None)
+
+    def mark_read(self, slug: str) -> None:
+        """The person has read the document: nothing in it is new any more."""
+        copy = self.unread_version(slug)
+        if copy:
+            copy.unlink(missing_ok=True)
+
+    def _keep_read_version(self, old: Path) -> None:
+        if self.unread_version(old.stem):
+            return  # the person has not read the last change yet
+        folder = self.docs / ".before"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / ".gitignore").write_text("*\n")
+        write_atomic(folder / old.name, old.read_text())
 
     def read_document(self, slug: str) -> str:
         """Return the body of a document, as markdown or HTML."""
@@ -715,6 +754,8 @@ class Project:
         old = self.doc_path(slug)
         path = old.with_suffix(".html" if as_html else ".md")
         meta = split_document(old)[0] if old.exists() else {}
+        if old.exists() and split_document(old)[1] != body:
+            self._keep_read_version(old)
         if title:
             meta["title"] = title
         write_atomic(path, join_document(path, meta, body))
@@ -734,17 +775,7 @@ class Project:
         Raw HTML in markdown is escaped. An HTML document is used as written: a complete page as
         it is, a part of a page inside the reading layout, under its title.
         """
-        path = self.doc_path(slug)
-        if path.suffix == ".html":
-            body = self.read_document(slug)
-            if FULL_PAGE.match(body):
-                return body
-            if not H1.search(body):
-                body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
-            return PAGE.format(body=body)
-        text = html.escape(self.read_document(slug), quote=False)
-        body = markdown.markdown(text.replace("&gt;", ">"), extensions=["tables", "fenced_code"])
-        return PAGE.format(body=body)
+        return render_page(self.doc_path(slug))
 
     def snapshot(self) -> dict[str, float]:
         """Return the modification time of every file of the board under ``product/``."""
@@ -752,7 +783,8 @@ class Project:
         for base in (self.designs, self.docs, self.shots):
             if base.exists():
                 for p in base.rglob("*"):
-                    if p.is_file() and not p.name.startswith("."):
+                    hidden = any(part.startswith(".") for part in p.relative_to(base).parts)
+                    if p.is_file() and not hidden:
                         out[f"{base.name}/{p.relative_to(base)}"] = p.stat().st_mtime
         if self.notes_path.exists():
             out["notes.jsonl"] = self.notes_path.stat().st_mtime

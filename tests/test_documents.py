@@ -48,11 +48,11 @@ def test_a_slug_has_one_file_and_keeps_its_place(project: Project) -> None:
     project.write_document("hours", "# Text")
     project.move_document("hours", 10, 20)
     project.write_document("hours", CHART, as_html=True)
-    assert sorted(p.name for p in project.docs.iterdir()) == ["hours.html"]
+    assert sorted(p.name for p in project.docs.iterdir() if p.is_file()) == ["hours.html"]
     (doc,) = project.load_documents()
     assert (doc.x, doc.y) == (10, 20)
     project.write_document("hours", "# Text again")
-    assert sorted(p.name for p in project.docs.iterdir()) == ["hours.md"]
+    assert sorted(p.name for p in project.docs.iterdir() if p.is_file()) == ["hours.md"]
     assert project.load_documents()[0].x == 10
 
 
@@ -97,3 +97,24 @@ def test_a_pin_without_a_quote_shows_no_quote_keys(project: Project) -> None:
     pin = Pin("page", 0.5, 20, 800, 600, "Brief", "h1")
     note = project.add_note("doc/brief", "person", "note", "x", pin=pin)
     assert "quote" not in project.event(note)["pin"]
+
+
+def test_a_rewrite_keeps_what_the_person_last_read(project: Project) -> None:
+    project.write_document("brief", "# Brief\n\nfirst")
+    assert project.load_documents()[0].changed is False
+    project.write_document("brief", "# Brief\n\nsecond")
+    project.write_document("brief", "# Brief\n\nthird")
+    before = project.unread_version("brief")
+    assert before is not None
+    assert "first" in before.read_text()
+    assert project.load_documents()[0].changed is True
+    assert [d.slug for d in project.load_documents()] == ["brief"]
+    assert not any(".before" in name for name in project.snapshot())
+    project.mark_read("brief")
+    assert project.load_documents()[0].changed is False
+
+
+def test_the_same_text_again_is_not_a_change(project: Project) -> None:
+    project.write_document("brief", "# Brief")
+    project.write_document("brief", "# Brief", "New title")
+    assert project.unread_version("brief") is None

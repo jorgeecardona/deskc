@@ -120,7 +120,7 @@ product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 
 - Give every option of a design the same `width`. The card shows the real layout, scaled down.
   Without `width` the page is shown at the card width (about 420 px), as before.
-- Click **Open** on a card to see that option at full size. Flip to the others with the tabs,
+- Click **Full size** on a card to see that option. Flip to the others with the tabs,
   the left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
   **Esc** closes it.
 
@@ -203,7 +203,7 @@ The command gets one event as JSON on stdin:
   Component catalog below).
 - `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
   on the board (see Feedback below).
-- `read_document`, `write_document`: markdown documents.
+- `read_document`, `write_document`: pages to read, in markdown or HTML.
 - `point_at`: show on the board which card the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.

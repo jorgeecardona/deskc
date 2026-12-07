@@ -45,6 +45,8 @@ POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+# Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
+SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
@@ -379,7 +381,9 @@ class HubServer(ThreadingHTTPServer):
             return False
         board.opened_at = now
         url = f"http://{board.project.name}.localhost:{self.server_address[1]}/"
-        if target:
+        if target and target.startswith("doc/"):
+            url += f"#{quote(target, safe='/')}"  # a document opens full size, to be read
+        elif target:
             url += f"?focus={quote(target, safe='/')}"
         LOG.info("[%s] opening the board for the person: %s", board.project.name, url)
         threading.Thread(target=self.opener, args=(url,), daemon=True).start()
@@ -502,14 +506,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, target.read_bytes(), "text/css; charset=utf-8")
             else:
                 page = with_page_bridge(target.read_text())
-                self._send(200, page.encode(), "text/html; charset=utf-8")
+                self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
                 page = project.render_document(path.removeprefix("/docs/").removesuffix(".html"))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
-                self._send(200, with_page_bridge(page).encode(), "text/html; charset=utf-8")
+                bridged = with_page_bridge(page).encode()
+                self._send(200, bridged, "text/html; charset=utf-8", SANDBOXED)
         else:
             self._not_found()
 

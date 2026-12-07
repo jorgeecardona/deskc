@@ -110,7 +110,7 @@ product/designs/<design>.yaml     view, title, chosen, options (id, file, note, 
 product/designs/<design>/<id>.html   one full HTML page per option
 product/designs/<design>/shared.css  optional stylesheet shared by the options of a design
 product/notes.jsonl               notes (with pins), choices, the agent's answers: one per line
-product/docs/<document>.md        markdown, optional front matter: title, x, y
+product/docs/<document>.md, .html  a page to read: markdown or HTML
 product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 ```
 
@@ -129,7 +129,7 @@ product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 People talk to the agent through the board. Everything is one file, `product/notes.jsonl`, that
 only grows: one JSON event per line.
 
-- **Open** an option, type in the box, then **Add note** or **Changes wanted** (needs text).
+- Show an option **Full size**, type in the box, then **Add note** or **Changes wanted** (needs text).
 - **Pin** (or `P`), then click a spot, makes the note point at it. `Esc` drops the pin.
   - HTML option: the agent gets the element's text and CSS selector. A numbered marker stays on the
     element until the agent handles the note. It is hidden when the element or its text changes.
@@ -142,6 +142,15 @@ only grows: one JSON event per line.
 - Each tool result ends with "N unhandled feedback event(s)" while something waits, so the agent
   sees feedback without polling.
 - A card with notes shows a badge. It says "changes wanted" until the agent handles the event.
+
+## Documents
+
+A document is a page to read, with nothing to choose: a report, an explanation, charts. Ask the
+agent for a document. It opens as one page, and its link can be bookmarked.
+
+- Text documents are markdown. Documents with charts or layout are HTML.
+- **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
+- Link: `http://<project>.localhost:8765/#doc/<name>`.
 
 ## Screenshots
 

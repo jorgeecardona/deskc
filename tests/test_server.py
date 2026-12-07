@@ -362,6 +362,23 @@ def test_a_post_larger_than_its_limit_is_refused(hub_client: tuple[Client, Path]
     connection.close()
 
 
+def test_agent_pages_cannot_act_as_the_board(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.propose_option("home", "a", PAGE, "first", view="web:/")
+    project.write_document("hours", "<h1>T</h1><script>1</script>", as_html=True)
+    host = f"shop.localhost:{client.port}"
+    for path in ("/files/home/a.html", "/docs/hours.html"):
+        connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        connection.request("GET", path, headers={"Host": host})
+        reply = connection.getresponse()
+        assert reply.getheader("Content-Security-Policy") == "sandbox allow-scripts"
+        connection.close()
+    note = {"target": "doc/hours", "kind": "note", "text": "hi"}
+    assert client.call("POST", "/api/note", host, note, "null")[0] == 403
+
+
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     name = register(client, folder)

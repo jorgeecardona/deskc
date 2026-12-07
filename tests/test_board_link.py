@@ -93,3 +93,15 @@ def test_a_proposal_asks_the_hub_to_open_the_board(
     call_tool("get_choices", {})
     assert [m["attention"] for m in told] == [True, False]
     assert told[0]["target"] == "home/a"
+
+
+def test_a_document_result_links_to_the_page_to_read(
+    tmp_path: Path, registered: list[Path]
+) -> None:
+    configure(tmp_path)
+    keep_board()("write_document")
+    result = call_tool("write_document", {"slug": "hours", "html": "<h1>Hours</h1>"})
+    assert "Read it: http://shop.localhost:8765/#doc/hours" in result["content"][0]["text"]
+    assert (tmp_path / "product" / "docs" / "hours.html").exists()
+    for arguments in ({"slug": "x"}, {"slug": "x", "html": "<p>1</p>", "markdown": "# 1"}):
+        assert call_tool("write_document", arguments)["isError"] is True

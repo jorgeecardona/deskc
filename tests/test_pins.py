@@ -77,11 +77,9 @@ def test_half_of_an_emoji_does_not_stop_the_note(project: Project) -> None:
     assert project.load_notes()[0].pin == pin
 
 
-def test_only_a_note_on_an_option_can_have_a_pin(project: Project) -> None:
-    project.write_document("brief", "# Brief")
-    for target, author, kind in (("doc/brief", "person", "note"), ("home/a", "person", "choice")):
-        with pytest.raises(ValueError, match="pin"):
-            project.add_note(target, author, kind, "x", pin=parse_pin(PAGE_PIN))
+def test_only_a_note_can_have_a_pin(project: Project) -> None:
+    with pytest.raises(ValueError, match="pin"):
+        project.add_note("home/a", "person", "choice", "x", pin=parse_pin(PAGE_PIN))
 
 
 def test_the_agent_reads_the_element_of_a_page_pin_and_a_warning_on_a_frame_pin(

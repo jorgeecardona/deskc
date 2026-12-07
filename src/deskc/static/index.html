@@ -23,6 +23,7 @@
   body.side-closed #side { display:none; }
   /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
   body.embed header, body.embed #side { display:none; }
+  body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
   #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
   #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
@@ -281,7 +282,7 @@ function sync() {
 
 function makeCard(d, o) {
   const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button class="nbadge" hidden></button><button class="open" title="Open full size">Open</button><button class="choose">Choose</button></div>
+  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button><button class="choose">Choose</button></div>
     <div class="serves"></div><div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
   setFrame(el.querySelector("iframe"), o);
   el.querySelector(".choose").onclick = () =>
@@ -324,8 +325,10 @@ function updateCard(c, i, j) {
 
 function makeDocCard(doc) {
   const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge">document</span></div>
+  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge">document</span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button></div>
     <div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
+  el.querySelector(".open").onclick = () => openOverlay("doc", doc.slug);
+  el.querySelector(".nbadge").onclick = () => openOverlay("doc", doc.slug);
   el.querySelector("iframe").src = `/docs/${doc.slug}.html?v=${Date.now()}`;
   el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, "doc/" + doc.slug));
   el.querySelector(".frame").addEventListener("dblclick", () => {
@@ -337,7 +340,7 @@ function makeDocCard(doc) {
 
 function makeShotCard(shot) {
   const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b>Screenshot</b><span class="note"></span><button class="nbadge" hidden></button><button class="open" title="Open full size">Open</button></div>
+  el.innerHTML = `<div class="meta"><b>Screenshot</b><span class="note"></span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button></div>
     <div class="frame"><img alt="screenshot" draggable="false"></div>`;
   const g = shotGeometry(shot.width, shot.height);
   el.style.width = `${g.w + 4}px`;
@@ -371,6 +374,7 @@ function updateDocCard(c, k) {
   const keepInteractive = el.classList.contains("interactive");
   el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
   el.querySelector("b").textContent = doc.title;
+  updateNoteBadge(c);
   c.start = { x: 40 + k * 560, y: 70 + designs.length * 470 };
   if (!(drag && drag.key === kk) && doc.x != null) {
     c.x = doc.x; c.y = doc.y;
@@ -407,6 +411,8 @@ function placeLoose() {
 }
 
 function reloadDoc(slug) {
+  const open = overlay.design === "doc" ? overlay.frames.get(slug) : null;
+  if (open) open.src = `/docs/${slug}.html?v=${Date.now()}`;
   const c = cards.get("doc/" + slug);
   if (!c) return;
   c.el.querySelector("iframe").src = `/docs/${slug}.html?v=${Date.now()}`;
@@ -479,10 +485,20 @@ function sendPresence(force) {
 }
 
 // ---------- interaction: drag a card, pan, zoom ----------
+let lastPress = { key: null, at: 0 };
 function startDrag(e, k) {
   if (e.target.tagName === "BUTTON" || e.button !== 0) return;
   e.stopPropagation();
   e.preventDefault();
+  // Two presses on a header show the card full size. A dblclick event would not reach the header:
+  // the drag captures the pointer.
+  const now = performance.now();
+  if (lastPress.key === k && now - lastPress.at < 400) {
+    lastPress.key = null;
+    openOverlay(...k.split("/"));
+    return;
+  }
+  lastPress = { key: k, at: now };
   const c = cards.get(k);
   const w = toWorld(e.clientX, e.clientY);
   drag = { key: k, dx: w.x - c.x, dy: w.y - c.y };
@@ -579,7 +595,7 @@ const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n =
 function updateNoteBadge(c) {
   const badge = c.el.querySelector(".nbadge");
   if (!badge) return;
-  const target = c.kind === "shot" ? "shot/" + c.shot.id : key(c.d, c.o);
+  const target = c.kind === "shot" ? "shot/" + c.shot.id : c.kind === "doc" ? "doc/" + c.doc.slug : key(c.d, c.o);
   const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image"].includes(n.kind));
   const done = handledIds();
   const open = mine.filter(n => n.kind === "changes" && !done.has(n.id)).length;
@@ -590,7 +606,7 @@ function updateNoteBadge(c) {
 
 async function refreshNotes() {
   notes = await fetch("/api/notes").then(r => r.json());
-  for (const c of cards.values()) if (c.o || c.kind === "shot") updateNoteBadge(c);
+  for (const c of cards.values()) updateNoteBadge(c);
   if (overlay.design) renderThread();
 }
 
@@ -644,7 +660,7 @@ function drawPins() {
   const o = currentOption(), f = currentFrame();
   if (!o || !f) return;
   if (o.shot) return drawShotPins(f);
-  if (!o.file) return showMarker(overlay.pin, pinNumbers(`${overlay.design}/${o.id}`).size + 1);
+  if (!o.file && !o.doc) return showMarker(overlay.pin, pinNumbers(`${overlay.design}/${o.id}`).size + 1);
   showMarker(null);
   const target = `${overlay.design}/${o.id}`, numbers = pinNumbers(target), done = handledIds();
   const pins = feedbackFor(target).filter(n => n.pin && !done.has(n.id)).map(n => ({ ...n.pin, n: numbers.get(n.id) }));
@@ -679,9 +695,9 @@ function setPinning(on) {
   overlay.pinning = on;
   document.getElementById("ov-pin").classList.toggle("on", on);
   document.getElementById("ov-text").placeholder = on ? "Click the spot on the page" : "Leave a note for the agent";
-  ovLayer.classList.toggle("pinning", on && !!o && !o.file && !o.shot);
+  ovLayer.classList.toggle("pinning", on && !!o && !o.file && !o.shot && !o.doc);
   if (o?.shot) currentFrame()?.querySelector(".box").classList.toggle("pinning", on);
-  if (o?.file) currentFrame()?.contentWindow?.postMessage({ deskc: "pin-mode", on }, "*");
+  if (o?.file || o?.doc) currentFrame()?.contentWindow?.postMessage({ deskc: "pin-mode", on }, "*");
 }
 
 function setPin(pin) {
@@ -731,7 +747,7 @@ document.getElementById("ov-text").addEventListener("keydown", (e) => {
   if (e.key === "Enter") sendNote("note");
 });
 
-// ---------- full size view of one design (flip between its options) or one screenshot ----------
+// ---------- full size view of one design (flip between its options), document or screenshot ----------
 // frames: option id -> iframe. pinning: waiting for a click on the page. pin: the spot of the note being written.
 const overlay = { design: null, current: null, frames: new Map(), pinning: false, pin: null };
 const ovLayer = document.createElement("div");
@@ -748,8 +764,12 @@ ovLayer.addEventListener("click", (e) => {
 const ovEl = document.getElementById("overlay");
 const ovBody = document.getElementById("ov-body");
 
-// A screenshot is shown like a design with one option.
+// A document or a screenshot is shown like a design with one option.
 function designOf(slug) {
+  if (slug === "doc") {
+    const doc = docs.find(d => d.slug === overlay.current);
+    return doc && { slug, title: doc.title, options: [{ id: doc.slug, note: "", state: "", doc }] };
+  }
   if (slug !== "shot") return designs.find(x => x.slug === slug);
   const shot = shots.find(s => s.id === overlay.current);
   return shot && { slug, title: "Screenshot", options: [{ id: shot.id, note: shotTime(shot), state: "", shot }] };
@@ -787,7 +807,15 @@ function closeOverlay() {
   overlay.frames.clear();
   ovBody.replaceChildren();
   ovEl.hidden = true;
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
+
+// #design/option, #doc/slug or #shot/id shows that card full size.
+function openFromHash() {
+  const k = decodeURIComponent(location.hash.slice(1));
+  if (cards.has(k)) openOverlay(...k.split("/"));
+}
+window.addEventListener("hashchange", openFromHash);
 
 function flipOverlay(step) {
   const d = designOf(overlay.design);
@@ -807,10 +835,12 @@ function buildOverlay() {
   if (!d) return closeOverlay();
   if (!d.options.some(o => o.id === overlay.current)) overlay.current = d.options[0].id;
   document.getElementById("ov-title").textContent = d.title;
-  const isShot = d.slug === "shot";
-  document.getElementById("ov-choose").hidden = isShot;
+  const isShot = d.slug === "shot", isDesign = !isShot && d.slug !== "doc";
+  document.getElementById("ov-choose").hidden = !isDesign;
   document.getElementById("ov-remove").hidden = !isShot;
-  document.getElementById("ov-tabs").replaceChildren(...(isShot ? [] : d.options).map((o, n) => {
+  // The address of this view is a link to it.
+  history.replaceState(null, "", `${location.pathname}${location.search}#${d.slug}/${overlay.current}`);
+  document.getElementById("ov-tabs").replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
     const b = document.createElement("button");
     b.textContent = o.id.toUpperCase();
     b.title = `${n + 1}: ${o.note}`;
@@ -819,7 +849,7 @@ function buildOverlay() {
     return b;
   }));
   const now = d.options.find(o => o.id === overlay.current);
-  document.getElementById("ov-note").textContent = isShot ? now.note : `${now.state}: ${now.note}`;
+  document.getElementById("ov-note").textContent = isDesign ? `${now.state}: ${now.note}` : now.note;
   document.getElementById("ov-choose").onclick = () => post("/api/choose", { design: d.slug, option: now.id });
   for (const id of [...overlay.frames.keys()]) {
     if (!d.options.some(o => o.id === id)) { overlay.frames.get(id).remove(); overlay.frames.delete(id); }
@@ -827,7 +857,10 @@ function buildOverlay() {
   for (const o of d.options) {
     if (overlay.frames.has(o.id)) continue;
     const f = o.shot ? shotView(o.shot) : document.createElement("iframe");
-    if (!o.shot) setFrame(f, o);
+    if (o.doc) {
+      f.setAttribute("sandbox", "allow-scripts");
+      f.src = `/docs/${o.doc.slug}.html?v=${Date.now()}`;
+    } else if (!o.shot) setFrame(f, o);
     ovBody.append(f);
     overlay.frames.set(o.id, f);
   }
@@ -988,7 +1021,7 @@ function renderSide() {
   }
   const th = document.createElement("h2"); th.textContent = `Documents (${docs.length})`; parts.push(th);
   if (!docs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
-  for (const doc of docs) parts.push(sideButton(doc.title, doc.slug + ".md", () => focusOn(["doc/" + doc.slug])));
+  for (const doc of docs) parts.push(sideButton(doc.title, doc.slug + (doc.format === "html" ? ".html" : ".md"), () => focusOn(["doc/" + doc.slug])));
   if (shots.length) {
     const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; parts.push(sh);
     for (const shot of shots) parts.push(sideButton(shotTime(shot), shot.file, () => focusOn(["shot/" + shot.id])));
@@ -1105,7 +1138,7 @@ function connect() {
       if (m.path === "notes.jsonl") refreshNotes();
       else if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
       else if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
-      else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.md$/, "")); refresh(); }
+      else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.(md|html)$/, "")); refresh(); }
       else refresh();
     }
   };
@@ -1119,6 +1152,7 @@ document.body.classList.toggle("embed", params.get("embed") === "1");
 refresh().then(() => {
   fit();
   if (params.get("focus")) focusOn([params.get("focus")]);
+  openFromHash();
   connect();
   sendPresence(true);
 });

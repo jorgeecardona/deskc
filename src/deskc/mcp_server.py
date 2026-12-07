@@ -28,7 +28,11 @@ INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
 - Propose design options as complete HTML pages (inline CSS, no external files). Give each
   option a short note that says what is different from the others.
-- Write documents as markdown. Start with a '# Title' line.
+- Something to read or look at, with nothing to choose (a report, a chart, an explanation), is a
+  document: write_document. Text is markdown, starting with a '# Title' line. For charts or any
+  layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
+  files), starting with an <h1>. It reads as one page. Use propose_option only when the person
+  has something to choose.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -162,19 +166,25 @@ def get_choices() -> list[dict[str, Any]]:
 
 
 def read_document(slug: str) -> str:
-    """The markdown of one document."""
+    """The source of one document: markdown, or HTML."""
     LOG.info("agent read document %s", slug)
     text = SESSION.project.read_document(slug)
     show(f"doc/{slug}", f"reading {slug}")
     return text
 
 
-def write_document(slug: str, markdown: str, title: str | None = None) -> str:
-    """Create or replace a document. Its place on the canvas is kept."""
+def write_document(
+    slug: str, markdown: str | None = None, title: str | None = None, html: str | None = None
+) -> str:
+    """Create or replace a document from ``markdown`` or ``html``. Its place is kept."""
+    body = markdown if html is None else html
+    if body is None or (markdown is not None and html is not None):
+        raise ValueError("pass markdown or html, one of the two")
     LOG.info("agent wrote document %s", slug)
-    SESSION.project.write_document(slug, markdown, title)
+    SESSION.project.write_document(slug, body, title, as_html=html is not None)
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
-    return f"wrote document {slug}"
+    link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
+    return f"wrote document {slug}{link}"
 
 
 def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
@@ -381,9 +391,12 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "write_document",
-            "Create or replace a document. Its place on the canvas is kept.",
-            {"slug": _STR, "markdown": _STR, "title": _STR},
-            ("slug", "markdown"),
+            "Create or replace a document: a page to read, with nothing to choose. Pass markdown "
+            "for text, or html for charts and layout (inline CSS, SVG and script, no external "
+            "files; start with an <h1>). Give the person the 'Read it' link from the result. "
+            "Its place on the canvas is kept.",
+            {"slug": _STR, "markdown": _STR, "title": _STR, "html": _STR},
+            ("slug",),
             write_document,
             read_only=False,
         ),

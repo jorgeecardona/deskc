@@ -5,7 +5,8 @@ Files are the source of truth. Every write goes through a ``Project`` method, wh
 input.
 
 - Design: ``product/designs/<slug>.yaml`` plus one HTML file per option.
-- Document: ``product/docs/<slug>.md``, markdown with an optional front matter (``title``, ``x``, ``y``).
+- Document: ``product/docs/<slug>.md``, markdown with an optional front matter (``title``, ``x``, ``y``),
+  or ``<slug>.html``, whose first line is a ``<!-- deskc: {...} -->`` comment with the same keys.
 - Screenshot: ``product/shots/<id>.png|jpg|webp`` plus ``<id>.yaml``. A person adds it on the board.
 """
 
@@ -196,10 +197,13 @@ def image_extension(data: bytes) -> str:
 
 @dataclass(frozen=True)
 class Document:
+    """A page to read. ``format`` is ``markdown`` or ``html``."""
+
     slug: str
     title: str
     x: int | None = None
     y: int | None = None
+    format: str = "markdown"
 
 
 def check_name(kind: str, value: str) -> str:
@@ -252,14 +256,47 @@ def load_design(path: Path) -> Design:
     return Design(path.stem, raw["view"], raw.get("title", path.stem), raw.get("chosen"), options)
 
 
+HTML_META = re.compile(r"\A<!-- deskc: (\{.*?\}) -->\n")
+H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
+FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
+
+
+def split_document(path: Path) -> tuple[dict[str, Any], str]:
+    """The settings and the body of a markdown or HTML document file."""
+    text = path.read_text()
+    if path.suffix != ".html":
+        return split_front_matter(text)
+    m = HTML_META.match(text)
+    return (json.loads(m.group(1)), text[m.end() :]) if m else ({}, text)
+
+
+def join_document(path: Path, meta: dict[str, Any], body: str) -> str:
+    if path.suffix != ".html":
+        return join_front_matter(meta, body)
+    # An escaped ">" cannot end the comment early.
+    return (
+        f"<!-- deskc: {json.dumps(meta).replace('>', chr(92) + 'u003e')} -->\n{body}"
+        if meta
+        else body
+    )
+
+
 def load_document(path: Path) -> Document:
-    meta, body = split_front_matter(path.read_text())
-    first = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), path.stem)
-    return Document(path.stem, meta.get("title", first), meta.get("x"), meta.get("y"))
+    meta, body = split_document(path)
+    if path.suffix == ".html":
+        found = H1.search(body)
+        first = html.unescape(re.sub(r"<[^>]+>", "", found.group(1))).strip() if found else ""
+        kind = "html"
+    else:
+        first = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), "")
+        kind = "markdown"
+    title = meta.get("title", first or path.stem)
+    return Document(path.stem, title, meta.get("x"), meta.get("y"), kind)
 
 
 PAGE = """<!doctype html><meta charset="utf-8"><style>
-body{{font:15px/1.55 Georgia,serif;color:#1d2433;margin:0;padding:24px 28px;background:#fff}}
+body{{font:16px/1.6 Georgia,serif;color:#1d2433;margin:0 auto;max-width:820px;padding:32px 28px;background:#fff}}
+img,svg,canvas,video{{max-width:100%}}
 h1,h2,h3{{font-family:system-ui;line-height:1.2}} h1{{font-size:24px}} h2{{font-size:18px}}
 code{{background:#f0f2f6;padding:1px 4px;border-radius:4px}} pre{{background:#f0f2f6;padding:10px;overflow:auto}}
 table{{border-collapse:collapse}} td,th{{border:1px solid #d5d9e2;padding:4px 8px}}
@@ -288,7 +325,12 @@ class Project:
 
     def has_content(self) -> bool:
         """Whether there is a design, document or screenshot. An empty project needs no board."""
-        found = (self.designs.glob("*.yaml"), self.docs.glob("*.md"), self.shots.glob("*.yaml"))
+        found = (
+            self.designs.glob("*.yaml"),
+            self.docs.glob("*.md"),
+            self.docs.glob("*.html"),
+            self.shots.glob("*.yaml"),
+        )
         return any(any(paths) for paths in found)
 
     # ---------- screenshots ----------
@@ -523,10 +565,12 @@ class Project:
             raise ValueError(f"text is longer than {MAX_NOTE} characters")
         if not self.target_exists(target):
             raise ValueError(f"unknown target {target!r}: use design/option or doc/slug")
-        if pin and (kind not in ("note", "changes") or target.startswith("doc/")):
-            raise ValueError("only a note on a design option or a screenshot can have a pin")
+        if pin and kind not in ("note", "changes"):
+            raise ValueError("only a note can have a pin")
         if pin and (pin.space == "image") != target.startswith("shot/"):
             raise ValueError("an image pin belongs to a screenshot")
+        if pin and pin.space == "frame" and target.startswith("doc/"):
+            raise ValueError("a pin on a document points at its page")
         note = Note(
             secrets.token_hex(4),
             datetime.now(UTC).isoformat(timespec="seconds"),
@@ -629,34 +673,57 @@ class Project:
         write_atomic(path, page.replace(find, replace, 1))
 
     def doc_path(self, slug: str) -> Path:
-        return self.docs / f"{check_name('document', slug)}.md"
+        """The file of a document: the HTML one if there is one, else the markdown one."""
+        page = self.docs / f"{check_name('document', slug)}.html"
+        return page if page.exists() else page.with_suffix(".md")
 
     def load_documents(self) -> list[Document]:
-        return [load_document(p) for p in sorted(self.docs.glob("*.md"))]
+        found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
+        return [load_document(p) for p in sorted(found, key=lambda p: p.stem)]
 
     def read_document(self, slug: str) -> str:
-        """Return the markdown body of a document."""
-        return split_front_matter(self.doc_path(slug).read_text())[1]
+        """Return the body of a document, as markdown or HTML."""
+        return split_document(self.doc_path(slug))[1]
 
-    def write_document(self, slug: str, body: str, title: str | None = None) -> None:
-        """Create or replace a document. The position (``x``, ``y``) of an existing one is kept."""
+    def write_document(
+        self, slug: str, body: str, title: str | None = None, *, as_html: bool = False
+    ) -> None:
+        """Create or replace a document. The position (``x``, ``y``) of an existing one is kept.
+
+        A slug has one file: writing HTML removes the markdown one, and the reverse.
+        """
         if not body.strip():
             raise ValueError("document is empty")
-        path = self.doc_path(slug)
-        meta = split_front_matter(path.read_text())[0] if path.exists() else {}
+        old = self.doc_path(slug)
+        path = old.with_suffix(".html" if as_html else ".md")
+        meta = split_document(old)[0] if old.exists() else {}
         if title:
             meta["title"] = title
-        write_atomic(path, join_front_matter(meta, body))
+        write_atomic(path, join_document(path, meta, body))
+        if old != path:
+            old.unlink(missing_ok=True)
 
     def move_document(self, slug: str, x: int, y: int) -> None:
-        """Write the canvas position of a document into its front matter."""
+        """Write the canvas position of a document into its file."""
         path = self.doc_path(slug)
-        meta, body = split_front_matter(path.read_text())
+        meta, body = split_document(path)
         meta["x"], meta["y"] = x, y
-        write_atomic(path, join_front_matter(meta, body))
+        write_atomic(path, join_document(path, meta, body))
 
     def render_document(self, slug: str) -> str:
-        """Return a document as a full HTML page. Raw HTML in the markdown is escaped."""
+        """Return a document as a full HTML page.
+
+        Raw HTML in markdown is escaped. An HTML document is used as written: a complete page as
+        it is, a part of a page inside the reading layout, under its title.
+        """
+        path = self.doc_path(slug)
+        if path.suffix == ".html":
+            body = self.read_document(slug)
+            if FULL_PAGE.match(body):
+                return body
+            if not H1.search(body):
+                body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
+            return PAGE.format(body=body)
         text = html.escape(self.read_document(slug), quote=False)
         body = markdown.markdown(text.replace("&gt;", ">"), extensions=["tables", "fenced_code"])
         return PAGE.format(body=body)

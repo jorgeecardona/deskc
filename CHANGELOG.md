@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.26]
+
+- Documents can be HTML pages, for reports with charts: `write_document` takes `html`. A document
+  has nothing to choose.
+- Documents open full size, as one page to read, and take notes and pins. Each has its own link:
+  `http://<project>.localhost:8765/#doc/<name>`.
+- The **Open** button is now **Full size**. Two presses on a card's header do the same.
+- Option and document pages run in their own origin also when opened directly, so a script in them
+  cannot choose or write notes.
+
 ## [0.1.25]
 
 - Screenshots. Paste or drop an image on the board to show it to the agent. It opens full size, and

@@ -37,7 +37,7 @@ from urllib.parse import quote
 from deskc import __version__, catalog, hub
 from deskc.log import LOG
 from deskc.projects import Registry
-from deskc.store import Project
+from deskc.store import Project, parse_pin
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -166,10 +166,85 @@ def watch_files(boards: Boards) -> None:
                     board.feed.publish({"type": "file", "path": name})
 
 
-# Added to every option and document page. The board cannot scroll a page inside a sandboxed
-# frame itself, so the page scrolls on a message from the board. It scrolls the inner element
-# under the pointer when there is one that can move, else the page.
-SCROLL_BRIDGE = """<script>
+# Added to every option and document page. The board cannot reach into a sandboxed frame, so the
+# page does these on a message from the board: it scrolls (the inner element under the pointer
+# when there is one that can move, else the page), reports the spot a person pins, and draws the
+# pin markers. A marker is drawn only while its element is found with the same text.
+PAGE_BRIDGE = """<script>
+(() => {
+let pinning = false, swallow = false, pins = [], draft = null, layer = null;
+const label = (el) => {
+  if (el === document.body || el === document.documentElement) return null;
+  const t = el.innerText || el.getAttribute("aria-label") || el.getAttribute("alt") || el.value || el.textContent || "";
+  return Array.from(String(t).replace(/\\s+/g, " ").trim()).slice(0, 80).join("") || null;
+};
+const selectorOf = (el) => {
+  const parts = [];
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    if (n.id) { parts.unshift("#" + CSS.escape(n.id)); break; }
+    if (n === document.body || n === document.documentElement) { parts.unshift(n.localName); break; }
+    let i = 1;
+    for (let s = n.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === n.localName) i++;
+    parts.unshift(`${CSS.escape(n.localName)}:nth-of-type(${i})`);
+  }
+  return parts.join(" > ");
+};
+const draw = () => {
+  if (layer) layer.remove();
+  const all = draft ? [...pins, draft] : pins;
+  if (!all.length) return;
+  layer = document.createElement("div");
+  layer.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+  for (const p of all) {
+    let el = null;
+    try { el = p.selector && document.querySelector(p.selector); } catch { el = null; }
+    if (!el || (label(el) || null) !== (p.text || null)) continue;
+    const r = el.getBoundingClientRect();
+    const m = document.createElement("div");
+    m.textContent = p.n;
+    m.style.cssText = "all:initial;position:fixed;width:22px;height:22px;border-radius:50%;background:#d9480f;color:#fff;"
+      + "border:2px solid #fff;box-shadow:0 1px 4px #0006;font:700 12px/22px system-ui;text-align:center;transform:translate(-50%,-50%);"
+      + `left:${r.left + p.ex * r.width}px;top:${r.top + p.ey * r.height}px`;
+    layer.append(m);
+  }
+  document.documentElement.append(layer);
+};
+const swallowEvent = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+for (const type of ["pointerdown", "mousedown", "mouseup"]) {
+  addEventListener(type, (e) => { if (pinning || swallow) swallowEvent(e); }, true);
+}
+addEventListener("click", (e) => { if (pinning || swallow) { swallowEvent(e); swallow = false; } }, true);
+addEventListener("pointerup", (e) => {
+  if (!pinning || e.button !== 0) return;
+  swallowEvent(e);
+  pinning = false;
+  swallow = true;
+  setTimeout(() => { swallow = false; }, 300);
+  document.documentElement.style.cursor = "";
+  const el = document.elementFromPoint(e.clientX, e.clientY) || document.body;
+  const r = el.getBoundingClientRect();
+  const part = (v) => Math.min(1, Math.max(0, v));
+  const pin = {
+    space: "page",
+    x: part((e.clientX + scrollX) / document.documentElement.scrollWidth),
+    y: Math.max(0, e.clientY + scrollY),
+    width: innerWidth, height: innerHeight,
+    selector: selectorOf(el), text: label(el),
+    ex: r.width ? part((e.clientX - r.left) / r.width) : 0.5,
+    ey: r.height ? part((e.clientY - r.top) / r.height) : 0.5,
+  };
+  parent.postMessage({ deskc: "pinned", pin }, "*");
+}, true);
+addEventListener("scroll", draw, true);
+addEventListener("resize", draw);
+addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
+addEventListener("message", (e) => {
+  const m = e.data;
+  if (e.source !== parent || !m) return;
+  if (m.deskc === "pin-mode") { pinning = m.on; document.documentElement.style.cursor = m.on ? "crosshair" : ""; }
+  if (m.deskc === "pins") { pins = m.pins; draft = m.draft; draw(); }
+});
+})();
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") parent.postMessage({ deskc: "key", key: "Escape" }, "*");
 });
@@ -189,9 +264,9 @@ addEventListener("message", (e) => {
 </script>"""
 
 
-def with_scroll_bridge(page: str) -> str:
-    """Return ``page`` with the scroll bridge added at the end."""
-    return page + SCROLL_BRIDGE
+def with_page_bridge(page: str) -> str:
+    """Return ``page`` with the page bridge added at the end."""
+    return page + PAGE_BRIDGE
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:
@@ -411,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
             elif target.suffix == ".css":
                 self._send(200, target.read_bytes(), "text/css; charset=utf-8")
             else:
-                page = with_scroll_bridge(target.read_text())
+                page = with_page_bridge(target.read_text())
                 self._send(200, page.encode(), "text/html; charset=utf-8")
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
@@ -419,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
-                self._send(200, with_scroll_bridge(page).encode(), "text/html; charset=utf-8")
+                self._send(200, with_page_bridge(page).encode(), "text/html; charset=utf-8")
         else:
             self._not_found()
 
@@ -486,7 +561,14 @@ class Handler(BaseHTTPRequestHandler):
             kind = str(body.get("kind", "note"))
             if kind not in ("note", "changes"):
                 raise ValueError("kind must be note or changes")
-            note = project.add_note(str(body["target"]), "person", kind, str(body["text"]))
+            raw_pin = body.get("pin")
+            note = project.add_note(
+                str(body["target"]),
+                "person",
+                kind,
+                str(body["text"]),
+                pin=None if raw_pin is None else parse_pin(raw_pin),
+            )
             LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
             return {"ok": True, "id": note.id}
         elif self.path == "/api/agent":

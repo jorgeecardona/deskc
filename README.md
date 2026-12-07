@@ -109,7 +109,7 @@ them when the hub starts.
 product/designs/<design>.yaml     view, title, chosen, options (id, file, note, state, x, y, width)
 product/designs/<design>/<id>.html   one full HTML page per option
 product/designs/<design>/shared.css  optional stylesheet shared by the options of a design
-product/notes.jsonl               notes, choices and the agent's answers, one event per line
+product/notes.jsonl               notes (with pins), choices, the agent's answers: one per line
 product/docs/<document>.md        markdown, optional front matter: title, x, y
 ```
 
@@ -129,6 +129,11 @@ People talk to the agent through the board. Everything is one file, `product/not
 only grows: one JSON event per line.
 
 - **Open** an option, type in the box, then **Add note** or **Changes wanted** (needs text).
+- **Pin** (or `P`), then click a spot, makes the note point at it. `Esc` drops the pin.
+  - HTML option: the agent gets the element's text and CSS selector. A numbered marker stays on the
+    element until the agent handles the note. It is hidden when the element or its text changes.
+  - Story or app page: the agent gets the position in the visible frame, which is wrong if the page
+    was scrolled. The marker shows when you hover the note.
 - **Choose** adds a choice event.
 - The agent reads the events that it has not handled with `get_feedback`, or waits for them with
   `wait_for_feedback` (up to 300 s). It answers with `reply_feedback`, which shows its reply under

@@ -217,7 +217,7 @@ def test_an_agent_update_reaches_the_feed_of_that_project(hub_client: tuple[Clie
     connection.close()
 
 
-def test_option_and_document_pages_carry_the_scroll_bridge(
+def test_option_and_document_pages_carry_the_page_bridge(
     hub_client: tuple[Client, Path],
 ) -> None:
     client, folder = hub_client
@@ -263,6 +263,20 @@ def test_a_person_leaves_a_note_through_the_page(hub_client: tuple[Client, Path]
     assert [(n["author"], n["kind"], n["text"]) for n in listing] == [
         ("person", "changes", "bigger buttons")
     ]
+
+
+def test_a_note_with_a_pin_comes_through_the_page(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).propose_option("home", "a", PAGE, "first", view="web:/")
+    host = f"shop.localhost:{client.port}"
+    pin = {"space": "frame", "x": 0.5, "y": 0.5, "width": 800, "height": 600}
+    note = {"target": "home/a", "kind": "note", "text": "this", "pin": pin}
+    assert client.call("POST", "/api/note", host, note)[0] == 200
+    assert client.call("POST", "/api/note", host, {**note, "pin": "here"})[0] == 400
+    assert client.call("POST", "/api/note", host, {**note, "pin": None})[0] == 200
+    listing = client.call("GET", "/api/notes", host)[1]
+    assert [n["pin"] and n["pin"]["x"] for n in listing] == [0.5, None]
 
 
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:

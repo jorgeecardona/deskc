@@ -15,10 +15,10 @@ import json
 import os
 import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import markdown
 import yaml
@@ -55,13 +55,81 @@ class Design:
     options: tuple[Option, ...]
 
 
+PIN_SPACES = ("page", "frame")
+MAX_PIN_TEXT = 80
+MAX_SELECTOR = 300
+MAX_PIXELS = 1_000_000
+
+
+@dataclass(frozen=True)
+class Pin:
+    """The spot a note points at.
+
+    ``space`` is ``page`` for an HTML option: ``x`` is a fraction of the page width, ``y`` is in
+    CSS pixels from the top of the page, ``selector`` and ``text`` name the element, and ``ex``
+    and ``ey`` are the spot inside that element (fractions). It is ``frame`` for a story or app
+    page, which deskc cannot look into: ``x`` and ``y`` are fractions of the visible frame at
+    the time of writing. ``width`` and ``height`` are the viewport in CSS pixels.
+    """
+
+    space: str
+    x: float
+    y: float
+    width: int
+    height: int
+    text: str | None = None
+    selector: str | None = None
+    ex: float = 0.5
+    ey: float = 0.5
+
+
+def parse_pin(raw: object) -> Pin:
+    """Return the pin in ``raw`` (a JSON object). Raise ``ValueError`` if it is not valid."""
+    if not isinstance(raw, dict):
+        raise ValueError("pin must be an object")  # noqa: TRY004
+    data = cast("dict[str, Any]", raw)
+    space = data.get("space")
+    if space not in PIN_SPACES:
+        raise ValueError("pin space must be page or frame")
+
+    def number(key: str, low: float, high: float, default: float | None = None) -> float:
+        value = data.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(f"pin {key} must be a number")  # noqa: TRY004
+        if not low <= value <= high:
+            raise ValueError(f"pin {key} must be between {low} and {high}")
+        return value
+
+    def words(key: str, limit: int) -> str | None:
+        value = data.get(key)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"pin {key} must be a string")
+        # A page can send half of an emoji, which cannot be written to the file.
+        return value[:limit].encode(errors="replace").decode() if value else None
+
+    selector = words("selector", MAX_SELECTOR + 1)
+    if selector and len(selector) > MAX_SELECTOR:
+        selector = None  # a cut selector could match another element
+    return Pin(
+        space,
+        round(number("x", 0, 1), 4),
+        round(number("y", 0, 1 if space == "frame" else MAX_PIXELS), 4),
+        round(number("width", 1, MAX_PIXELS)),
+        round(number("height", 1, MAX_PIXELS)),
+        words("text", MAX_PIN_TEXT),
+        selector,
+        round(number("ex", 0, 1, 0.5), 4),
+        round(number("ey", 0, 1, 0.5), 4),
+    )
+
+
 @dataclass(frozen=True)
 class Note:
     """One event in ``product/notes.jsonl``: a note, a choice, or the agent's answer to one.
 
     ``author`` is ``person`` or ``agent``. ``kind`` is ``note``, ``changes`` (changes wanted) and
     ``choice`` for a person, ``reply`` and ``handled`` for the agent. ``ref`` is the id of the
-    event that a ``reply`` or ``handled`` answers.
+    event that a ``reply`` or ``handled`` answers. ``pin`` is the spot a person's note points at.
     """
 
     id: str
@@ -71,6 +139,7 @@ class Note:
     kind: str
     text: str
     ref: str | None = None
+    pin: Pin | None = None
 
 
 PERSON_KINDS = ("note", "changes", "choice")
@@ -316,8 +385,15 @@ class Project:
         raw = yaml.safe_load(self.design_path(kind).read_text())
         return any(o["id"] == rest for o in raw["options"])
 
-    def add_note(
-        self, target: str, author: str, kind: str, text: str, ref: str | None = None
+    def add_note(  # noqa: PLR0913
+        self,
+        target: str,
+        author: str,
+        kind: str,
+        text: str,
+        ref: str | None = None,
+        *,
+        pin: Pin | None = None,
     ) -> Note:
         """Append one event to the notes log and return it.
 
@@ -334,6 +410,8 @@ class Project:
             raise ValueError(f"text is longer than {MAX_NOTE} characters")
         if not self.target_exists(target):
             raise ValueError(f"unknown target {target!r}: use design/option or doc/slug")
+        if pin and (kind not in ("note", "changes") or target.startswith("doc/")):
+            raise ValueError("only a note on a design option can have a pin")
         note = Note(
             secrets.token_hex(4),
             datetime.now(UTC).isoformat(timespec="seconds"),
@@ -342,8 +420,12 @@ class Project:
             kind,
             text,
             ref,
+            pin,
         )
-        line = json.dumps(note.__dict__, ensure_ascii=False) + "\n"
+        record = asdict(note)
+        if note.pin is None:
+            del record["pin"]  # an older deskc skips a line with a key it does not know
+        line = json.dumps(record, ensure_ascii=False) + "\n"
         self.notes_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.notes_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         try:
@@ -361,8 +443,11 @@ class Project:
         out: list[Note] = []
         for line in lines:
             try:
-                out.append(Note(**json.loads(line)))
-            except (ValueError, TypeError):
+                record = json.loads(line)
+                raw_pin = record.pop("pin", None)
+                pin = None if raw_pin is None else parse_pin(raw_pin)
+                out.append(Note(**record, pin=pin))
+            except (ValueError, TypeError, AttributeError):
                 continue
         return out
 

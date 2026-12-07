@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.23]
+
+- Pins. In the full-size view, press **Pin** (or `P`), click a spot, and write your note. On an HTML
+  option the agent receives the text and CSS selector of the element. On a story or app page it
+  receives the position in the visible frame.
+- An agent session started before this release does not see notes with a pin until it restarts.
+
 ## [0.1.22]
 
 - The hub opens the board in your browser when an agent proposes an option or writes a document and

@@ -31,8 +31,8 @@ A shared board of design options and documents. People watch it live in a browse
 - Something to read or look at, with nothing to choose (a report, a chart, an explanation), is a
   document: write_document. Text is markdown, starting with a '# Title' line. For charts or any
   layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
-  files), starting with an <h1>. It reads as one page. Use propose_option only when the person
-  has something to choose.
+  files), starting with an <h1>. It reads as one page. For a picture file, call add_image first.
+  Use propose_option only when the person has something to choose.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -185,6 +185,16 @@ def write_document(
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
     return f"wrote document {slug}{link}"
+
+
+def add_image(document: str, path: str, name: str | None = None) -> str:
+    """Copy a picture in for a document and say how to show it."""
+    LOG.info("agent added image %s to document %s", path, document)
+    source = Path(path).expanduser()
+    if not source.is_absolute():
+        source = SESSION.project.root / source
+    address = SESSION.project.add_image(document, source, name)
+    return f'added. In markdown: ![what it shows]({address})  In HTML: <img src="{address}">'
 
 
 def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
@@ -398,6 +408,16 @@ TOOLS: dict[str, Tool] = {
             {"slug": _STR, "markdown": _STR, "title": _STR, "html": _STR},
             ("slug",),
             write_document,
+            read_only=False,
+        ),
+        Tool(
+            "add_image",
+            "Copy a picture file (PNG, JPEG or WebP) in for a document, then use the returned "
+            "address in write_document. document is the document's slug; path is the file "
+            "(absolute, or relative to the project); name is optional.",
+            {"document": _STR, "path": _STR, "name": _STR},
+            ("document", "path"),
+            add_image,
             read_only=False,
         ),
         Tool(

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.30]
+
+- Pictures in documents. New tool `add_image` copies a PNG, JPEG or WebP file to
+  `product/docs/assets/<document>/`, and the document shows it.
+
 ## [0.1.29]
 
 - **Remove** a document from the board. Its file moves to `product/docs/.trash/`.

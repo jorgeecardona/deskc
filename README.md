@@ -151,6 +151,7 @@ A document is a page to read, with nothing to choose: a report, an explanation, 
 agent for a document. It opens as one page, and its link can be bookmarked.
 
 - Text documents are markdown. Documents with charts or layout are HTML.
+- Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
@@ -209,6 +210,7 @@ The command gets one event as JSON on stdin:
 - `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
   on the board (see Feedback below).
 - `read_document`, `write_document`: pages to read, in markdown or HTML.
+- `add_image`: copy a picture file in for a document.
 - `point_at`: show on the board which card the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.

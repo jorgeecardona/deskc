@@ -183,6 +183,7 @@ RESERVED_SLUGS = ("doc", "shot")  # a note target starts with one of these or a 
 MAX_SHOT_BYTES = 10 * 1024 * 1024
 MAX_SHOT_SIDE = 30_000
 SHOT_FILE = re.compile(r"^[a-z0-9-]+\.(png|jpg|webp)$")
+ASSET_FILE = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+\.(png|jpg|webp)$")  # <document>/<picture>
 
 
 @dataclass(frozen=True)
@@ -719,6 +720,28 @@ class Project:
             replace(load_document(p), changed=self.unread_version(p.stem) is not None)
             for p in sorted(found, key=lambda p: p.stem)
         ]
+
+    @property
+    def assets(self) -> Path:
+        return self.docs / "assets"
+
+    def add_image(self, slug: str, source: Path, name: str | None = None) -> str:
+        """Copy a picture in for a document and return the address to write in it.
+
+        PNG, JPEG or WebP, at most 10 MB. The address is relative, so it also works when the
+        markdown file is read outside the board.
+        """
+        check_name("document", slug)
+        if source.stat().st_size > MAX_SHOT_BYTES:
+            raise ValueError("the image is larger than 10 MB")
+        data = source.read_bytes()
+        extension = image_extension(data)
+        stem = name or re.sub(r"[^a-z0-9]+", "-", source.stem.lower()).strip("-")[:60] or "image"
+        folder = self.assets / slug
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{check_name('image', stem)}.{extension}"
+        target.write_bytes(data)
+        return f"assets/{slug}/{target.name}"
 
     def remove_document(self, slug: str) -> Path:
         """Move a document to ``product/docs/.trash`` and return where it went.

@@ -38,7 +38,14 @@ from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
-from deskc.store import MAX_SHOT_BYTES, SHOT_FILE, Project, parse_pin, render_page
+from deskc.store import (
+    ASSET_FILE,
+    MAX_SHOT_BYTES,
+    SHOT_FILE,
+    Project,
+    parse_pin,
+    render_page,
+)
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -48,6 +55,7 @@ LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
 SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
+IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
@@ -644,8 +652,10 @@ class Handler(BaseHTTPRequestHandler):
             self._board_page(project, path, printing=urlsplit(self.path).query == "print=1")
 
     def _board_page(self, project: Project, path: str, *, printing: bool) -> None:
-        """An option or document as a page, or a design's stylesheet."""
-        if path.startswith("/files/"):
+        """An option or document as a page, a design's stylesheet, or a document's picture."""
+        if path.startswith("/docs/assets/"):
+            self._send_asset(project, path.removeprefix("/docs/assets/"))
+        elif path.startswith("/files/"):
             target = (project.designs / path.removeprefix("/files/")).resolve()
             if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
@@ -673,18 +683,26 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._not_found()
 
+    def _send_asset(self, project: Project, name: str) -> None:
+        target = project.assets / name
+        if not ASSET_FILE.match(name) or not target.is_file():
+            self._not_found()
+            return
+        # No same-origin policy here: a document's page has an origin of its own and must load it.
+        kind = IMAGE_TYPES[name.rsplit(".", 1)[1]]
+        self._send(200, target.read_bytes(), kind, {"X-Content-Type-Options": "nosniff"})
+
     def _send_shot(self, project: Project, name: str) -> None:
         target = project.shots / name
         if not SHOT_FILE.match(name) or not target.is_file():
             self._not_found()
             return
-        kind = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
         # Another site must not load a person's screenshot, nor a browser read it as a page.
         headers = {
             "X-Content-Type-Options": "nosniff",
             "Cross-Origin-Resource-Policy": "same-origin",
         }
-        self._send(200, target.read_bytes(), kind[name.rsplit(".", 1)[1]], headers)
+        self._send(200, target.read_bytes(), IMAGE_TYPES[name.rsplit(".", 1)[1]], headers)
 
     def _body_length(self, limit: int) -> int | None:
         """The size of the request body, or None after refusing one that is bad or too big."""

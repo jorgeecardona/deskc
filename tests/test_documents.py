@@ -132,3 +132,25 @@ def test_a_removed_document_goes_to_the_trash_with_its_events(project: Project) 
     assert project.unread_version("brief") is None
     with pytest.raises(KeyError):
         project.remove_document("brief")
+
+
+def test_a_picture_is_copied_in_and_addressed_relative_to_the_document(
+    project: Project, tmp_path: Path
+) -> None:
+    source = tmp_path / "My Chart (v2).PNG"
+    source.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x")
+    address = project.add_image("brief", source)
+    assert address == "assets/brief/my-chart-v2.png"
+    assert (project.docs / address).read_bytes() == source.read_bytes()
+    project.write_document("brief", f"# Brief\n\n![chart]({address})")
+    assert f'src="{address}"' in project.render_document("brief")
+    assert [d.slug for d in project.load_documents()] == ["brief"]
+
+
+def test_only_pictures_are_copied_in(project: Project, tmp_path: Path) -> None:
+    secret = tmp_path / "id_rsa.png"
+    secret.write_text("-----BEGIN KEY-----")
+    with pytest.raises(ValueError, match="PNG, JPEG or WebP"):
+        project.add_image("brief", secret)
+    with pytest.raises(ValueError, match="lowercase"):
+        project.add_image("../x", secret)

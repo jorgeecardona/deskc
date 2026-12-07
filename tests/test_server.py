@@ -416,6 +416,23 @@ def test_only_the_print_page_may_open_the_print_dialog(hub_client: tuple[Client,
     assert project.load_documents() == []
 
 
+def test_a_documents_picture_is_served(hub_client: tuple[Client, Path], tmp_path: Path) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    source = tmp_path / "chart.png"
+    source.write_bytes(b"\x89PNG\r\n\x1a\nx")
+    Project("shop", folder).add_image("brief", source)
+    host = f"shop.localhost:{client.port}"
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", "/docs/assets/brief/chart.png", headers={"Host": host})
+    reply = connection.getresponse()
+    assert (reply.status, reply.getheader("Content-Type")) == (200, "image/png")
+    assert reply.read() == source.read_bytes()
+    connection.close()
+    for path in ("/docs/assets/brief/..%2F..%2Fnotes.png", "/docs/assets/../../x.png"):
+        assert client.call("GET", path, host)[0] == 404
+
+
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     name = register(client, folder)

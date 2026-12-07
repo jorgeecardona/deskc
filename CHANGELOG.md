@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.24]
+
+- `on_event`: the hub runs your command when you choose an option or write a note, with the event
+  as JSON on stdin, so another tool can wake an agent that is not waiting. Set it in
+  `~/.config/deskc/config.yaml`. A project folder cannot set it.
+
 ## [0.1.23]
 
 - Pins. In the full-size view, press **Pin** (or `P`), click a spot, and write your note. On an HTML

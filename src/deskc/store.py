@@ -141,6 +141,16 @@ class Note:
     ref: str | None = None
     pin: Pin | None = None
 
+    def as_event(self) -> dict[str, Any]:
+        """The note as an agent or another tool reads it. ``pin`` is there only when set."""
+        out = asdict(self)
+        if self.pin is None:
+            del out["pin"]
+        elif self.pin.space == "frame":
+            out["pin"] = {k: out["pin"][k] for k in ("space", "x", "y", "width", "height")}
+            out["pin"]["accuracy"] = "position in the visible frame; wrong if the page was scrolled"
+        return out
+
 
 PERSON_KINDS = ("note", "changes", "choice")
 AGENT_KINDS = ("reply", "handled")
@@ -248,7 +258,7 @@ class Project:
     def _save_design(self, slug: str, raw: dict[str, Any]) -> None:
         write_atomic(self.design_path(slug), yaml.safe_dump(raw, sort_keys=False))
 
-    def choose(self, slug: str, option_id: str) -> None:
+    def choose(self, slug: str, option_id: str) -> Note:
         """Record the person's choice: ``chosen`` and the state of every option."""
         raw = yaml.safe_load(self.design_path(slug).read_text())
         if option_id not in [o["id"] for o in raw["options"]]:
@@ -257,7 +267,7 @@ class Project:
         for o in raw["options"]:
             o["state"] = "chosen" if o["id"] == option_id else "rejected"
         self._save_design(slug, raw)
-        self.add_note(f"{slug}/{option_id}", "person", "choice", "")
+        return self.add_note(f"{slug}/{option_id}", "person", "choice", "")
 
     def move_option(self, slug: str, option_id: str, x: int, y: int) -> None:
         """Write the canvas position of one option."""

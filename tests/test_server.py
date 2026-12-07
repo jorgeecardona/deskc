@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import sys
 import threading
 import time
 import webbrowser
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from deskc.events import config_path
 from deskc.projects import Registry
 from deskc.server import (
     Boards,
@@ -277,6 +279,30 @@ def test_a_note_with_a_pin_comes_through_the_page(hub_client: tuple[Client, Path
     assert client.call("POST", "/api/note", host, {**note, "pin": None})[0] == 200
     listing = client.call("GET", "/api/notes", host)[1]
     assert [n["pin"] and n["pin"]["x"] for n in listing] == [0.5, None]
+
+
+def test_a_note_and_a_choice_run_the_on_event_command(
+    hub_client: tuple[Client, Path], tmp_path: Path
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).propose_option("home", "a", PAGE, "first", view="web:/")
+    seen = tmp_path / "seen"
+    append = "import sys; open(sys.argv[1], 'a').write(sys.stdin.read() + '\\n')"
+    config_path().parent.mkdir(parents=True)
+    config_path().write_text(json.dumps({"on_event": [sys.executable, "-c", append, str(seen)]}))
+    host = f"shop.localhost:{client.port}"
+    client.call("POST", "/api/note", host, {"target": "home/a", "kind": "note", "text": "hi"})
+    client.call("POST", "/api/choose", host, {"design": "home", "option": "a"})
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if seen.exists() and len(seen.read_text().splitlines()) == 2:
+            break
+        time.sleep(0.05)
+    assert [json.loads(line)["kind"] for line in seen.read_text().splitlines()] == [
+        "note",
+        "choice",
+    ]
 
 
 def test_the_catalog_address_reaches_the_page(hub_client: tuple[Client, Path]) -> None:

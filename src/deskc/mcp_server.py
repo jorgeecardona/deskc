@@ -296,18 +296,7 @@ def get_feedback(design: str | None = None) -> list[dict[str, Any]]:
     """The person's choices and notes that you have not handled yet, oldest first."""
     LOG.info("agent read the feedback")
     show(None, "reading your feedback")
-    return [_event(n) for n in _unhandled(design)]
-
-
-def _event(note: Note) -> dict[str, Any]:
-    """One event as the agent reads it. ``pin`` is there only when the note points at a spot."""
-    out = asdict(note)
-    if note.pin is None:
-        del out["pin"]
-    elif note.pin.space == "frame":
-        out["pin"] = {k: out["pin"][k] for k in ("space", "x", "y", "width", "height")}
-        out["pin"]["accuracy"] = "position in the visible frame; wrong if the page was scrolled"
-    return out
+    return [n.as_event() for n in _unhandled(design)]
 
 
 def _unhandled(design: str | None) -> list[Note]:
@@ -334,7 +323,7 @@ def wait_for_feedback(timeout: int = 120, design: str | None = None) -> list[dic
         found = _unhandled(design)
         if found or time.monotonic() >= deadline:
             show(None, "read your feedback" if found else "stopped waiting")
-            return [_event(n) for n in found]
+            return [n.as_event() for n in found]
         time.sleep(WAIT_STEP)
 
 

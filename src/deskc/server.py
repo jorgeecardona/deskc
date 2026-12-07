@@ -35,6 +35,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from deskc import __version__, catalog, hub
+from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
 from deskc.store import Project, parse_pin
@@ -362,6 +363,7 @@ class HubServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.boards = boards
         self.opener = opener
+        self.notifier = Notifier()
 
     def open_for(self, board: ProjectBoard, target: str | None) -> bool:
         """Open the board in the person's browser if none of its pages is open. Returns whether.
@@ -542,7 +544,7 @@ class Handler(BaseHTTPRequestHandler):
     def _board_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any] | None:
         project = board.project
         if self.path == "/api/choose":
-            project.choose(body["design"], body["option"])
+            self.server.notifier.send(project, project.choose(body["design"], body["option"]))
             LOG.info(
                 "[%s] person chose %s in design %s", project.name, body["option"], body["design"]
             )
@@ -570,6 +572,7 @@ class Handler(BaseHTTPRequestHandler):
                 pin=None if raw_pin is None else parse_pin(raw_pin),
             )
             LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
+            self.server.notifier.send(project, note)
             return {"ok": True, "id": note.id}
         elif self.path == "/api/agent":
             board.feed.set_agent(agent_message(body))

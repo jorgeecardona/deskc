@@ -142,6 +142,29 @@ only grows: one JSON event per line.
   sees feedback without polling.
 - A card with notes shows a badge. It says "changes wanted" until the agent handles the event.
 
+## Tell another tool
+
+The agent sees your note on its next tool call, or while it waits in `wait_for_feedback`. To reach
+an agent that is idle, give the hub a command to run on each choice and note.
+
+Write `~/.config/deskc/config.yaml`:
+
+```yaml
+on_event: [/home/me/bin/tell-my-agent]
+```
+
+The command gets one event as JSON on stdin:
+
+```json
+{"project": "shop", "root": "/home/me/shop", "id": "6846d60a", "at": "2026-12-07T06:30:09+00:00",
+ "target": "home/a", "author": "person", "kind": "changes", "text": "use blue", "ref": null}
+```
+
+- It is an argument list, run without a shell.
+- Events run one at a time, in order. A command that takes more than 10 seconds is killed.
+- Failures go to the hub's log. There is no retry.
+- Only this file sets it. `product/deskc.yaml` cannot, so a cloned repository runs nothing.
+
 ## Agent tools
 
 - `list_artifacts`: the designs, their options and the documents.

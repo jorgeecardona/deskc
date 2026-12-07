@@ -105,6 +105,7 @@
   .pin-n { display:inline-block; min-width:18px; margin-right:5px; border-radius:99px; background:#d9480f; color:#fff;
            font-size:11px; font-weight:700; text-align:center; }
   #ov-pin.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #ov-thread .quote { color:var(--mute); font-style:italic; margin-right:6px; }
   #ov-spot { align-self:center; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:#9a3412; }
   .cursor { position:absolute; pointer-events:none; z-index:5; transition:transform .06s linear; }
   .cursor svg { display:block; }
@@ -624,13 +625,19 @@ function renderThread() {
     if (n.pin) {
       const num = document.createElement("span");
       num.className = "pin-n"; num.textContent = numbers.get(n.id);
-      num.title = n.pin.space === "frame" ? "Position when written" : n.pin.text || n.pin.selector || "";
+      num.title = n.pin.space === "frame" ? "Position when written" : n.pin.quote || n.pin.text || n.pin.selector || "";
       // A spot on a story or app page cannot follow its scroll, so it shows only on hover.
       if (n.pin.space === "frame") {
         row.onmouseenter = () => showMarker(n.pin, numbers.get(n.id));
         row.onmouseleave = () => showMarker(overlay.pin, numbers.size + 1);
       }
       row.append(num);
+      if (n.pin.quote) {
+        const quote = document.createElement("span");
+        quote.className = "quote";
+        quote.textContent = `“${n.pin.quote.length > 60 ? n.pin.quote.slice(0, 60) + "…" : n.pin.quote}”`;
+        row.append(quote);
+      }
     }
     const text = n.kind === "choice" ? "chose this option" : n.text;
     row.append(document.createTextNode(text));
@@ -694,7 +701,8 @@ function setPinning(on) {
   const o = currentOption();
   overlay.pinning = on;
   document.getElementById("ov-pin").classList.toggle("on", on);
-  document.getElementById("ov-text").placeholder = on ? "Click the spot on the page" : "Leave a note for the agent";
+  document.getElementById("ov-text").placeholder = on ? "Click the spot on the page"
+    : o?.file || o?.doc ? "Leave a note, or select text to comment on it" : "Leave a note for the agent";
   ovLayer.classList.toggle("pinning", on && !!o && !o.file && !o.shot && !o.doc);
   if (o?.shot) currentFrame()?.querySelector(".box").classList.toggle("pinning", on);
   if (o?.file || o?.doc) currentFrame()?.contentWindow?.postMessage({ deskc: "pin-mode", on }, "*");
@@ -704,7 +712,8 @@ function setPin(pin) {
   overlay.pin = pin;
   const spot = document.getElementById("ov-spot");
   spot.hidden = !pin;
-  spot.textContent = pin ? `on ${pin.text ? `"${pin.text}"` : "the marked spot"}` : "";
+  const words = pin?.quote ?? pin?.text;
+  spot.textContent = pin ? `on ${words ? `"${words}"` : "the marked spot"}` : "";
   drawPins();
 }
 
@@ -865,6 +874,7 @@ function buildOverlay() {
     overlay.frames.set(o.id, f);
   }
   if (!ovLayer.isConnected) ovBody.append(ovLayer);
+  if (!overlay.pinning) setPinning(false);  // sets the hint for this kind of card
   renderThread();
 }
 
@@ -956,6 +966,11 @@ window.addEventListener("message", (e) => {
   if (e.data.deskc === "key" && e.data.key === "Escape") escapeOverlay();
   else if (e.data.deskc === "ready" && current) drawPins();
   else if (e.data.deskc === "pinned" && current && overlay.pinning) placePin(e.data.pin);
+  else if (e.data.deskc === "selected" && current && !overlay.pinning) {
+    // A click that drops the selection also drops the comment's spot.
+    if (e.data.pin) setPin(e.data.pin);
+    else if (overlay.pin?.quote) setPin(null);
+  }
 });
 
 // ---------- contents list ----------

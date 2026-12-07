@@ -59,6 +59,8 @@ class Design:
 
 PIN_SPACES = ("page", "frame", "image")
 MAX_PIN_TEXT = 80
+MAX_QUOTE = 500
+MAX_CONTEXT = 40  # text kept before and after a quote, to find it again
 MAX_SELECTOR = 300
 MAX_PIXELS = 1_000_000
 
@@ -73,6 +75,8 @@ class Pin:
     page, which deskc cannot look into: ``x`` and ``y`` are fractions of the visible frame at
     the time of writing. ``width`` and ``height`` are the viewport in CSS pixels. It is ``image``
     for a screenshot: ``x`` and ``y`` are fractions of the picture, ``width`` and ``height`` its size.
+    A comment on selected text is a ``page`` pin with the words in ``quote``, and the text around
+    them in ``prefix`` and ``suffix``.
     """
 
     space: str
@@ -84,6 +88,9 @@ class Pin:
     selector: str | None = None
     ex: float = 0.5
     ey: float = 0.5
+    quote: str | None = None
+    prefix: str | None = None
+    suffix: str | None = None
 
 
 def parse_pin(raw: object) -> Pin:
@@ -123,6 +130,14 @@ def parse_pin(raw: object) -> Pin:
         selector,
         round(number("ex", 0, 1, 0.5), 4),
         round(number("ey", 0, 1, 0.5), 4),
+        *(
+            words(key, limit) if space == "page" else None
+            for key, limit in (
+                ("quote", MAX_QUOTE),
+                ("prefix", MAX_CONTEXT),
+                ("suffix", MAX_CONTEXT),
+            )
+        ),
     )
 
 
@@ -151,6 +166,9 @@ class Note:
             del out["pin"]
         elif self.pin.space != "page":
             out["pin"] = {k: out["pin"][k] for k in ("space", "x", "y", "width", "height")}
+        else:
+            quoted = ("quote", "prefix", "suffix")
+            out["pin"] = {k: v for k, v in out["pin"].items() if v is not None or k not in quoted}
         if self.pin and self.pin.space == "frame":
             out["pin"]["accuracy"] = "position in the visible frame; wrong if the page was scrolled"
         return out

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from deskc.store import Pin, Project
+from deskc.store import Pin, Project, parse_pin
 
 CHART = "<h1>Hours at the computer</h1>\n<svg width='10' height='10'></svg>"
 
@@ -63,3 +63,37 @@ def test_a_document_takes_a_pin_on_its_page_only(project: Project) -> None:
     assert project.load_notes() == [note]
     with pytest.raises(ValueError, match="its page"):
         project.add_note("doc/hours", "person", "note", "x", pin=Pin("frame", 0, 0, 1, 1))
+
+
+def test_a_comment_on_selected_text_gives_the_agent_the_words(project: Project) -> None:
+    project.write_document("brief", "# Brief\n\nShip it on Friday.")
+    pin = parse_pin(
+        {
+            "space": "page",
+            "x": 0.1,
+            "y": 40,
+            "width": 800,
+            "height": 600,
+            "quote": "on Friday",
+            "prefix": "Ship it ",
+            "suffix": ".",
+        }
+    )
+    note = project.add_note("doc/brief", "person", "changes", "Monday", pin=pin)
+    (saved,) = project.load_notes()
+    assert saved == note
+    event = project.event(saved)["pin"]
+    assert (event["quote"], event["prefix"], event["suffix"]) == ("on Friday", "Ship it ", ".")
+
+
+def test_a_long_quote_is_cut_and_a_frame_pin_has_none() -> None:
+    base = {"x": 0.1, "y": 0.5, "width": 800, "height": 600, "quote": "x" * 900}
+    assert parse_pin({**base, "space": "page"}).quote == "x" * 500
+    assert parse_pin({**base, "space": "frame"}).quote is None
+
+
+def test_a_pin_without_a_quote_shows_no_quote_keys(project: Project) -> None:
+    project.write_document("brief", "# Brief")
+    pin = Pin("page", 0.5, 20, 800, 600, "Brief", "h1")
+    note = project.add_note("doc/brief", "person", "note", "x", pin=pin)
+    assert "quote" not in project.event(note)["pin"]

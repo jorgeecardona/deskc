@@ -130,6 +130,8 @@ People talk to the agent through the board. Everything is one file, `product/not
 only grows: one JSON event per line.
 
 - Show an option **Full size**, type in the box, then **Add note** or **Changes wanted** (needs text).
+- **Select words** in a document or HTML option, then write: the note is on those words. The agent
+  gets them, and they stay highlighted until it handles the note.
 - **Pin** (or `P`), then click a spot, makes the note point at it. `Esc` drops the pin.
   - HTML option: the agent gets the element's text and CSS selector. A numbered marker stays on the
     element until the agent handles the note. It is hidden when the element or its text changes.

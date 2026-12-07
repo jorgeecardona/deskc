@@ -173,7 +173,8 @@ def watch_files(boards: Boards) -> None:
 # Added to every option and document page. The board cannot reach into a sandboxed frame, so the
 # page does these on a message from the board: it scrolls (the inner element under the pointer
 # when there is one that can move, else the page), reports the spot a person pins, and draws the
-# pin markers. A marker is drawn only while its element is found with the same text.
+# pin markers. A marker is drawn only while its element is found with the same text, and a
+# comment on selected text only while those words are found.
 PAGE_BRIDGE = """<script>
 (() => {
 let pinning = false, swallow = false, pins = [], draft = null, layer = null;
@@ -193,22 +194,67 @@ const selectorOf = (el) => {
   }
   return parts.join(" > ");
 };
+// The page's text as one string, and where each text node starts in it.
+const pageText = () => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => n.parentElement.closest("script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
+  const nodes = [];
+  let all = "";
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push([n, all.length]); all += n.data; }
+  return { all, nodes };
+};
+// The range of a quoted comment, or null when its words are gone or could be in two places.
+const locate = (p) => {
+  const { all, nodes } = pageText();
+  const before = p.prefix || "", after = p.suffix || "";
+  let at = all.indexOf(before + p.quote + after);
+  if (at >= 0) at += before.length;
+  else if (all.indexOf(p.quote) === all.lastIndexOf(p.quote)) at = all.indexOf(p.quote);
+  if (at < 0) return null;
+  const point = (offset, end) => {
+    const [node, from] = nodes.findLast(([, start]) => end ? start < offset : start <= offset);
+    return [node, offset - from];
+  };
+  const range = document.createRange();
+  range.setStart(...point(at, false));
+  range.setEnd(...point(at + p.quote.length, true));
+  return range;
+};
+const highlight = (ranges) => {
+  if (!window.Highlight) return;
+  if (!document.getElementById("deskc-highlight")) {
+    const style = document.createElement("style");
+    style.id = "deskc-highlight";
+    style.textContent = "::highlight(deskc){background:#ffd98a;color:#1d2433}";
+    document.documentElement.append(style);
+  }
+  CSS.highlights.set("deskc", new Highlight(...ranges));
+};
 const draw = () => {
   if (layer) layer.remove();
   const all = draft ? [...pins, draft] : pins;
+  highlight(all.map(p => p.range).filter(Boolean));
   if (!all.length) return;
   layer = document.createElement("div");
   layer.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647";
   for (const p of all) {
-    let el = null;
-    try { el = p.selector && document.querySelector(p.selector); } catch { el = null; }
-    if (!el || (label(el) || null) !== (p.text || null)) continue;
-    const r = el.getBoundingClientRect();
+    let r = null, ex = p.ex, ey = p.ey;
+    if (p.quote) {
+      r = p.range?.getClientRects()[0];
+      ex = 0; ey = 0;
+    } else {
+      let el = null;
+      try { el = p.selector && document.querySelector(p.selector); } catch { el = null; }
+      if (el && (label(el) || null) === (p.text || null)) r = el.getBoundingClientRect();
+    }
+    if (!r) continue;
     const m = document.createElement("div");
     m.textContent = p.n;
     m.style.cssText = "all:initial;position:fixed;width:22px;height:22px;border-radius:50%;background:#d9480f;color:#fff;"
-      + "border:2px solid #fff;box-shadow:0 1px 4px #0006;font:700 12px/22px system-ui;text-align:center;transform:translate(-50%,-50%);"
-      + `left:${r.left + p.ex * r.width}px;top:${r.top + p.ey * r.height}px`;
+      + "border:2px solid #fff;box-shadow:0 1px 4px #0006;font:700 12px/22px system-ui;text-align:center;"
+      + `transform:translate(${p.quote ? "-90%,-90%" : "-50%,-50%"});`
+      + `left:${r.left + ex * r.width}px;top:${r.top + ey * r.height}px`;
     layer.append(m);
   }
   document.documentElement.append(layer);
@@ -239,6 +285,41 @@ addEventListener("pointerup", (e) => {
   };
   parent.postMessage({ deskc: "pinned", pin }, "*");
 }, true);
+// Selected words become the spot of a comment.
+const selectionPin = () => {
+  const selection = getSelection();
+  if (!selection.rangeCount || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  const { all, nodes } = pageText();
+  let start = null, end = null;
+  for (const [node, from] of nodes) {
+    if (!range.intersectsNode(node)) continue;
+    const a = node === range.startContainer ? range.startOffset : 0;
+    const b = node === range.endContainer ? range.endOffset : node.length;
+    if (b <= a) continue;
+    start ??= from + a;
+    end = from + b;
+  }
+  if (start === null || !all.slice(start, end).trim()) return null;
+  // Cut on whole characters: half of an emoji cannot be saved.
+  const chars = (s) => s.replace(/^[\\udc00-\\udfff]|[\\ud800-\\udbff]$/g, "");
+  const quote = chars(all.slice(start, Math.min(end, start + 500)));
+  const el = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  const r = range.getClientRects()[0] || el.getBoundingClientRect();
+  return {
+    space: "page",
+    x: Math.min(1, Math.max(0, (r.left + scrollX) / document.documentElement.scrollWidth)),
+    y: Math.max(0, r.top + scrollY),
+    width: innerWidth, height: innerHeight,
+    selector: selectorOf(el), text: label(el),
+    quote, prefix: chars(all.slice(Math.max(0, start - 40), start)), suffix: chars(all.slice(start + quote.length, start + quote.length + 40)),
+  };
+};
+let settle = 0;
+document.addEventListener("selectionchange", () => {
+  clearTimeout(settle);
+  settle = setTimeout(() => { if (!pinning) parent.postMessage({ deskc: "selected", pin: selectionPin() }, "*"); }, 300);
+});
 addEventListener("scroll", draw, true);
 addEventListener("resize", draw);
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
@@ -246,7 +327,12 @@ addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== parent || !m) return;
   if (m.deskc === "pin-mode") { pinning = m.on; document.documentElement.style.cursor = m.on ? "crosshair" : ""; }
-  if (m.deskc === "pins") { pins = m.pins; draft = m.draft; draw(); }
+  if (m.deskc === "pins") {
+    if (draft?.quote && !m.draft) getSelection().removeAllRanges();
+    pins = m.pins; draft = m.draft;
+    for (const p of draft ? [...pins, draft] : pins) if (p.quote) p.range = locate(p);
+    draw();
+  }
 });
 })();
 addEventListener("keydown", (e) => {

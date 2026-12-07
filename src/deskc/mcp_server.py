@@ -480,7 +480,8 @@ TOOLS: dict[str, Tool] = {
             "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
             "wanted, choice, image) and text. image means the person pasted a screenshot (target "
             "shot/id): read the file at path. A note can have a pin: the spot the person clicked. On an "
-            "HTML option, pin.text and pin.selector name the element. On a story or app page, "
+            "HTML option or a document, pin.quote is the text the person selected, if any, and "
+            "pin.text and pin.selector name the element. On a story or app page, "
             "pin.x and pin.y are fractions of the visible frame. Pass design to limit it to one "
             "design.",
             {"design": _STR},

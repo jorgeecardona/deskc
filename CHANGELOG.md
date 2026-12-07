@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.27]
+
+- Comment on text. In a full-size document or HTML option, select words, type, press Enter. The
+  agent receives the words, and they stay highlighted until it handles the note.
+
 ## [0.1.26]
 
 - Documents can be HTML pages, for reports with charts: `write_document` takes `html`. A document

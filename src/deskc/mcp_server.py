@@ -35,7 +35,8 @@ A shared board of design options and documents. People watch it live in a browse
   document: write_document. Text is markdown, starting with a '# Title' line. Markdown is GitHub
   style (tables, task lists, footnotes, '> [!NOTE]'). A ```mermaid block draws a diagram: use it
   for flows, sequences, timelines and data models (in html: <pre class="mermaid">). It also draws
-  simple charts: xychart-beta (bars and lines), pie, gantt, quadrantChart. For other charts or any
+  simple charts: xychart-beta (bars and lines), pie, gantt, quadrantChart. Start the y-axis of a
+  bar chart at 0 (y-axis "hours" 0 --> 10). For other charts or any
   layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
   files), starting with an <h1>. It reads as one page. For a picture file, call add_image first.
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one

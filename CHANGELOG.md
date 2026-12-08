@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.47]
+
+- Bar, line and pie charts in a `mermaid` block use clear colours instead of very pale ones.
+
 ## [0.1.46]
 
 - The agent is told when a document links to a document or a heading that is not there.

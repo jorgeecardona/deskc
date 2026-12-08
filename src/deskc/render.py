@@ -25,6 +25,17 @@ MERMAID_CLASS = re.compile(r"""class=(["'])(?:[^"']*\s)?mermaid(?:\s[^"']*)?\1""
 # Added after the page bridge, so that what is new in a document is marked on the diagram's source
 # first. One diagram at a time: ``render`` also works on a slide that is not shown, and a bad
 # diagram keeps its source and does not stop the others.
+# Eight colours that stay apart for colour-blind readers, in a fixed order.
+CHART_COLOURS = (
+    "#257de0",
+    "#f47230",
+    "#00b894",
+    "#f2a600",
+    "#ee7fac",
+    "#008a17",
+    "#6a4ce2",
+    "#ec4647",
+)
 MERMAID_RUNNER = f"""<script src="{MERMAID_URL}"></script>
 <style>
 pre.mermaid{{background:none;padding:0;text-align:center;overflow:auto}}
@@ -37,7 +48,14 @@ pre.mermaid[data-deskc-broken],[data-deskc-broken]{{text-align:left;background:#
 <script>
 window.deskcReady = (async () => {{
   if (!window.mermaid) return;
-  mermaid.initialize({{ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true }});
+  // Chart colours: mermaid's own bars and slices are very pale on a white page.
+  const colours = "{",".join(CHART_COLOURS)}";
+  const themeVariables = {{ xyChart: {{ plotColorPalette: colours }}, pieOpacity: "1",
+    pieStrokeColor: "#fff", pieOuterStrokeColor: "#fff" }};
+  colours.split(",").forEach((colour, i) => {{ themeVariables[`pie${{i + 1}}`] = colour; }});
+  mermaid.initialize({{ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
+    themeVariables,  // a halo keeps a slice's number readable on a dark colour
+    themeCSS: "text.slice{{paint-order:stroke;stroke:#fff;stroke-width:4px}}" }});
   let n = 0;
   for (const el of document.querySelectorAll(".mermaid")) {{
     if (el.querySelector("svg")) continue;

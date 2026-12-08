@@ -160,6 +160,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
 - The agent can change one part (`patch_document`) without sending the whole document.
+- With the board open, the agent is told about a broken diagram, a script error or a slide that is
+  too long, right after it writes.
 - A long document lists its headings beside the text when the window is wide enough.
 - **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.
 

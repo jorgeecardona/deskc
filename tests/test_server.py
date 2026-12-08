@@ -552,3 +552,17 @@ def test_the_shipped_mermaid_is_served(hub_client: tuple[Client, Path]) -> None:
     status, text = client.call("GET", MERMAID_URL, "shop.localhost")
     assert status == 200
     assert "mermaid" in text
+
+
+def test_a_report_needs_the_boards_origin_and_is_read_back(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).write_document("plan", "# P")
+    body = {"slug": "plan", "version": "v1", "problems": [{"kind": "script", "message": "boom"}]}
+    host = "shop.localhost"
+    assert client.call("POST", "/api/report", host, body)[0] == 400
+    assert client.call("POST", "/api/report", host, body, origin=f"http://{host}")[0] == 200
+    report = client.call("GET", "/api/report?slug=plan", host)[1]["report"]
+    assert report["problems"] == [{"kind": "script", "message": "boom", "number": None}]

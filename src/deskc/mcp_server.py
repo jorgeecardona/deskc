@@ -22,6 +22,7 @@ from typing import Any, TextIO, cast
 from deskc import __version__, catalog, hub, pages
 from deskc.log import LOG
 from deskc.projects import slugify
+from deskc.reports import can_break, describe, parse_report, version_of
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
 
 INSTRUCTIONS = """\
@@ -38,7 +39,8 @@ A shared board of design options and documents. People watch it live in a browse
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one
   <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
   Use propose_option only when the person has something to choose. Change a part of a document
-  with patch_document instead of sending it all again.
+  with patch_document instead of sending it all again. Both tools say what the page could not
+  draw (a broken diagram, a script error, a slide that is too long): fix it.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -195,7 +197,32 @@ def write_document(
     SESSION.project.write_document(slug, body, title, as_html=html is not None, slides=slides)
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
-    return f"wrote document {slug}{link}"
+    return f"wrote document {slug}{link}{_page_check(slug)}"
+
+
+CHECK_SECONDS = 6.0  # how long a write waits for the board to draw the document
+NO_PAGE_SECONDS = 3.0  # how long it waits for a board page to open
+
+
+def _page_check(slug: str) -> str:
+    """What the board's page could not draw, in words. "" when nothing in it can break."""
+    if SESSION.registration is None:
+        return ""
+    if not can_break(SESSION.project.render_document(slug)):
+        return ""
+    version = version_of(SESSION.project.read_document(slug))
+    start = time.monotonic()
+    while True:
+        answer = hub.page_report(SESSION.registration.name, slug)
+        if answer is None:
+            return ""
+        report = answer.get("report")
+        if report and report["version"] == version:
+            return describe(parse_report(report))
+        waited = time.monotonic() - start
+        if waited >= CHECK_SECONDS or (not answer.get("pages") and waited >= NO_PAGE_SECONDS):
+            return "\nNot checked: no board page drew it."
+        time.sleep(WAIT_STEP)
 
 
 def add_image(document: str, path: str, name: str | None = None) -> str:
@@ -378,7 +405,7 @@ def patch_document(slug: str, find: str, replace: str) -> str:
     LOG.info("agent patched document %s", slug)
     SESSION.project.patch_document(slug, find, replace)
     show(f"doc/{slug}", f"changed {slug}")
-    return f"patched document {slug}"
+    return f"patched document {slug}{_page_check(slug)}"
 
 
 def point_at(target: str, note: str) -> str:

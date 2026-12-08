@@ -1013,6 +1013,25 @@ window.addEventListener("message", (e) => {
   }
 });
 
+// ---------- what a document's page could not draw, passed on for the agent ----------
+const reported = new Map();   // slug -> the last report sent, so a page cannot flood the server
+function docOfFrame(source) {
+  if (overlay.design === "doc" && currentFrame()?.contentWindow === source) return overlay.current;
+  for (const c of cards.values()) {
+    if (c.kind === "doc" && c.el.querySelector("iframe").contentWindow === source) return c.doc.slug;
+  }
+  return null;
+}
+window.addEventListener("message", (e) => {
+  if (e.data?.deskc !== "report") return;
+  const slug = docOfFrame(e.source);   // from the frame, never from what the page says
+  if (!slug) return;
+  const body = { slug, version: e.data.version, problems: e.data.problems };
+  if (reported.get(slug) === JSON.stringify(body)) return;
+  reported.set(slug, JSON.stringify(body));
+  post("/api/report", body);
+});
+
 // ---------- contents list ----------
 function focusOn(keys) {
   const cs = keys.map(k => cards.get(k)).filter(Boolean);

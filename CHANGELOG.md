@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.35]
+
+- After writing a document or slides, the agent is told what the page could not draw: a broken
+  diagram, a script error, a missing picture, a slide that is too long. A board page must be open.
+
 ## [0.1.34]
 
 - New tool `patch_document`: the agent changes one part of a document or slides.

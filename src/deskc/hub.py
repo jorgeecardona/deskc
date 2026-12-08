@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
 from urllib.error import URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from deskc import __version__
@@ -268,6 +269,18 @@ def tell(name: str, message: dict[str, Any]) -> None:
         call(running.port, "/api/agent", message, project=name)
     except (OSError, ValueError):
         return
+
+
+def page_report(name: str, slug: str) -> dict[str, Any] | None:
+    """What the board knows about a document's page, or None when no hub answers."""
+    running = read()
+    if running is None:
+        return None
+    try:
+        answer = call(running.port, f"/api/report?slug={quote(slug)}", project=name)
+    except (OSError, ValueError):
+        return None
+    return cast("dict[str, Any]", answer) if isinstance(answer, dict) else None
 
 
 def forget(name: str) -> bool:

@@ -39,6 +39,7 @@ from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
 from deskc.render import MERMAID_FILE, MERMAID_RUNNER, MERMAID_URL, has_mermaid
+from deskc.reports import PageReport, parse_report, version_of, with_report
 from deskc.store import (
     ASSET_FILE,
     MAX_SHOT_BYTES,
@@ -109,6 +110,7 @@ class ProjectBoard:
         self.feed = Feed()
         self.seen: dict[str, float] | None = None  # None until the first page opens
         self.opened_at: float | None = None  # when the hub last opened a page for this project
+        self.reports: dict[str, PageReport] = {}  # what each document's page last reported
 
 
 class Boards:
@@ -651,6 +653,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, api[path]())
         elif path == "/events":
             self._events(board)
+        elif path == "/api/report":
+            slug = parse_qs(urlsplit(self.path).query).get("slug", [""])[0]
+            report = board.reports.get(slug)
+            self._json(200, {"pages": board.feed.count(), "report": report and asdict(report)})
         elif path == MERMAID_URL:
             # The name holds the version, so a browser can keep it.
             headers = {
@@ -689,6 +695,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     page += changes_script(project, slug, page)
                     page += "<script>window.deskcDocument = true;</script>"
+                    page = with_report(page, version_of(project.read_document(slug)))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
@@ -835,6 +842,13 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": boards.forget(str(body["name"]))}
         return None
 
+    def _report_post(self, board: ProjectBoard, body: dict[str, Any]) -> None:
+        """Keep what a document's page reported. Only a page of this board sends one."""
+        slug = str(body["slug"])
+        if self.headers.get("Origin") is None or not board.project.target_exists(f"doc/{slug}"):
+            raise ValueError("not a report of this board")
+        board.reports[slug] = parse_report(body)
+
     def _board_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any] | None:
         project = board.project
         if self.path == "/api/choose":
@@ -862,6 +876,8 @@ class Handler(BaseHTTPRequestHandler):
             LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
             self.server.notifier.send(project, note)
             return {"ok": True, "id": note.id}
+        elif self.path == "/api/report":
+            self._report_post(board, body)
         elif self.path == "/api/agent":
             board.feed.set_agent(agent_message(body))
             if body.get("attention") is True:

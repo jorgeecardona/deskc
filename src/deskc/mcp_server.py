@@ -51,7 +51,8 @@ A shared board of design options and documents. People watch it live in a browse
   ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
   legend, scale, shape, text, tooltip, xychart), d3-array, d3-format, d3-time-format. Nothing else
   can be imported and nothing is fetched: put the data in the block. Each block is on its own. The
-  component gets a `width` prop in pixels: size charts with it, not with ParentSize. Do not animate
+  component gets a `width` prop in pixels: size charts with it, not with ParentSize, and always
+  give a chart a height in pixels too. Do not animate
   (use LineSeries and BarSeries, not the Animated ones): a PDF is printed at once.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option

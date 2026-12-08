@@ -77,6 +77,20 @@ def test_a_slide_break_is_not_a_heading() -> None:
         part_of(deck, "last", as_html=False, slides=True)
 
 
+def test_a_part_of_a_deck_stays_on_its_slide() -> None:
+    deck = "## A\na\n\n---\n\nno heading\n\n---\n\n## 2024\nyear\n"
+    assert part_of(deck, "A", as_html=False, slides=True) == "## A\na"
+    assert part_of(deck, "2024", as_html=False, slides=True) == "## 2024\nyear"
+    assert part_of(deck, "2", as_html=False, slides=True) == "no heading"
+    page = "<section><h2>A</h2>a</section>\n<section>b</section>"
+    assert part_of(page, "A", as_html=True, slides=True) == "<h2>A</h2>a"
+
+
+def test_a_data_id_is_not_the_id() -> None:
+    page = '<h2 data-id="x">One</h2><h2 id="x">Two</h2>'
+    assert part_of(page, "x", as_html=True, slides=False) == '<h2 id="x">Two</h2>'
+
+
 def test_the_exact_title_wins() -> None:
     body = "## C++\n\none\n\n## C\n\ntwo"
     assert part_of(body, "C", as_html=False, slides=False) == "## C\n\ntwo"

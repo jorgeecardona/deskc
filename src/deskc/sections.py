@@ -11,7 +11,8 @@ from deskc.render import markdown_headings
 from deskc.slides import SECTION, slide_breaks, split_slides
 
 HTML_HEADING = re.compile(r"<h([1-6])\b([^>]*)>(.*?)</h\1\s*>", re.IGNORECASE | re.DOTALL)
-HTML_ID = re.compile(r"""\bid\s*=\s*["']?([^"'\s>]+)""", re.IGNORECASE)
+SECTION_END = re.compile(r"</section\s*>", re.IGNORECASE)
+HTML_ID = re.compile(r"""(?<![-\w])id\s*=\s*["']?([^"'\s>]+)""", re.IGNORECASE)
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
@@ -34,14 +35,15 @@ def part_of(body: str, name: str, *, as_html: bool, slides: bool) -> str:
     """The part of a document that ``name`` asks for.
 
     ``name`` is a heading, as written or as in a link to it. For slides it can be a slide
-    number, from 1. A heading's part ends before the next heading of its level or higher.
+    number, from 1. A heading's part ends before the next heading of its level or higher, and on
+    slides at the end of its slide.
 
     Raises:
         ValueError: there is no such part. The message names the parts there are.
     """
-    if slides and name.isdigit():
-        return _slide(body, int(name), as_html=as_html)
     found = _html_headings(body) if as_html else _markdown_headings(body, slides=slides)
+    if slides and name.isdigit() and name not in [h.title for h in found]:
+        return _slide(body, int(name), as_html=as_html)
     index = _find(found, name)
     if index is None:
         titles = "; ".join(h.title for h in found) or "none"
@@ -49,10 +51,15 @@ def part_of(body: str, name: str, *, as_html: bool, slides: bool) -> str:
     heading = found[index]
     end = next((h.start for h in found[index + 1 :] if h.level <= heading.level), None)
     if as_html:
+        if slides and (close := SECTION_END.search(body, heading.start)):
+            end = min(close.start(), end if end is not None else len(body))
         return body[heading.start : end].rstrip()
     # Not splitlines(): it also breaks at characters that markdown keeps inside a line.
-    part = "\n".join(body.split("\n")[heading.start : end]).rstrip()
-    return part.removesuffix("\n---").rstrip() if slides else part
+    lines = body.split("\n")
+    if slides:
+        after = [n for n in slide_breaks(lines) if n > heading.start]
+        end = min([*after[:1], end if end is not None else len(lines)])
+    return "\n".join(lines[heading.start : end]).rstrip()
 
 
 def _html_headings(body: str) -> list[Heading]:

@@ -37,9 +37,13 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
       + ` and @visx/ ${{visx.join(", ")}}`);
   }};
   let n = 0;
+  const mounts = [];
   for (const source of document.querySelectorAll('pre.react, script[type="text/react"]')) {{
     const mount = document.createElement("div");
     mount.className = "deskc-react";
+    for (const {{ name, value }} of source.attributes)
+      if (name.startsWith("data-")) mount.setAttribute(name, value);  // the mark of a changed block
+    mounts.push(mount);
     if (source.closest("head")) document.body.append(mount);
     else source.replaceWith(mount);
     const broke = (error) =>
@@ -52,16 +56,35 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
         need, module, module.exports, React);
       const Component = module.exports.default;
       if (!Component) throw new Error("the block has no `export default` component");
-      // A slide that is not shown has no width yet.
-      const width = mount.clientWidth || (mount.closest("section") ? 1100 : 720);
-      const root = kit.modules["react-dom/client"].createRoot(mount,
-        {{ onUncaughtError: broke, onCaughtError: broke }});
-      kit.modules["react-dom"].flushSync(() => root.render(React.createElement(Component, {{ width }})));
+      const slide = mount.closest("section");
+      // A printed page is narrower than a window, and its width is not known while drawing.
+      if (!slide && new URLSearchParams(location.search).has("print")) mount.style.maxWidth = "680px";
+      let width = mount.clientWidth || (slide ? 1100 : 720);  // a hidden slide has no width yet
+      const root = kit.modules["react-dom/client"].createRoot(mount, {{ onUncaughtError: broke }});
+      const draw = () =>
+        kit.modules["react-dom"].flushSync(() => root.render(React.createElement(Component, {{ width }})));
+      draw();
+      // Again with the new width, a limited number of times: a component that is wider than the
+      // width it gets must not grow without end.
+      let left = 30;
+      addEventListener("resize", () => {{ left = 30; }});
+      new ResizeObserver(() => {{
+        const now = mount.clientWidth;
+        if (!now || Math.abs(now - width) < 2 || mount.hasAttribute("data-deskc-broken") || !left--) return;
+        width = now;
+        draw();
+        dispatchEvent(new Event("deskc-drawn"));
+      }}).observe(mount);
     }} catch (error) {{
       broke(error);
     }}
   }}
   await new Promise((done) => setTimeout(done, 50));  // effects, and an error from one
+  for (const mount of mounts) {{
+    const seen = [mount, ...mount.querySelectorAll("*")].some((el) => el.getBoundingClientRect().height > 0);
+    if (!seen && mount.offsetParent && !mount.hasAttribute("data-deskc-broken"))
+      mount.setAttribute("data-deskc-broken", "the component drew nothing. A chart needs a width and a height in pixels");
+  }}
   dispatchEvent(new Event("deskc-drawn"));
 }});
 </script>"""

@@ -32,8 +32,9 @@ class _Page(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {name: value for name, value in attrs if value is not None}
-        if "id" in values:
-            self.ids.add(values["id"])
+        named = values.get("id") or (values.get("name") if tag == "a" else None)
+        if named:
+            self.ids.add(named)
         if tag == "a" and "href" in values:
             self.links.append(values["href"])
         if tag in HEADINGS:

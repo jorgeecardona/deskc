@@ -105,7 +105,9 @@ const go = (n) => {
 const STEPS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1,
   Home: -slides.length, End: slides.length };
 addEventListener("keydown", (e) => {
-  if (!(e.key in STEPS) || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  if (!(e.key in STEPS) || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented
+    || e.target.closest?.("input, textarea, select")) return;
+  if (e.key === " " && e.target.closest?.("button, summary, [role=button]")) return;  // press it
   e.preventDefault();
   go(current + 1 + STEPS[e.key]);
 });

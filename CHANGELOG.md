@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.49]
+
+- A `react` block is drawn again when its width changes, and fits the page when printed.
+- The agent is told when a component draws nothing.
+- Fix: a changed `react` block was not marked; a handled error showed as broken; the space key
+  moved to the next slide instead of pressing a button.
+- Fix: reading one part of a slide deck could include the next slide.
+
 ## [0.1.48]
 
 - A ```` ```react ```` block in a document shows a live React component, with visx and parts of

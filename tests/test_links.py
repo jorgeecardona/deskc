@@ -40,6 +40,10 @@ def test_a_link_to_nothing_is_reported_once(link: str) -> None:
     assert broken_links(page, other) == [link]
 
 
+def test_a_named_anchor_is_good() -> None:
+    assert broken_links('<a name="old"></a><a href="#old">x</a>', other) == []
+
+
 def test_a_script_may_add_the_part() -> None:
     assert broken_links('<a href="#later">x</a><script></script>', other) == []
 

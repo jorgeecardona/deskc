@@ -1013,22 +1013,25 @@ window.addEventListener("message", (e) => {
   }
 });
 
-// ---------- what a document's page could not draw, passed on for the agent ----------
-const reported = new Map();   // slug -> the last report sent, so a page cannot flood the server
-function docOfFrame(source) {
-  if (overlay.design === "doc" && currentFrame()?.contentWindow === source) return overlay.current;
-  for (const c of cards.values()) {
-    if (c.kind === "doc" && c.el.querySelector("iframe").contentWindow === source) return c.doc.slug;
+// ---------- what a card's page could not draw, passed on for the agent ----------
+const reported = new Map();   // target -> the last report sent, so a page cannot flood the server
+// The card of a frame, for pages deskc serves: documents and HTML options.
+function targetOfFrame(source) {
+  for (const [id, f] of overlay.frames) {
+    if (f.contentWindow === source) return `${overlay.design}/${id}`;
+  }
+  for (const [k, c] of cards) {
+    if ((c.kind === "doc" || c.o?.file) && c.el.querySelector("iframe")?.contentWindow === source) return k;
   }
   return null;
 }
 window.addEventListener("message", (e) => {
   if (e.data?.deskc !== "report") return;
-  const slug = docOfFrame(e.source);   // from the frame, never from what the page says
-  if (!slug) return;
-  const body = { slug, version: e.data.version, problems: e.data.problems };
-  if (reported.get(slug) === JSON.stringify(body)) return;
-  reported.set(slug, JSON.stringify(body));
+  const target = targetOfFrame(e.source);   // from the frame, never from what the page says
+  if (!target) return;
+  const body = { target, version: e.data.version, problems: e.data.problems };
+  if (reported.get(target) === JSON.stringify(body)) return;
+  reported.set(target, JSON.stringify(body));
   post("/api/report", body);
 });
 

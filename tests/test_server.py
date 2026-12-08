@@ -560,9 +560,10 @@ def test_a_report_needs_the_boards_origin_and_is_read_back(
     client, folder = hub_client
     register(client, folder)
     Project("shop", folder).write_document("plan", "# P")
-    body = {"slug": "plan", "version": "v1", "problems": [{"kind": "script", "message": "boom"}]}
+    problems = [{"kind": "script", "message": "boom"}]
+    body = {"target": "doc/plan", "version": "v1", "problems": problems}
     host = "shop.localhost"
     assert client.call("POST", "/api/report", host, body)[0] == 400
     assert client.call("POST", "/api/report", host, body, origin=f"http://{host}")[0] == 200
-    report = client.call("GET", "/api/report?slug=plan", host)[1]["report"]
+    report = client.call("GET", "/api/report?target=doc/plan", host)[1]["report"]
     assert report["problems"] == [{"kind": "script", "message": "boom", "number": None}]

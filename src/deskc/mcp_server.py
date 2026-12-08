@@ -39,8 +39,9 @@ A shared board of design options and documents. People watch it live in a browse
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one
   <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
   Use propose_option only when the person has something to choose. Change a part of a document
-  with patch_document instead of sending it all again. Both tools say what the page could not
-  draw (a broken diagram, a script error, a slide that is too long): fix it.
+  with patch_document instead of sending it all again. The tools that write a document or an
+  option say what the page could not draw (a broken diagram, a script error, a slide that is too
+  long): fix it.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -197,23 +198,33 @@ def write_document(
     SESSION.project.write_document(slug, body, title, as_html=html is not None, slides=slides)
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
-    return f"wrote document {slug}{link}{_page_check(slug)}"
+    return f"wrote document {slug}{link}{_document_check(slug)}"
 
 
 CHECK_SECONDS = 6.0  # how long a write waits for the board to draw the document
 NO_PAGE_SECONDS = 3.0  # how long it waits for a board page to open
 
 
-def _page_check(slug: str) -> str:
-    """What the board's page could not draw, in words. "" when nothing in it can break."""
+def _document_check(slug: str) -> str:
     if SESSION.registration is None:
         return ""
-    if not can_break(SESSION.project.render_document(slug)):
+    page = SESSION.project.render_document(slug)
+    return _page_check(f"doc/{slug}", SESSION.project.read_document(slug), page)
+
+
+def _option_check(design: str, option_id: str) -> str:
+    source = (SESSION.project.designs / design / f"{option_id}.html").read_text()
+    return _page_check(f"{design}/{option_id}", source, source)
+
+
+def _page_check(target: str, source: str, page: str) -> str:
+    """What the board's page could not draw, in words. "" when nothing in it can break."""
+    if SESSION.registration is None or not can_break(page):
         return ""
-    version = version_of(SESSION.project.read_document(slug))
+    version = version_of(source)
     start = time.monotonic()
     while True:
-        answer = hub.page_report(SESSION.registration.name, slug)
+        answer = hub.page_report(SESSION.registration.name, target)
         if answer is None:
             return ""
         report = answer.get("report")
@@ -255,7 +266,7 @@ def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
         design, option_id, html, note, tuple(serves or ()), view, title, width
     )
     show(f"{design}/{option_id}", f"proposed option {option_id}", attention=True)
-    return f"wrote option {option_id} of design {design}"
+    return f"wrote option {option_id} of design {design}{_option_check(design, option_id)}"
 
 
 MAX_STORIES = 200
@@ -397,7 +408,7 @@ def patch_option(design: str, option_id: str, find: str, replace: str) -> str:
     LOG.info("agent patched option %s in design %s", option_id, design)
     SESSION.project.patch_option(design, option_id, find, replace)
     show(f"{design}/{option_id}", f"patched option {option_id}")
-    return f"patched option {option_id} of design {design}"
+    return f"patched option {option_id} of design {design}{_option_check(design, option_id)}"
 
 
 def patch_document(slug: str, find: str, replace: str) -> str:
@@ -405,7 +416,7 @@ def patch_document(slug: str, find: str, replace: str) -> str:
     LOG.info("agent patched document %s", slug)
     SESSION.project.patch_document(slug, find, replace)
     show(f"doc/{slug}", f"changed {slug}")
-    return f"patched document {slug}{_page_check(slug)}"
+    return f"patched document {slug}{_document_check(slug)}"
 
 
 def point_at(target: str, note: str) -> str:

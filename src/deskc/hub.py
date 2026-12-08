@@ -271,13 +271,13 @@ def tell(name: str, message: dict[str, Any]) -> None:
         return
 
 
-def page_report(name: str, slug: str) -> dict[str, Any] | None:
-    """What the board knows about a document's page, or None when no hub answers."""
+def page_report(name: str, target: str) -> dict[str, Any] | None:
+    """What the board knows about the page of a card, or None when no hub answers."""
     running = read()
     if running is None:
         return None
     try:
-        answer = call(running.port, f"/api/report?slug={quote(slug)}", project=name)
+        answer = call(running.port, f"/api/report?target={quote(target)}", project=name)
     except (OSError, ValueError):
         return None
     return cast("dict[str, Any]", answer) if isinstance(answer, dict) else None

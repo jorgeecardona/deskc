@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.37]
+
+- The agent is also told when a design option's page has a script error, a broken diagram or a
+  missing picture.
+
 ## [0.1.36]
 
 - Fixed: an HTML document whose script or frame holds the text `<head>` no longer breaks on the

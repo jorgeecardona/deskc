@@ -74,8 +74,8 @@ def board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Project:
 def answers(monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any]) -> None:
     """Make the hub answer ``answer`` when asked for a page report."""
 
-    def page_report(name: str, slug: str) -> dict[str, Any]:
-        del name, slug
+    def page_report(name: str, target: str) -> dict[str, Any]:
+        del name, target
         return answer
 
     monkeypatch.setattr(hub, "page_report", page_report)
@@ -103,3 +103,12 @@ def test_an_old_report_and_no_page_are_not_a_pass(
     answers(monkeypatch, {"pages": 0, "report": {"version": "older", "problems": []}})
     assert "Not checked" in write(DIAGRAM)
     assert "Not checked" not in write("# Only words")
+
+
+def test_an_option_page_is_checked_too(board: Project, monkeypatch: pytest.MonkeyPatch) -> None:
+    page = "<p>x</p><script>nope()</script>"
+    report = PageReport(version_of(page), (Problem("script", "nope is not defined"),))
+    answers(monkeypatch, {"pages": 1, "report": asdict(report)})
+    arguments = {"design": "home", "option_id": "a", "note": "n", "view": "web:/"}
+    result = mcp_server.call_tool("propose_option", {**arguments, "html": page})
+    assert "- script: nope is not defined" in result["content"][0]["text"]

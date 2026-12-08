@@ -110,7 +110,7 @@ class ProjectBoard:
         self.feed = Feed()
         self.seen: dict[str, float] | None = None  # None until the first page opens
         self.opened_at: float | None = None  # when the hub last opened a page for this project
-        self.reports: dict[str, PageReport] = {}  # what each document's page last reported
+        self.reports: dict[str, PageReport] = {}  # by target, what each page last reported
 
 
 class Boards:
@@ -654,8 +654,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/events":
             self._events(board)
         elif path == "/api/report":
-            slug = parse_qs(urlsplit(self.path).query).get("slug", [""])[0]
-            report = board.reports.get(slug)
+            wanted = parse_qs(urlsplit(self.path).query).get("target", [""])[0]
+            report = board.reports.get(wanted)
             self._json(200, {"pages": board.feed.count(), "report": report and asdict(report)})
         elif path == MERMAID_URL:
             # The name holds the version, so a browser can keep it.
@@ -680,7 +680,8 @@ class Handler(BaseHTTPRequestHandler):
             elif target.suffix == ".css":
                 self._send(200, target.read_bytes(), "text/css; charset=utf-8")
             else:
-                page = with_page_bridge(target.read_text())
+                source = target.read_text()
+                page = with_page_bridge(with_report(source, version_of(source)))
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
             try:
@@ -843,11 +844,11 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _report_post(self, board: ProjectBoard, body: dict[str, Any]) -> None:
-        """Keep what a document's page reported. Only a page of this board sends one."""
-        slug = str(body["slug"])
-        if self.headers.get("Origin") is None or not board.project.target_exists(f"doc/{slug}"):
+        """Keep what an option's or document's page reported. Only this board's page sends one."""
+        target = str(body["target"])
+        if self.headers.get("Origin") is None or not board.project.target_exists(target):
             raise ValueError("not a report of this board")
-        board.reports[slug] = parse_report(body)
+        board.reports[target] = parse_report(body)
 
     def _board_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any] | None:
         project = board.project

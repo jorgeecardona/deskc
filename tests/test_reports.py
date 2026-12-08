@@ -38,6 +38,22 @@ def test_the_collector_never_comes_before_the_doctype(page: str) -> None:
     assert out.startswith(page[:6]) or page == "<p>"
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<h1>T</h1><script>f.srcdoc = "<html><head><title>x</title></head></html>"</script>',
+        '<h1>T</h1><iframe srcdoc="<head></head>"></iframe>',
+        '<!doctype html><!-- <head> --><p><meta charset="utf-8"></p>',
+    ],
+)
+def test_the_collector_stays_out_of_the_page(body: str) -> None:
+    out = with_report(body, "abc")
+    at = out.index("<script>\nwindow.deskcErrors")
+    end = out.index("</script>", at) + len("</script>")
+    assert (out[:at] + out[end:]).startswith(body)
+    assert at in (0, len("<!doctype html><!-- <head> -->"))
+
+
 @pytest.fixture
 def board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Project:
     project = Project("shop", tmp_path)

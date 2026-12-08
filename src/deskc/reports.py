@@ -47,8 +47,14 @@ addEventListener("load", async () => {
 });
 </script>"""
 
-# Where the collector can go without coming before the doctype.
-START = (r"<head(\s[^>]*)?>", r"<meta\s+charset[^>]*>", r"<!doctype[^>]*>")
+# The opening of a page: where the collector can go without coming before the doctype. Only the
+# very start is matched, since "<head>" further down can be text inside the page's own script.
+SKIP = r"(?:\s|<!--.*?-->)*"
+START = re.compile(
+    rf"\A{SKIP}(?:<!doctype[^>]*>{SKIP})?(?:<html\b[^>]*>{SKIP})?(?:<head\b[^>]*>{SKIP})?"
+    r"(?:<meta\s+charset[^>]*>)?",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 @dataclass(frozen=True)
@@ -80,12 +86,8 @@ def can_break(page: str) -> bool:
 
 def with_report(page: str, version: str) -> str:
     """``page`` with the error collector at its start and the report at its end."""
-    at = 0
-    for pattern in START:
-        found = re.search(pattern, page, re.IGNORECASE)
-        if found:
-            at = found.end()
-            break
+    found = START.match(page)
+    at = found.end() if found else 0
     return page[:at] + COLLECTOR + page[at:] + REPORT.replace("VERSION", version)
 
 

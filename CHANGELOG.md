@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.36]
+
+- Fixed: an HTML document whose script or frame holds the text `<head>` no longer breaks on the
+  board.
+
 ## [0.1.35]
 
 - After writing a document or slides, the agent is told what the page could not draw: a broken

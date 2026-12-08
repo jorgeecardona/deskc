@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.42]
+
+- Fixed: pin numbers sat too high in a document with a diagram, until you scrolled.
+
 ## [0.1.41]
 
 - Links between documents: `[words](other-name.md)` opens that document, with a **Back** button.

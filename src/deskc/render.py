@@ -157,7 +157,8 @@ window.deskcReady.then(() => {
     e.stopImmediatePropagation();
     close();
   }, true);
-  new ResizeObserver(place).observe(document.body);
+  // The room made for the buttons moves the text down, so the pin markers are drawn again too.
+  new ResizeObserver(() => { place(); redraw(); }).observe(document.body);
 });
 </script>"""
 

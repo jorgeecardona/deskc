@@ -7,6 +7,7 @@ input.
 - Design: ``product/designs/<slug>.yaml`` plus one HTML file per option.
 - Document: ``product/docs/<slug>.md``, markdown with an optional front matter (``title``, ``x``, ``y``),
   or ``<slug>.html``, whose first line is a ``<!-- deskc: {...} -->`` comment with the same keys.
+  ``slides: true`` there shows the document as slides (see ``deskc.slides``).
 - Screenshot: ``product/shots/<id>.png|jpg|webp`` plus ``<id>.yaml``. A person adds it on the board.
 """
 
@@ -26,6 +27,7 @@ import markdown
 import yaml
 
 from deskc.pages import check_page_url
+from deskc.slides import SECTION, deck_page, split_slides
 
 MIN_WIDTH = 320
 MAX_WIDTH = 2560
@@ -148,6 +150,7 @@ class Note:
     ``author`` is ``person`` or ``agent``. ``kind`` is ``note``, ``changes`` (changes wanted) and
     ``choice`` for a person, ``reply`` and ``handled`` for the agent. ``ref`` is the id of the
     event that a ``reply`` or ``handled`` answers. ``pin`` is the spot a person's note points at.
+    ``slide`` is the slide the person was on, counted from 1, for a document shown as slides.
     """
 
     id: str
@@ -158,10 +161,13 @@ class Note:
     text: str
     ref: str | None = None
     pin: Pin | None = None
+    slide: int | None = None
 
     def as_event(self) -> dict[str, Any]:
-        """The note as an agent or another tool reads it. ``pin`` is there only when set."""
+        """The note as an agent reads it. ``pin`` and ``slide`` are there only when set."""
         out = asdict(self)
+        if self.slide is None:
+            del out["slide"]
         if self.pin is None:
             del out["pin"]
         elif self.pin.space != "page":
@@ -177,6 +183,7 @@ class Note:
 PERSON_KINDS = ("note", "changes", "choice", "image")
 AGENT_KINDS = ("reply", "handled")
 MAX_NOTE = 2000
+MAX_SLIDE = 1000
 
 
 RESERVED_SLUGS = ("doc", "shot")  # a note target starts with one of these or a design name
@@ -218,7 +225,8 @@ def image_extension(data: bytes) -> str:
 class Document:
     """A page to read. ``format`` is ``markdown`` or ``html``.
 
-    ``changed`` says the agent rewrote it since the person last read it.
+    ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
+    shown one slide at a time.
     """
 
     slug: str
@@ -227,6 +235,7 @@ class Document:
     y: int | None = None
     format: str = "markdown"
     changed: bool = False
+    slides: bool = False
 
 
 def check_name(kind: str, value: str) -> str:
@@ -314,7 +323,8 @@ def load_document(path: Path) -> Document:
         first = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), "")
         kind = "markdown"
     title = meta.get("title", first or path.stem)
-    return Document(path.stem, title, meta.get("x"), meta.get("y"), kind)
+    slides = bool(meta.get("slides"))
+    return Document(path.stem, title, meta.get("x"), meta.get("y"), kind, slides=slides)
 
 
 PAGE = """<!doctype html><meta charset="utf-8"><style>
@@ -330,15 +340,37 @@ blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b64
 
 def render_page(path: Path) -> str:
     """A document file as a full HTML page."""
-    body = split_document(path)[1]
+    meta, body = split_document(path)
+    if meta.get("slides"):
+        if path.suffix != ".html":
+            slides = split_slides(body)
+            body = "\n".join(f"<section>\n{markdown_html(s)}\n</section>" for s in slides)
+        return deck_page(body)
     if path.suffix == ".html":
         if FULL_PAGE.match(body):
             return body
         if not H1.search(body):
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
         return PAGE.format(body=body)
-    text = html.escape(body, quote=False).replace("&gt;", ">")
-    return PAGE.format(body=markdown.markdown(text, extensions=["tables", "fenced_code"]))
+    return PAGE.format(body=markdown_html(body))
+
+
+def markdown_html(text: str) -> str:
+    """Markdown as HTML. HTML written in the markdown is escaped."""
+    escaped = html.escape(text, quote=False).replace("&gt;", ">")
+    return markdown.markdown(escaped, extensions=["tables", "fenced_code"])
+
+
+def check_spot(target: str, kind: str, pin: Pin | None, slide: int | None) -> None:
+    """Raise ``ValueError`` if a note's pin or slide does not fit its card and kind."""
+    if pin and kind not in ("note", "changes"):
+        raise ValueError("only a note can have a pin")
+    if pin and (pin.space == "image") != target.startswith("shot/"):
+        raise ValueError("an image pin belongs to a screenshot")
+    if pin and pin.space == "frame" and target.startswith("doc/"):
+        raise ValueError("a pin on a document points at its page")
+    if slide is not None and not (target.startswith("doc/") and 1 <= slide <= MAX_SLIDE):
+        raise ValueError("slide must be a slide number of a document")
 
 
 @dataclass(frozen=True)
@@ -586,6 +618,7 @@ class Project:
         ref: str | None = None,
         *,
         pin: Pin | None = None,
+        slide: int | None = None,
     ) -> Note:
         """Append one event to the notes log and return it.
 
@@ -602,12 +635,7 @@ class Project:
             raise ValueError(f"text is longer than {MAX_NOTE} characters")
         if not self.target_exists(target):
             raise ValueError(f"unknown target {target!r}: use design/option or doc/slug")
-        if pin and kind not in ("note", "changes"):
-            raise ValueError("only a note can have a pin")
-        if pin and (pin.space == "image") != target.startswith("shot/"):
-            raise ValueError("an image pin belongs to a screenshot")
-        if pin and pin.space == "frame" and target.startswith("doc/"):
-            raise ValueError("a pin on a document points at its page")
+        check_spot(target, kind, pin, slide)
         note = Note(
             secrets.token_hex(4),
             datetime.now(UTC).isoformat(timespec="seconds"),
@@ -617,10 +645,12 @@ class Project:
             text,
             ref,
             pin,
+            slide,
         )
         record = asdict(note)
-        if note.pin is None:
-            del record["pin"]  # an older deskc skips a line with a key it does not know
+        for key in ("pin", "slide"):
+            if record[key] is None:
+                del record[key]  # an older deskc skips a line with a key it does not know
         line = json.dumps(record, ensure_ascii=False) + "\n"
         self.notes_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.notes_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
@@ -784,21 +814,34 @@ class Project:
         return split_document(self.doc_path(slug))[1]
 
     def write_document(
-        self, slug: str, body: str, title: str | None = None, *, as_html: bool = False
+        self,
+        slug: str,
+        body: str,
+        title: str | None = None,
+        *,
+        as_html: bool = False,
+        slides: bool | None = None,
     ) -> None:
         """Create or replace a document. The position (``x``, ``y``) of an existing one is kept.
 
-        A slug has one file: writing HTML removes the markdown one, and the reverse.
+        A slug has one file: writing HTML removes the markdown one, and the reverse. ``slides``
+        None keeps what the document was. HTML slides are ``<section>`` elements.
         """
         if not body.strip():
             raise ValueError("document is empty")
         old = self.doc_path(slug)
         path = old.with_suffix(".html" if as_html else ".md")
         meta = split_document(old)[0] if old.exists() else {}
-        if old.exists() and split_document(old)[1] != body:
-            self._keep_read_version(old)
         if title:
             meta["title"] = title
+        if slides is not None:
+            meta.pop("slides", None)
+            if slides:
+                meta["slides"] = True
+        if meta.get("slides") and as_html and (FULL_PAGE.match(body) or not SECTION.search(body)):
+            raise ValueError("HTML slides are <section> elements, one per slide, not a full page")
+        if old.exists() and split_document(old)[1] != body:
+            self._keep_read_version(old)
         write_atomic(path, join_document(path, meta, body))
         if old != path:
             old.unlink(missing_ok=True)

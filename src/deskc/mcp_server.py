@@ -32,6 +32,8 @@ A shared board of design options and documents. People watch it live in a browse
   document: write_document. Text is markdown, starting with a '# Title' line. For charts or any
   layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
   files), starting with an <h1>. It reads as one page. For a picture file, call add_image first.
+  For slides, pass slides=true: markdown with a line '---' between slides, or html with one
+  <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
   Use propose_option only when the person has something to choose.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
@@ -174,14 +176,19 @@ def read_document(slug: str) -> str:
 
 
 def write_document(
-    slug: str, markdown: str | None = None, title: str | None = None, html: str | None = None
+    slug: str,
+    markdown: str | None = None,
+    title: str | None = None,
+    html: str | None = None,
+    *,
+    slides: bool | None = None,
 ) -> str:
     """Create or replace a document from ``markdown`` or ``html``. Its place is kept."""
     body = markdown if html is None else html
     if body is None or (markdown is not None and html is not None):
         raise ValueError("pass markdown or html, one of the two")
     LOG.info("agent wrote document %s", slug)
-    SESSION.project.write_document(slug, body, title, as_html=html is not None)
+    SESSION.project.write_document(slug, body, title, as_html=html is not None, slides=slides)
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
     return f"wrote document {slug}{link}"
@@ -404,8 +411,10 @@ TOOLS: dict[str, Tool] = {
             "Create or replace a document: a page to read, with nothing to choose. Pass markdown "
             "for text, or html for charts and layout (inline CSS, SVG and script, no external "
             "files; start with an <h1>). Give the person the 'Read it' link from the result. "
-            "Its place on the canvas is kept.",
-            {"slug": _STR, "markdown": _STR, "title": _STR, "html": _STR},
+            "Its place on the canvas is kept. slides=true shows it as slides, 1280x720, moved with "
+            "the arrow keys: in markdown a line '---' starts the next slide, in html each <section> "
+            "is one. Leave slides out to keep what the document was.",
+            {"slug": _STR, "markdown": _STR, "title": _STR, "html": _STR, "slides": _BOOL},
             ("slug",),
             write_document,
             read_only=False,

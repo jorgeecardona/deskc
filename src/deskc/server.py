@@ -227,7 +227,7 @@ const selectorOf = (el) => {
 })();
 // A list of a long document's headings, in the empty margin beside it when there is room.
 (() => {
-  if (!window.deskcDocument) return;
+  if (!window.deskcDocument || window.deskcSlides) return;
   const headings = [...document.querySelectorAll("h2, h3")];
   if (headings.length < 3) return;
   const nav = document.createElement("nav");
@@ -308,7 +308,7 @@ const draw = () => {
       try { el = p.selector && document.querySelector(p.selector); } catch { el = null; }
       if (el && (label(el) || null) === (p.text || null)) r = el.getBoundingClientRect();
     }
-    if (!r) continue;
+    if (!r || (!r.width && !r.height)) continue;  // gone, or on a slide that is not shown
     const m = document.createElement("div");
     m.textContent = p.n;
     m.style.cssText = "all:initial;position:fixed;width:22px;height:22px;border-radius:50%;background:#d9480f;color:#fff;"
@@ -841,6 +841,7 @@ class Handler(BaseHTTPRequestHandler):
                 kind,
                 str(body["text"]),
                 pin=None if raw_pin is None else parse_pin(raw_pin),
+                slide=None if body.get("slide") is None else int(body["slide"]),
             )
             LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
             self.server.notifier.send(project, note)

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.31]
+
+- Slides. Ask the agent for slides (`write_document` with `slides`): one at a time, arrow keys,
+  notes and pins say which slide, and **Print / PDF** gives one page per slide.
+
 ## [0.1.30]
 
 - Pictures in documents. New tool `add_image` copies a PNG, JPEG or WebP file to

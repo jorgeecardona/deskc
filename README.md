@@ -158,6 +158,27 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - A long document lists its headings beside the text when the window is wide enough.
 - **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.
 
+### Slides
+
+Ask the agent for slides. They are a document that shows one slide at a time.
+
+- Move with the arrow keys or the numbers under the slide. Green numbers have changes.
+- A note or pin is saved with its slide number.
+- **Print / PDF** gives one page per slide.
+
+The file is markdown with `slides: true` at the top. A line with only `---` starts a slide:
+
+```markdown
+---
+slides: true
+---
+# First slide
+
+---
+
+## Second slide
+```
+
 ## Screenshots
 
 To show the agent something you see, take a screenshot and paste it on the board (Ctrl+V), or drop

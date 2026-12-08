@@ -106,6 +106,7 @@
   .pin-n { display:inline-block; min-width:18px; margin-right:5px; border-radius:99px; background:#d9480f; color:#fff;
            font-size:11px; font-weight:700; text-align:center; }
   #ov-pin.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #ov-thread button.tag { border:0; margin:0 6px 0 0; cursor:pointer; }
   #ov-thread .quote { color:var(--mute); font-style:italic; margin-right:6px; }
   #ov-spot { align-self:center; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:#9a3412; }
   .cursor { position:absolute; pointer-events:none; z-index:5; transition:transform .06s linear; }
@@ -377,7 +378,7 @@ function updateDocCard(c, k) {
   el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
   el.querySelector("b").textContent = doc.title;
   const badge = el.querySelector(".badge");
-  badge.textContent = doc.changed ? "changed" : "document";
+  badge.textContent = doc.changed ? "changed" : doc.slides ? "slides" : "document";
   badge.classList.toggle("changed", doc.changed);
   updateNoteBadge(c);
   c.start = { x: 40 + k * 560, y: 70 + designs.length * 470 };
@@ -626,6 +627,12 @@ function renderThread() {
     who.className = "who";
     who.textContent = n.author === "agent" ? "Agent: " : "You: ";
     row.append(who);
+    if (n.slide) {
+      const at = document.createElement("button");
+      at.className = "tag"; at.textContent = `slide ${n.slide}`;
+      at.onclick = () => showSlide({ n: n.slide });
+      row.append(at);
+    }
     if (n.pin) {
       const num = document.createElement("span");
       num.className = "pin-n"; num.textContent = numbers.get(n.id);
@@ -749,7 +756,10 @@ async function sendNote(kind) {
     return;
   }
   input.value = "";
-  const body = { target: `${overlay.design}/${overlay.current}`, kind, text, pin: overlay.pin };
+  const body = {
+    target: `${overlay.design}/${overlay.current}`, kind, text, pin: overlay.pin,
+    slide: isDeck() ? overlay.slide : null,
+  };
   cancelPin();
   await post("/api/note", body);
 }
@@ -760,9 +770,15 @@ document.getElementById("ov-text").addEventListener("keydown", (e) => {
   if (e.key === "Enter") sendNote("note");
 });
 
+// ---------- slides: the page shows one at a time and says which ----------
+const isDeck = () => overlay.design === "doc" && !!docs.find(d => d.slug === overlay.current)?.slides;
+const showSlide = (where) => currentFrame()?.contentWindow?.postMessage({ deskc: "slide", ...where }, "*");
+const SLIDE_KEYS = ["ArrowRight", "ArrowLeft", "PageDown", "PageUp", "Home", "End"];
+
 // ---------- full size view of one design (flip between its options), document or screenshot ----------
 // frames: option id -> iframe. pinning: waiting for a click on the page. pin: the spot of the note being written.
-const overlay = { design: null, current: null, frames: new Map(), pinning: false, pin: null };
+// slide: the slide on screen, kept when the agent rewrites the slides.
+const overlay = { design: null, current: null, frames: new Map(), pinning: false, pin: null, slide: 1 };
 const ovLayer = document.createElement("div");
 ovLayer.id = "ov-layer";
 ovLayer.addEventListener("click", (e) => {
@@ -810,6 +826,7 @@ function openOverlay(slug, optionId) {
   if (overlay.design) closeOverlay();
   overlay.design = slug;
   overlay.current = optionId;
+  overlay.slide = 1;
   ovEl.hidden = false;
   buildOverlay();
 }
@@ -972,6 +989,7 @@ window.addEventListener("keydown", (e) => {
   const d = designOf(overlay.design);
   if (e.key === "Escape") escapeOverlay();
   else if (e.key === "p" || e.key === "P") togglePin();
+  else if (isDeck() && SLIDE_KEYS.includes(e.key)) { e.preventDefault(); showSlide({ key: e.key }); }
   else if (e.key === "ArrowRight") flipOverlay(1);
   else if (e.key === "ArrowLeft") flipOverlay(-1);
   else if (d && /^[1-9]$/.test(e.key) && d.options[+e.key - 1]) showOption(d.options[+e.key - 1].id);
@@ -982,7 +1000,11 @@ window.addEventListener("message", (e) => {
   if (!ours || !e.data) return;
   const current = currentFrame()?.contentWindow === e.source;
   if (e.data.deskc === "key" && e.data.key === "Escape") escapeOverlay();
-  else if (e.data.deskc === "ready" && current) drawPins();
+  else if (e.data.deskc === "ready" && current) { if (isDeck()) showSlide({ n: overlay.slide }); drawPins(); }
+  else if (e.data.deskc === "slide" && current && e.data.n !== overlay.slide) {
+    cancelPin();  // its spot was on the slide just left
+    overlay.slide = e.data.n;
+  }
   else if (e.data.deskc === "pinned" && current && overlay.pinning) placePin(e.data.pin);
   else if (e.data.deskc === "selected" && current && !overlay.pinning) {
     // A click that drops the selection also drops the comment's spot.

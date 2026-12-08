@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.32]
+
+- `deskc install` now sets deskc up for you, once, for all projects, so Claude Code no longer asks
+  before it starts it. `--project` writes `.mcp.json` as before.
+
 ## [0.1.31]
 
 - Slides. Ask the agent for slides (`write_document` with `slides`): one at a time, arrow keys,

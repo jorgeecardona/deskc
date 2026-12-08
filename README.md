@@ -43,15 +43,17 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
    cp -r examples/product ./product
    ```
 
-2. Add the MCP server to the project. Run this in the folder that holds `product/`:
+2. Add the MCP server to Claude Code. Run this once, from any folder:
 
    ```bash
    uvx deskc install
    ```
 
-   It writes `.mcp.json` (with `uvx deskc@latest mcp`, so each start checks for a newer deskc) and
-   keeps the servers already there. Run it again in a project to move its old entry to `@latest`. Claude Code also accepts
-   `claude mcp add --scope project deskc -- uvx deskc@latest mcp`.
+   deskc then works in all your projects, and Claude Code does not ask before it starts it. A
+   project gets a board only when it has something to show.
+
+   To share the setup with a team through git, run `uvx deskc install --project` in the project
+   folder instead. It writes `.mcp.json`, and Claude Code asks each person before it uses it.
 3. Start the agent. `deskc mcp` starts the hub, a background process, and adds your project to it.
 4. Run `deskc open`. It prints the address of the board and opens it in your browser.
 5. Drag a card by its header. Double-click a page to interact with it.

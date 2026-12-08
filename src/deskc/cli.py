@@ -25,6 +25,28 @@ def project_root(given: Path | None) -> Path:
     return Path(env).resolve() if env else find_root(Path.cwd())
 
 
+def _install_command(parser: argparse.ArgumentParser, root: Path, *, project: bool) -> None:
+    from deskc.install import install, install_user, project_files
+
+    try:
+        if project:
+            path, changed = install(root)
+            sys.stdout.write(f"{'added deskc to' if changed else 'deskc is already in'} {path}\n")
+        else:
+            install_user()
+            changed = True
+            sys.stdout.write("added deskc to Claude Code, for all your projects\n")
+            for path in project_files(root):
+                sys.stdout.write(
+                    f"{path} also lists deskc. Claude Code uses that one and asks about it: "
+                    "remove deskc from the file to stop the question.\n"
+                )
+    except ValueError as exc:
+        parser.exit(1, f"deskc: {exc}\n")
+    if changed:
+        sys.stdout.write("Restart your agent. Its tools start the hub.\n")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run a ``deskc`` subcommand."""
     parser = argparse.ArgumentParser(prog="deskc", description=__doc__)
@@ -46,7 +68,12 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("stop", help="stop the hub (every board)")
     forget = sub.add_parser("forget", help="remove a project from the hub's list")
     forget.add_argument("name", nargs="?", help="default: the project of this folder")
-    sub.add_parser("install", help="add deskc to .mcp.json in the project folder")
+    setup_parser = sub.add_parser("install", help="add deskc to Claude Code, for all projects")
+    setup_parser.add_argument(
+        "--project",
+        action="store_true",
+        help="write .mcp.json in the project folder instead (Claude Code asks before using it)",
+    )
     cat = sub.add_parser(
         "catalog", help="show or set the project's component catalog (a running Storybook)"
     )
@@ -59,15 +86,7 @@ def main(argv: list[str] | None = None) -> None:
 
     root = project_root(args.root)
     if args.command == "install":
-        from deskc.install import install
-
-        try:
-            path, changed = install(root)
-        except ValueError as exc:
-            parser.exit(1, f"deskc: {exc}\n")
-        sys.stdout.write(f"{'added deskc to' if changed else 'deskc is already in'} {path}\n")
-        if changed:
-            sys.stdout.write("Restart your agent. Its tools start the hub.\n")
+        _install_command(parser, root, project=args.project)
         return
     if args.command == "catalog":
         _catalog_command(root, args)

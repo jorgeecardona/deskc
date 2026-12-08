@@ -25,7 +25,7 @@ updates at once. You drag cards, zoom, and pick an option. Your pick is saved in
 
 Use it to compare alternative pages or visual designs side by side while an agent works.
 
-Status: alpha. Design options and markdown documents work. Sheets and decks are not built.
+Status: alpha. Design options, documents, slides and screenshots work. Sheets are not built.
 
 ## Install
 

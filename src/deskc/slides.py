@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from deskc.render import MARKDOWN_CSS
+
 FENCE = re.compile(r"^(`{3,}|~{3,})")
 SECTION = re.compile(r"<section[\s>]", re.IGNORECASE)
 
@@ -30,7 +32,8 @@ def split_slides(body: str) -> list[str]:
     return [text for text in texts if text.strip()]
 
 
-STYLE = """<!doctype html><meta charset="utf-8"><style>
+STYLE = (
+    """<!doctype html><meta charset="utf-8"><style>
 html{background:#2b2f3a}
 body{margin:0;font:28px/1.45 system-ui,sans-serif;color:#1d2433}
 h1{font-size:56px;line-height:1.15;margin:0 0 .6em} h2{font-size:42px;line-height:1.2;margin:0 0 .6em}
@@ -55,8 +58,11 @@ section[data-deskc-slide]{position:fixed!important;left:50%!important;top:calc(5
   section[data-deskc-slide]{position:relative!important;left:0!important;top:0!important;transform:none!important;
     overflow:hidden;break-after:page}
   section[data-deskc-slide]:last-of-type{break-after:auto}}
-</style><body>
 """
+    + MARKDOWN_CSS
+    + """</style><body>
+"""
+)
 
 # The numbers are outside <body>, so pins and comments on selected words do not see them.
 SCRIPT = """

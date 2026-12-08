@@ -152,7 +152,9 @@ only grows: one JSON event per line.
 A document is a page to read, with nothing to choose: a report, an explanation, charts. Ask the
 agent for a document. It opens as one page, and its link can be bookmarked.
 
-- Text documents are markdown. Documents with charts or layout are HTML.
+- Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
+- A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
+- Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.

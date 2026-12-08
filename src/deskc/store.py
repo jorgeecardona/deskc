@@ -23,10 +23,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-import markdown
 import yaml
 
 from deskc.pages import check_page_url
+from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
 
 MIN_WIDTH = 320
@@ -327,7 +327,8 @@ def load_document(path: Path) -> Document:
     return Document(path.stem, title, meta.get("x"), meta.get("y"), kind, slides=slides)
 
 
-PAGE = """<!doctype html><meta charset="utf-8"><style>
+PAGE = (
+    """<!doctype html><meta charset="utf-8"><style>
 body{{font:16px/1.6 Georgia,serif;color:#1d2433;margin:0 auto;max-width:820px;padding:32px 28px;background:#fff}}
 img,svg,canvas,video{{max-width:100%}}
 @media print{{body{{max-width:none;padding:0}}}}
@@ -335,7 +336,10 @@ h1,h2,h3{{font-family:system-ui;line-height:1.2}} h1{{font-size:24px}} h2{{font-
 code{{background:#f0f2f6;padding:1px 4px;border-radius:4px}} pre{{background:#f0f2f6;padding:10px;overflow:auto}}
 table{{border-collapse:collapse}} td,th{{border:1px solid #d5d9e2;padding:4px 8px}}
 blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b6477}}
-</style>{body}"""
+"""
+    + MARKDOWN_CSS.replace("{", "{{").replace("}", "}}")
+    + """</style>{body}"""
+)
 
 
 def render_page(path: Path) -> str:
@@ -343,8 +347,7 @@ def render_page(path: Path) -> str:
     meta, body = split_document(path)
     if meta.get("slides"):
         if path.suffix != ".html":
-            slides = split_slides(body)
-            body = "\n".join(f"<section>\n{markdown_html(s)}\n</section>" for s in slides)
+            body = markdown_slides(split_slides(body))
         return deck_page(body)
     if path.suffix == ".html":
         if FULL_PAGE.match(body):
@@ -353,12 +356,6 @@ def render_page(path: Path) -> str:
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
         return PAGE.format(body=body)
     return PAGE.format(body=markdown_html(body))
-
-
-def markdown_html(text: str) -> str:
-    """Markdown as HTML. HTML written in the markdown is escaped."""
-    escaped = html.escape(text, quote=False).replace("&gt;", ">")
-    return markdown.markdown(escaped, extensions=["tables", "fenced_code"])
 
 
 def check_spot(target: str, kind: str, pin: Pin | None, slide: int | None) -> None:

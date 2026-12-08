@@ -38,6 +38,7 @@ from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
+from deskc.render import MERMAID_FILE, MERMAID_RUNNER, MERMAID_URL, has_mermaid
 from deskc.store import (
     ASSET_FILE,
     MAX_SHOT_BYTES,
@@ -380,6 +381,11 @@ document.addEventListener("selectionchange", () => {
   clearTimeout(settle);
   settle = setTimeout(() => { if (!pinning) parent.postMessage({ deskc: "selected", pin: selectionPin() }, "*"); }, 300);
 });
+// A drawn diagram changes the page's text, so quoted words are looked for again.
+addEventListener("deskc-drawn", () => {
+  for (const p of draft ? [...pins, draft] : pins) if (p.quote) p.range = locate(p);
+  draw();
+});
 addEventListener("scroll", draw, true);
 addEventListener("resize", draw);
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
@@ -424,8 +430,8 @@ def changes_script(project: Project, slug: str, page: str) -> str:
 
 
 def with_page_bridge(page: str) -> str:
-    """Return ``page`` with the page bridge added at the end."""
-    return page + PAGE_BRIDGE
+    """Return ``page`` with the page bridge at the end, and mermaid when it has a diagram."""
+    return page + PAGE_BRIDGE + (MERMAID_RUNNER if has_mermaid(page) else "")
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:
@@ -560,8 +566,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for name, value in (headers or {}).items():
+        for name, value in {"Cache-Control": "no-store", **(headers or {})}.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
@@ -646,6 +651,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, api[path]())
         elif path == "/events":
             self._events(board)
+        elif path == MERMAID_URL:
+            # The name holds the version, so a browser can keep it.
+            headers = {
+                "Cache-Control": "max-age=31536000, immutable",
+                "X-Content-Type-Options": "nosniff",
+            }
+            self._send(200, MERMAID_FILE.read_bytes(), "text/javascript; charset=utf-8", headers)
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:
@@ -669,7 +681,11 @@ class Handler(BaseHTTPRequestHandler):
                 slug = path.removeprefix("/docs/").removesuffix(".html")
                 page = project.render_document(slug)
                 if printing:
-                    page += "<script>addEventListener('load', () => print());</script>"
+                    # Diagrams are drawn first.
+                    page += (
+                        "<script>addEventListener('load', async () => "
+                        "{ await window.deskcReady; print(); });</script>"
+                    )
                 else:
                     page += changes_script(project, slug, page)
                     page += "<script>window.deskcDocument = true;</script>"

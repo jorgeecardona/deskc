@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.33]
+
+- Diagrams: a `mermaid` code block is drawn, in documents and slides, without the network.
+- Markdown is now GitHub style: task lists, strikethrough, footnotes, bare links, `> [!NOTE]`
+  boxes, nested lists with 2 spaces, and lists or tables right under a line of text.
+- A `javascript:` link in markdown is no longer live.
+
 ## [0.1.32]
 
 - `deskc install` now sets deskc up for you, once, for all projects, so Claude Code no longer asks

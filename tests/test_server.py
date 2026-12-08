@@ -14,6 +14,7 @@ import pytest
 
 from deskc.events import config_path
 from deskc.projects import Registry
+from deskc.render import MERMAID_URL
 from deskc.server import (
     Boards,
     Feed,
@@ -543,3 +544,11 @@ def test_the_browser_is_not_opened_over_ssh(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("DESKC_NO_OPEN", raising=False)
     open_browser("http://x.localhost:8765/")
     assert calls == []
+
+
+def test_the_shipped_mermaid_is_served(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    status, text = client.call("GET", MERMAID_URL, "shop.localhost")
+    assert status == 200
+    assert "mermaid" in text

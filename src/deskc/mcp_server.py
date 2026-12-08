@@ -29,7 +29,9 @@ A shared board of design options and documents. People watch it live in a browse
 - Propose design options as complete HTML pages (inline CSS, no external files). Give each
   option a short note that says what is different from the others.
 - Something to read or look at, with nothing to choose (a report, a chart, an explanation), is a
-  document: write_document. Text is markdown, starting with a '# Title' line. For charts or any
+  document: write_document. Text is markdown, starting with a '# Title' line. Markdown is GitHub
+  style (tables, task lists, footnotes, '> [!NOTE]'). A ```mermaid block draws a diagram: use it
+  for flows, sequences, timelines and data models (in html: <pre class="mermaid">). For charts or any
   layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
   files), starting with an <h1>. It reads as one page. For a picture file, call add_image first.
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one

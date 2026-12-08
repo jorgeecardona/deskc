@@ -192,6 +192,20 @@ def markdown_html(text: str, part: str = "") -> str:
     return _MARKDOWN.render(text, env)
 
 
+def markdown_headings(text: str) -> list[tuple[int, str, int]]:
+    """Each heading of markdown, not in a quote or a list: its level, words and first line."""
+    tokens = _MARKDOWN.parse(text, {})
+    return [
+        (
+            int(token.tag[1]),
+            "".join(c.content for c in tokens[i + 1].children or ()),
+            token.map[0],
+        )
+        for i, token in enumerate(tokens)
+        if token.type == "heading_open" and token.level == 0 and token.map
+    ]
+
+
 def markdown_slides(slides: Sequence[str]) -> str:
     """Each markdown text as one ``<section>``."""
     return "\n".join(

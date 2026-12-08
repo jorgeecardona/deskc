@@ -245,7 +245,8 @@ The command gets one event as JSON on stdin:
   Component catalog below).
 - `get_feedback`, `reply_feedback`, `wait_for_feedback`: the choices and notes that people left
   on the board (see Feedback below).
-- `read_document`, `write_document`: pages to read, in markdown or HTML.
+- `read_document`, `write_document`: pages to read, in markdown or HTML. `read_document` can
+  return one part: the text under a heading, or one slide.
 - `add_image`: copy a picture file in for a document.
 - `point_at`: show on the board which card the agent is looking at.
 

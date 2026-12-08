@@ -152,6 +152,8 @@ class Note:
     ``choice`` for a person, ``reply`` and ``handled`` for the agent. ``ref`` is the id of the
     event that a ``reply`` or ``handled`` answers. ``pin`` is the spot a person's note points at.
     ``slide`` is the slide the person was on, counted from 1, for a document shown as slides.
+    ``unfindable`` says the quoted words were not in the page's source when the note was written,
+    as with words in a drawn diagram, so their absence later says nothing.
     """
 
     id: str
@@ -163,10 +165,12 @@ class Note:
     ref: str | None = None
     pin: Pin | None = None
     slide: int | None = None
+    unfindable: bool = False
 
     def as_event(self) -> dict[str, Any]:
         """The note as an agent reads it. ``pin`` and ``slide`` are there only when set."""
         out = asdict(self)
+        del out["unfindable"]
         if self.slide is None:
             del out["slide"]
         if self.pin is None:
@@ -659,17 +663,20 @@ class Project:
 
         False when deskc cannot tell: the page may write its words with a script.
         """
-        quote = note.pin.quote if note.pin else None
-        if not quote or not self.target_exists(note.target):
+        if note.unfindable or not (note.pin and note.pin.quote):
             return False
-        kind, _, rest = note.target.partition("/")
+        return self.target_exists(note.target) and self._has_quote(note.target, note.pin) is False
+
+    def _has_quote(self, target: str, pin: Pin) -> bool | None:
+        """Whether the page's source has the quoted words. None when deskc cannot tell."""
+        kind, _, rest = target.partition("/")
         path = self.doc_path(rest) if kind == "doc" else self.designs / kind / f"{rest}.html"
-        if not path.exists():
-            return False
+        if not pin.quote or not path.exists():
+            return None
         if path.suffix == ".html" and "<script" in path.read_text().lower():
-            return False
+            return None
         page = render_page(path) if kind == "doc" else path.read_text()
-        return "".join(quote.split()) not in page_words(page)
+        return "".join(pin.quote.split()) in page_words(page)
 
     def add_note(  # noqa: PLR0913
         self,
@@ -708,10 +715,11 @@ class Project:
             ref,
             pin,
             slide,
+            pin is not None and self._has_quote(target, pin) is False,
         )
         record = asdict(note)
-        for key in ("pin", "slide"):
-            if record[key] is None:
+        for key in ("pin", "slide", "unfindable"):
+            if record[key] is None or record[key] is False:
                 del record[key]  # an older deskc skips a line with a key it does not know
         line = json.dumps(record, ensure_ascii=False) + "\n"
         self.notes_path.parent.mkdir(parents=True, exist_ok=True)

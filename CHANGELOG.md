@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.45]
+
+- The agent can read one part of a long document: the text under a heading, or one slide.
+- Fix: a comment on words in a diagram was reported as gone after any rewrite.
+- Fix: a link to a heading with its own id, or to the second heading of one name, did nothing.
+
 ## [0.1.44]
 
 - When the agent rewrites a page and the words you commented on are gone, the agent is told.

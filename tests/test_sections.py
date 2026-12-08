@@ -1,0 +1,79 @@
+"""Read one part of a document."""
+
+from pathlib import Path
+
+import pytest
+
+from deskc import mcp_server
+from deskc.sections import part_of
+from deskc.store import Project
+
+PLAN = """# Plan
+
+intro
+
+## The **cost**
+
+ten
+
+```text
+## not a heading
+```
+
+### Detail
+
+more
+
+## The cost
+
+again
+
+## Risks
+none
+"""
+
+
+def test_a_heading_gives_its_text_and_its_subheadings() -> None:
+    part = part_of(PLAN, "the cost", as_html=False, slides=False)
+    assert part.startswith("## The **cost**")
+    assert part.endswith("### Detail\n\nmore")
+
+
+def test_a_second_heading_of_the_same_name_has_a_number() -> None:
+    assert part_of(PLAN, "#the-cost-1", as_html=False, slides=False) == "## The cost\n\nagain"
+
+
+def test_the_last_part_runs_to_the_end() -> None:
+    assert part_of(PLAN, "Risks", as_html=False, slides=False) == "## Risks\nnone"
+
+
+def test_a_wrong_name_lists_the_headings() -> None:
+    with pytest.raises(ValueError, match="Plan; The cost; Detail; The cost; Risks"):
+        part_of(PLAN, "nope", as_html=False, slides=False)
+
+
+def test_html_headings() -> None:
+    page = "<h1>A</h1><h2 id=x>B &amp; <em>C</em></h2><p>one</p><h2>D</h2>"
+    assert part_of(page, "B & C", as_html=True, slides=False) == page[10 : page.index("<h2>D")]
+
+
+@pytest.mark.parametrize(
+    ("body", "as_html", "second"),
+    [
+        ("# A\n\n---\n\n## B\n", False, "## B"),
+        ("<section>A</section><section>B</section>", True, "<section>B</section>"),
+    ],
+)
+def test_one_slide(body: str, *, as_html: bool, second: str) -> None:
+    assert part_of(body, "2", as_html=as_html, slides=True) == second
+    with pytest.raises(ValueError, match="has 2"):
+        part_of(body, "3", as_html=as_html, slides=True)
+
+
+def test_the_tool_reads_one_part(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project("shop", tmp_path)
+    project.write_document("plan", PLAN)
+    monkeypatch.setattr(mcp_server.SESSION, "project", project)
+    monkeypatch.setattr(mcp_server.SESSION, "registration", None)
+    assert mcp_server.read_document("plan", "Risks") == "## Risks\nnone"
+    assert mcp_server.read_document("plan") == PLAN

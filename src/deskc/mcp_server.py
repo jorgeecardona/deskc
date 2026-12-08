@@ -23,6 +23,7 @@ from deskc import __version__, catalog, hub, pages
 from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.reports import can_break, describe, parse_report, version_of
+from deskc.sections import part_of
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
 
 INSTRUCTIONS = """\
@@ -175,10 +176,13 @@ def get_choices() -> list[dict[str, Any]]:
     ]
 
 
-def read_document(slug: str) -> str:
-    """The source of one document: markdown, or HTML."""
+def read_document(slug: str, section: str | None = None) -> str:
+    """The source of one document: markdown, or HTML. ``section`` asks for one part of it."""
     LOG.info("agent read document %s", slug)
     text = SESSION.project.read_document(slug)
+    if section:
+        doc = next(d for d in SESSION.project.load_documents() if d.slug == slug)
+        text = part_of(text, section, as_html=doc.format == "html", slides=doc.slides)
     show(f"doc/{slug}", f"reading {slug}")
     return text
 
@@ -466,8 +470,10 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "read_document",
-            "The markdown of one document.",
-            {"slug": _STR},
+            "The source of one document: markdown or HTML. Pass section to read only one part: "
+            "a heading (the text under it), or a slide number for slides. A wrong name lists the "
+            "headings, so use it to see the outline of a long document.",
+            {"slug": _STR, "section": _STR},
             ("slug",),
             read_document,
             read_only=True,

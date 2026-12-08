@@ -410,7 +410,7 @@ addEventListener("click", (e) => {
   const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#(.*))?$/) || href.match(/^#doc\\/([a-z0-9-]+)$/);
   if (!doc && href.startsWith("#")) {
     const part = findPart(href.slice(1));
-    if (part && !part.id) { e.preventDefault(); part.scrollIntoView(); }
+    if (part && !document.getElementById(href.slice(1))) { e.preventDefault(); part.scrollIntoView(); }
     return;
   }
   e.preventDefault();
@@ -422,8 +422,14 @@ function findPart(name) {
   let id = name;
   try { id = decodeURIComponent(name); } catch { /* keep it as written */ }
   const named = (text) => text.trim().toLowerCase().replace(/[^\\p{L}\\p{N}\\s_-]/gu, "").replace(/\\s/g, "-");
-  return document.getElementById(id)
-    || [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].find((h) => named(h.textContent) === id.toLowerCase());
+  if (!id) return null;
+  const seen = {};  // a second heading of one name is "name-1", as on GitHub
+  const heading = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].find((h) => {
+    const link = named(h.textContent);
+    seen[link] = (seen[link] ?? -1) + 1;
+    return (seen[link] ? `${link}-${seen[link]}` : link) === id.toLowerCase();
+  });
+  return document.getElementById(id) || heading;
 }
 // The board remembers how far a document was read, and sends the page back there.
 let moved = 0;

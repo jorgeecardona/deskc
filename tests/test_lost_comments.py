@@ -44,6 +44,16 @@ def test_a_page_that_writes_with_a_script_is_not_judged(project: Project) -> Non
     assert not project.quote_lost(note)
 
 
+def test_words_the_source_never_had_are_not_judged(project: Project) -> None:
+    project.write_document(
+        "flow", "# Flow\n\n```mermaid\nflowchart TD\n A[Hi<br/>all] --> B\n```\n"
+    )
+    comment(project, "doc/flow", "Hiall")
+    (note,) = project.unhandled()
+    assert not project.quote_lost(note)
+    assert "unfindable" not in project.event(note)
+
+
 def test_slides_are_searched(project: Project) -> None:
     project.write_document("deck", "# One\n\n---\n\nSecond slide\n", slides=True)
     comment(project, "doc/deck", "Second slide")

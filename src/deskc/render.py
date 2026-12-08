@@ -52,6 +52,105 @@ window.deskcReady = (async () => {{
 }})();
 </script>"""
 
+# A large diagram is unreadable at the width of a page. "Zoom" shows it over the whole page: the
+# same drawing, moved and scaled, so pins on it stay where they are. The buttons are outside
+# <body>, so quoted words and pins do not see them. Slides have no buttons.
+MERMAID_ZOOM = """<style>
+[data-deskc-grow]{position:absolute;z-index:5;font:12px system-ui;padding:3px 9px;border:1px solid #c9ced9;
+  border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}
+[data-deskc-grow]:hover{color:#1d2433;border-color:#2f5bea}
+[data-deskc-grow=close]{position:fixed;top:12px;right:12px;z-index:2147483001}
+@media (max-width:560px){[data-deskc-grow]{display:none}}
+/* Room above a diagram for its button, so the button covers no box. */
+@media screen and (min-width:561px){:not(section)>.mermaid{padding-top:28px!important}}
+@media print{[data-deskc-grow]{display:none}}
+@media screen{
+.mermaid[data-deskc-zoom]{position:fixed!important;inset:0;margin:0!important;padding:0!important;
+  z-index:2147483000;background:#fff;overflow:hidden;cursor:grab;touch-action:none}
+.mermaid[data-deskc-zoom] svg{width:100%!important;height:100%!important;max-width:none!important;
+  max-height:none!important;transform-origin:0 0}
+}
+</style>
+<script>
+window.deskcReady.then(() => {
+  if (window.deskcSlides) return;
+  const redraw = () => dispatchEvent(new Event("deskc-drawn"));  // pin markers follow
+  const button = (label, kind) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.setAttribute("data-deskc-grow", kind);
+    document.documentElement.append(b);
+    return b;
+  };
+  const shown = [];
+  let open = null;
+  const place = () => {
+    for (const [el, b] of shown) {
+      if (open?.el === el) continue;
+      const r = el.getBoundingClientRect();
+      b.style.top = `${r.top + scrollY}px`;
+      b.style.left = `${r.right + scrollX - b.offsetWidth}px`;
+    }
+  };
+  const paint = () => {
+    open.el.querySelector("svg").style.transform = `translate(${open.x}px, ${open.y}px) scale(${open.k})`;
+    redraw();
+  };
+  const close = () => {
+    if (!open) return;
+    open.el.querySelector("svg").style.transform = "";
+    open.el.removeAttribute("data-deskc-zoom");
+    open.shut.remove();
+    open = null;
+    place();
+    redraw();
+  };
+  const grow = (el) => {
+    close();
+    el.setAttribute("data-deskc-zoom", "");
+    open = { el, x: 0, y: 0, k: 1, drag: null, shut: button("Close zoom (Esc)", "close") };
+    open.shut.onclick = close;
+    redraw();
+  };
+  for (const el of document.querySelectorAll(".mermaid")) {
+    if (!el.querySelector("svg")) continue;
+    const b = button("Zoom", "open");
+    b.onclick = () => grow(el);
+    shown.push([el, b]);
+    // The wheel zooms at the pointer, a drag moves.
+    el.addEventListener("wheel", (e) => {
+      if (open?.el !== el) return;
+      e.preventDefault();
+      const k = Math.min(20, Math.max(0.5, open.k * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.03 : 0.002))));
+      open.x = e.clientX - (e.clientX - open.x) * (k / open.k);
+      open.y = e.clientY - (e.clientY - open.y) * (k / open.k);
+      open.k = k;
+      paint();
+    }, { passive: false });
+    el.addEventListener("pointerdown", (e) => {
+      if (open?.el !== el || e.button !== 0) return;
+      e.preventDefault();
+      open.drag = { x: e.clientX - open.x, y: e.clientY - open.y };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (open?.el !== el || !open.drag) return;
+      open.x = e.clientX - open.drag.x;
+      open.y = e.clientY - open.drag.y;
+      paint();
+    });
+    el.addEventListener("pointerup", () => { if (open) open.drag = null; });
+  }
+  // Escape closes the zoom before the board hears of it.
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !open) return;
+    e.stopImmediatePropagation();
+    close();
+  }, true);
+  new ResizeObserver(place).observe(document.body);
+});
+</script>"""
+
 # For the documents and slides deskc lays out itself.
 MARKDOWN_CSS = """
 .task-list-item{list-style:none} .task-list-item input{margin:0 .5em 0 -1.4em}

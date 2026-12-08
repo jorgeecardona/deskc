@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.38]
+
+- **Zoom** on a diagram in a document: the wheel zooms, a drag moves it, Esc closes.
+- Fixed: a pin's number no longer blocks clicks on what is under it.
+
 ## [0.1.37]
 
 - The agent is also told when a design option's page has a script error, a broken diagram or a

@@ -154,6 +154,7 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 
 - Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
 - A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
+- **Zoom** on a diagram shows it over the whole page: the wheel zooms, a drag moves, Esc closes.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.

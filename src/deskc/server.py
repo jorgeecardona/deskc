@@ -38,7 +38,13 @@ from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
-from deskc.render import MERMAID_FILE, MERMAID_RUNNER, MERMAID_URL, has_mermaid
+from deskc.render import (
+    MERMAID_FILE,
+    MERMAID_RUNNER,
+    MERMAID_URL,
+    MERMAID_ZOOM,
+    has_mermaid,
+)
 from deskc.reports import PageReport, parse_report, version_of, with_report
 from deskc.store import (
     ASSET_FILE,
@@ -301,20 +307,24 @@ const draw = () => {
   if (!all.length) return;
   layer = document.createElement("div");
   layer.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647";
+  const zoomed = document.querySelector("[data-deskc-zoom]");
   for (const p of all) {
-    let r = null, ex = p.ex, ey = p.ey;
+    let r = null, ex = p.ex, ey = p.ey, at = null;
     if (p.quote) {
       r = p.range?.getClientRects()[0];
+      at = p.range?.commonAncestorContainer;
       ex = 0; ey = 0;
     } else {
       let el = null;
       try { el = p.selector && document.querySelector(p.selector); } catch { el = null; }
       if (el && (label(el) || null) === (p.text || null)) r = el.getBoundingClientRect();
+      at = el;
     }
     if (!r || (!r.width && !r.height)) continue;  // gone, or on a slide that is not shown
+    if (zoomed && !zoomed.contains(at)) continue;  // behind the zoomed diagram
     const m = document.createElement("div");
     m.textContent = p.n;
-    m.style.cssText = "all:initial;position:fixed;width:22px;height:22px;border-radius:50%;background:#d9480f;color:#fff;"
+    m.style.cssText = "all:initial;pointer-events:none;position:fixed;width:22px;height:22px;border-radius:50%;background:#d9480f;color:#fff;"
       + "border:2px solid #fff;box-shadow:0 1px 4px #0006;font:700 12px/22px system-ui;text-align:center;"
       + `transform:translate(${p.quote ? "-90%,-90%" : "-50%,-50%"});`
       + `left:${r.left + ex * r.width}px;top:${r.top + ey * r.height}px`;
@@ -433,7 +443,7 @@ def changes_script(project: Project, slug: str, page: str) -> str:
 
 def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge at the end, and mermaid when it has a diagram."""
-    return page + PAGE_BRIDGE + (MERMAID_RUNNER if has_mermaid(page) else "")
+    return page + PAGE_BRIDGE + (MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else "")
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:

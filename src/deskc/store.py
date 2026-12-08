@@ -226,7 +226,7 @@ class Document:
     """A page to read. ``format`` is ``markdown`` or ``html``.
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
-    shown one slide at a time.
+    shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
     """
 
     slug: str
@@ -236,6 +236,7 @@ class Document:
     format: str = "markdown"
     changed: bool = False
     slides: bool = False
+    updated: float = 0
 
 
 def check_name(kind: str, value: str) -> str:
@@ -335,7 +336,10 @@ def load_document(path: Path) -> Document:
         kind = "markdown"
     title = meta.get("title", first or path.stem)
     slides = bool(meta.get("slides"))
-    return Document(path.stem, title, meta.get("x"), meta.get("y"), kind, slides=slides)
+    updated = path.stat().st_mtime
+    return Document(
+        path.stem, title, meta.get("x"), meta.get("y"), kind, slides=slides, updated=updated
+    )
 
 
 PAGE = (
@@ -871,11 +875,17 @@ class Project:
         self.write_document(slug, body.replace(find, replace, 1), as_html=path.suffix == ".html")
 
     def move_document(self, slug: str, x: int, y: int) -> None:
-        """Write the canvas position of a document into its file."""
+        """Write the canvas position of a document into its file.
+
+        Moving a card is not an update of the document, so the file keeps its time. It is one
+        millisecond later, so that open pages still see that the file changed.
+        """
         path = self.doc_path(slug)
         meta, body = split_document(path)
         meta["x"], meta["y"] = x, y
+        before = path.stat().st_mtime
         write_atomic(path, join_document(path, meta, body))
+        os.utime(path, (before + 0.001, before + 0.001))
 
     def render_document(self, slug: str) -> str:
         """Return a document as a full HTML page.

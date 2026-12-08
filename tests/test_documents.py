@@ -1,5 +1,6 @@
 """A document is a page to read: markdown or HTML, with notes and pins."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -154,3 +155,13 @@ def test_only_pictures_are_copied_in(project: Project, tmp_path: Path) -> None:
         project.add_image("brief", secret)
     with pytest.raises(ValueError, match="lowercase"):
         project.add_image("../x", secret)
+
+
+def test_moving_a_card_does_not_make_a_document_newer(project: Project) -> None:
+    project.write_document("plan", "# Plan")
+    path = project.doc_path("plan")
+    os.utime(path, (1_000_000.0, 1_000_000.0))
+    project.move_document("plan", 5, 6)
+    (doc,) = project.load_documents()
+    assert 1_000_000 < doc.updated < 1_000_001
+    assert path.stat().st_mtime != 1_000_000.0

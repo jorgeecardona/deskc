@@ -26,6 +26,7 @@
   body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
   #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
+  #side-find { width:100%; font:inherit; padding:4px 8px; margin-bottom:4px; border:1px solid var(--line); border-radius:6px; }
   #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
                 color:var(--ink); background:none; }
   #side .item:hover { background:#eef1f8; color:var(--ink); }
@@ -126,7 +127,12 @@
   <button id="fit">Fit</button>
   <span id="live" class="off">connecting</span>
 </header>
-<nav id="side"></nav>
+<nav id="side">
+  <div id="side-top"></div>
+  <h2 id="side-count"></h2>
+  <input id="side-find" type="search" placeholder="Find a document" aria-label="Find a document" hidden>
+  <div id="side-docs"></div>
+</nav>
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
@@ -1065,8 +1071,41 @@ function sideButton(label, sub, onclick) {
   return b;
 }
 
+// When a document last changed, short: the time today, else the day.
+function when(seconds) {
+  const at = new Date(seconds * 1000);
+  return at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : at.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+// The newest document first. A press reads it; its card is behind, for when it is closed.
+function renderDocList() {
+  const find = document.getElementById("side-find");
+  find.hidden = docs.length < 4;
+  const words = find.hidden ? "" : find.value.trim().toLowerCase();
+  const found = docs.filter(d => `${d.title} ${d.slug}`.toLowerCase().includes(words))
+    .sort((a, b) => b.updated - a.updated);
+  const items = found.map(doc => sideButton(doc.title,
+    [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : ""].filter(Boolean).join(" · "),
+    () => { focusOn(["doc/" + doc.slug]); openOverlay("doc", doc.slug); }));
+  if (!items.length) {
+    const none = document.createElement("div");
+    none.className = "empty"; none.textContent = docs.length ? "No match." : "None yet.";
+    items.push(none);
+  }
+  document.getElementById("side-count").textContent = `Documents (${docs.length})`;
+  const rest = [];
+  if (shots.length) {
+    const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; rest.push(sh);
+    for (const shot of shots) rest.push(sideButton(shotTime(shot), shot.file, () => focusOn(["shot/" + shot.id])));
+  }
+  document.getElementById("side-docs").replaceChildren(...items, ...rest);
+}
+document.getElementById("side-find").addEventListener("input", renderDocList);
+
+// The search box stays in place while the lists around it are drawn again, so typing is not cut off.
 function renderSide() {
-  const side = document.getElementById("side");
   const parts = [];
   const agents = [...users.values()].filter(u => u.agent);
   if (agents.length) {
@@ -1096,14 +1135,8 @@ function renderSide() {
     }
     parts.push(row);
   }
-  const th = document.createElement("h2"); th.textContent = `Documents (${docs.length})`; parts.push(th);
-  if (!docs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
-  for (const doc of docs) parts.push(sideButton(doc.title, doc.slug + (doc.format === "html" ? ".html" : ".md"), () => focusOn(["doc/" + doc.slug])));
-  if (shots.length) {
-    const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; parts.push(sh);
-    for (const shot of shots) parts.push(sideButton(shotTime(shot), shot.file, () => focusOn(["shot/" + shot.id])));
-  }
-  side.replaceChildren(...parts);
+  document.getElementById("side-top").replaceChildren(...parts);
+  renderDocList();
 }
 document.getElementById("toggle-side").onclick = () => document.body.classList.toggle("side-closed");
 

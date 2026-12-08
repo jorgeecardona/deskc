@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.39]
+
+- The Contents list shows the newest document first, with when it changed. A press opens it, and
+  with four or more there is a search box.
+
 ## [0.1.38]
 
 - **Zoom** on a diagram in a document: the wheel zooms, a drag moves it, Esc closes.

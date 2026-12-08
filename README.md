@@ -158,6 +158,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
+- The **Contents** list has the newest document first. Press one to read it. With four or more
+  documents there is a box to find one by name.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
 - The agent can change one part (`patch_document`) without sending the whole document.

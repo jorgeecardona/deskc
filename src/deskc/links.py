@@ -38,7 +38,8 @@ class _Page(HTMLParser):
             self.links.append(values["href"])
         if tag in HEADINGS:
             self._title = []
-        self.scripted = self.scripted or tag == "script"
+        drawn = tag == "pre" and "react" in values.get("class", "").split()
+        self.scripted = self.scripted or tag == "script" or drawn
 
     def handle_endtag(self, tag: str) -> None:
         if tag in HEADINGS and self._title is not None:

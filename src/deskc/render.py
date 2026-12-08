@@ -194,11 +194,11 @@ MARKDOWN_CSS = """
 
 
 def _highlight(code: str, language: str, attrs: str) -> str:
-    """A mermaid block as the element the runner draws. "" leaves other code to the default."""
+    """A mermaid or react block as the element a runner draws. "" leaves other code as it is."""
     del attrs
-    if language != "mermaid":
+    if language not in ("mermaid", "react"):
         return ""
-    return f'<pre class="mermaid">{html.escape(code)}</pre>'
+    return f'<pre class="{language}">{html.escape(code)}</pre>'
 
 
 _MARKDOWN = MarkdownIt("commonmark", {"html": False, "highlight": _highlight}).use(gfm_plugin)

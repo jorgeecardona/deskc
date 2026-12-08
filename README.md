@@ -174,6 +174,28 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   or a heading that is not there.
 - **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.
 
+### React
+
+A `react` block shows a live component. Export it as the default, and size it with `width`:
+
+````markdown
+```react
+import { useState } from "react";
+
+export default function Counter({ width }) {
+  const [n, setN] = useState(0);
+  return <button style={{ width }} onClick={() => setN(n + 1)}>Pressed {n} times</button>;
+}
+```
+````
+
+- Imports: `react`, `react-dom`, these `@visx` packages: `axis`, `curve`, `event`, `gradient`,
+  `grid`, `group`, `heatmap`, `hierarchy`, `legend`, `scale`, `shape`, `text`, `tooltip`,
+  `xychart`, and `d3-array`, `d3-format`, `d3-time-format`. Nothing else, and nothing is fetched.
+- JSX and TypeScript both work. Each block is on its own.
+- In an HTML document or a design option, write `<script type="text/react">` instead.
+- A block that fails shows its error, and the agent is told.
+
 ### Slides
 
 Ask the agent for slides. They are a document that shows one slide at a time.

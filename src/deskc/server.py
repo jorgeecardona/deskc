@@ -38,6 +38,7 @@ from deskc import __version__, catalog, hub
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
+from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
 from deskc.render import (
     MERMAID_FILE,
     MERMAID_RUNNER,
@@ -62,6 +63,7 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
 SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
+VENDORED = {MERMAID_URL: MERMAID_FILE, REACT_URL: REACT_FILE}  # served by exact name only
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
@@ -485,8 +487,9 @@ def changes_script(project: Project, slug: str, page: str) -> str:
 
 
 def with_page_bridge(page: str) -> str:
-    """Return ``page`` with the page bridge at the end, and mermaid when it has a diagram."""
-    return page + PAGE_BRIDGE + (MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else "")
+    """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
+    diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
+    return page + PAGE_BRIDGE + diagrams + (REACT_RUNNER if has_react(page) else "")
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:
@@ -710,13 +713,13 @@ class Handler(BaseHTTPRequestHandler):
             wanted = parse_qs(urlsplit(self.path).query).get("target", [""])[0]
             report = board.reports.get(wanted)
             self._json(200, {"pages": board.feed.count(), "report": report and asdict(report)})
-        elif path == MERMAID_URL:
+        elif path in VENDORED:
             # The name holds the version, so a browser can keep it.
             headers = {
                 "Cache-Control": "max-age=31536000, immutable",
                 "X-Content-Type-Options": "nosniff",
             }
-            self._send(200, MERMAID_FILE.read_bytes(), "text/javascript; charset=utf-8", headers)
+            self._send(200, VENDORED[path].read_bytes(), "text/javascript; charset=utf-8", headers)
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:

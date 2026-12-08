@@ -11,9 +11,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, cast
 
+from deskc.react import has_react
 from deskc.render import has_mermaid
 
-KINDS = ("diagram", "script", "image", "slide")
+KINDS = ("diagram", "react", "script", "image", "slide")
 MAX_PROBLEMS = 10
 MAX_MESSAGE = 300
 
@@ -34,6 +35,10 @@ addEventListener("load", async () => {
   document.querySelectorAll(".mermaid").forEach((el, i) => {
     const why = el.getAttribute("data-deskc-broken");
     if (why) problems.push({ kind: "diagram", number: i + 1, message: why });
+  });
+  document.querySelectorAll(".deskc-react").forEach((el, i) => {
+    const why = el.getAttribute("data-deskc-broken");
+    if (why) problems.push({ kind: "react", number: i + 1, message: why });
   });
   document.querySelectorAll("section[data-deskc-slide]").forEach((s, i) => {
     const shown = s.hasAttribute("data-deskc-current");
@@ -81,7 +86,7 @@ def version_of(body: str) -> str:
 
 def can_break(page: str) -> bool:
     """Whether a rendered document has anything a report could say something about."""
-    return has_mermaid(page) or "<script" in page or "<img" in page
+    return has_mermaid(page) or has_react(page) or "<script" in page or "<img" in page
 
 
 def with_report(page: str, version: str) -> str:

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.48]
+
+- A ```` ```react ```` block in a document shows a live React component, with visx and parts of
+  d3. In HTML pages and design options, use `<script type="text/react">`.
+
 ## [0.1.47]
 
 - Bar, line and pie charts in a `mermaid` block use clear colours instead of very pale ones.

@@ -1,0 +1,72 @@
+"""React components in a page: a ``react`` block of markdown, or ``text/react`` script in HTML.
+
+The page compiles the block itself. React, visx and a few d3 modules come from one vendored
+file, built by ``scripts/vendor-react``. Nothing is fetched from outside.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+REACT_FILE = Path(__file__).parent / "static" / "vendor" / "react-19.3.1-visx-4.0.0.min.js"
+REACT_URL = f"/vendor/{REACT_FILE.name}"
+REACT_BLOCK = re.compile(
+    r"""<pre[^>]*\bclass=["']?(?:[^"'>]*\s)?react(?=["'\s>])|<script[^>]*\btype=["']?text/react\b""",
+    re.IGNORECASE,
+)
+
+REACT_RUNNER = f"""<script src="{REACT_URL}"></script>
+<style>
+.deskc-react{{margin:16px 0;overflow-x:auto}}
+.deskc-react[data-deskc-broken]{{text-align:left;background:#fdf1f0;padding:10px}}
+.deskc-react[data-deskc-broken]::before{{content:"React error: " attr(data-deskc-broken);
+  display:block;color:#b3261e;font:13px/1.4 system-ui;white-space:pre-wrap}}
+</style>
+<script>
+// After the diagrams, so that print, pins and the report wait for both.
+window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
+  const kit = window.deskcReact;
+  if (!kit) return;
+  const React = kit.modules.react;
+  const need = (name) => {{
+    if (Object.hasOwn(kit.modules, name)) return kit.modules[name];
+    const all = Object.keys(kit.modules);  // short, so that the report to the agent has them all
+    const visx = all.filter((m) => m.startsWith("@visx/")).map((m) => m.slice(6));
+    throw new Error(`cannot import "${{name}}". You can import ${{all.filter((m) => !m.startsWith("@visx/")).join(", ")}}`
+      + ` and @visx/ ${{visx.join(", ")}}`);
+  }};
+  let n = 0;
+  for (const source of document.querySelectorAll('pre.react, script[type="text/react"]')) {{
+    const mount = document.createElement("div");
+    mount.className = "deskc-react";
+    if (source.closest("head")) document.body.append(mount);
+    else source.replaceWith(mount);
+    const broke = (error) =>
+      mount.setAttribute("data-deskc-broken", String(error?.message || error).slice(0, 300));
+    try {{
+      const {{ code }} = kit.transform(source.textContent,
+        {{ transforms: ["jsx", "typescript", "imports"], jsxRuntime: "automatic", production: true }});
+      const module = {{ exports: {{}} }};
+      new Function("require", "module", "exports", "React", `${{code}}\\n//# sourceURL=react-block-${{++n}}.js`)(
+        need, module, module.exports, React);
+      const Component = module.exports.default;
+      if (!Component) throw new Error("the block has no `export default` component");
+      // A slide that is not shown has no width yet.
+      const width = mount.clientWidth || (mount.closest("section") ? 1100 : 720);
+      const root = kit.modules["react-dom/client"].createRoot(mount,
+        {{ onUncaughtError: broke, onCaughtError: broke }});
+      kit.modules["react-dom"].flushSync(() => root.render(React.createElement(Component, {{ width }})));
+    }} catch (error) {{
+      broke(error);
+    }}
+  }}
+  await new Promise((done) => setTimeout(done, 50));  // effects, and an error from one
+  dispatchEvent(new Event("deskc-drawn"));
+}});
+</script>"""
+
+
+def has_react(page: str) -> bool:
+    """Whether a page has a React block to run."""
+    return REACT_BLOCK.search(page) is not None

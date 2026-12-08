@@ -46,6 +46,13 @@ A shared board of design options and documents. People watch it live in a browse
   [words](other-slug.md): a large piece of work can be several linked documents. The tools that write a document or an
   option say what the page could not draw (a broken diagram, a script error, a slide that is too
   long): fix it.
+- For something interactive or a rich chart, write a ```react block in markdown (in html, also in
+  an option: <script type="text/react">). Write one component, `export default` it, and use
+  ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
+  legend, scale, shape, text, tooltip, xychart), d3-array, d3-format, d3-time-format. Nothing else
+  can be imported and nothing is fetched: put the data in the block. Each block is on its own. The
+  component gets a `width` prop in pixels: size charts with it, not with ParentSize. Do not animate
+  (use LineSeries and BarSeries, not the Animated ones): a PDF is printed at once.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.

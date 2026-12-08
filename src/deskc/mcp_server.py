@@ -39,7 +39,8 @@ A shared board of design options and documents. People watch it live in a browse
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one
   <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
   Use propose_option only when the person has something to choose. Change a part of a document
-  with patch_document instead of sending it all again. The tools that write a document or an
+  with patch_document instead of sending it all again. Link one document to another with
+  [words](other-slug.md): a large piece of work can be several linked documents. The tools that write a document or an
   option say what the page could not draw (a broken diagram, a script error, a slide that is too
   long): fix it.
 - Options of one design share CSS: write it once with write_design_css and link it from each

@@ -71,6 +71,9 @@
   .frame iframe { transform-origin:0 0; }
   #overlay { position:fixed; inset:48px 0 0 0; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
+  #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:#fff7e0; border-top:1px solid var(--line); font-size:13px; }
+  #ov-link[hidden] { display:none; }
+  #ov-link span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #ov-foot { background:#fff; border-top:1px solid var(--line); padding:8px 14px; }
   #ov-thread { max-height:110px; overflow:auto; font-size:13px; margin-bottom:6px; }
   #ov-thread .ev { margin:2px 0; }
@@ -136,9 +139,10 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-choose">Choose</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-close">Close (Esc)</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-close">Close (Esc)</button>
   </div>
   <div id="ov-body"></div>
+  <div id="ov-link" hidden><span></span><a target="_blank" rel="noopener noreferrer">Open in a new tab</a><button>Dismiss</button></div>
   <div id="ov-foot">
     <div id="ov-thread"></div>
     <div id="ov-compose">
@@ -830,6 +834,8 @@ function shotView(shot) {
 
 function openOverlay(slug, optionId) {
   if (overlay.design) closeOverlay();
+  trail = [];
+  showBack();
   overlay.design = slug;
   overlay.current = optionId;
   overlay.slide = 1;
@@ -848,6 +854,7 @@ async function markRead(slug) {
 function closeOverlay() {
   const read = overlay.design === "doc" ? overlay.current : null;
   cancelPin();
+  dropLink();
   overlay.design = null;
   if (read) markRead(read);
   overlay.frames.clear();
@@ -1041,6 +1048,52 @@ window.addEventListener("message", (e) => {
   if (reported.get(target) === JSON.stringify(body)) return;
   reported.set(target, JSON.stringify(body));
   post("/api/report", body);
+});
+
+// ---------- links inside a document ----------
+const linkBar = document.getElementById("ov-link");
+const backButton = document.getElementById("ov-back");
+let trail = [];   // the documents a person came through by their links, oldest first
+
+function showBack() {
+  const from = docs.find(d => d.slug === trail.at(-1));
+  backButton.hidden = !from;
+  backButton.textContent = from ? `Back to ${from.title.slice(0, 40)}` : "";
+}
+function followLink(slug) {
+  const here = overlay.design === "doc" ? overlay.current : null;
+  const next = here ? [...trail, here] : [];
+  openOverlay("doc", slug);
+  trail = next;
+  showBack();
+}
+backButton.onclick = () => {
+  const rest = trail.slice(0, -1);
+  openOverlay("doc", trail.at(-1));
+  trail = rest;
+  showBack();
+};
+// An outside address is shown, and the person opens it: a page cannot open one by itself.
+function offerLink(text, href) {
+  linkBar.querySelector("span").textContent = text;
+  const a = linkBar.querySelector("a");
+  a.hidden = !href;
+  if (href) a.href = href;
+  linkBar.hidden = false;
+  layoutOverlay();
+}
+const dropLink = () => { linkBar.hidden = true; };
+linkBar.querySelector("button").onclick = () => { dropLink(); layoutOverlay(); };
+linkBar.querySelector("a").onclick = () => { setTimeout(dropLink, 0); };
+window.addEventListener("message", (e) => {
+  const kind = e.data?.deskc;
+  if (kind !== "open" && kind !== "link") return;
+  const from = targetOfFrame(e.source);
+  if (!from?.startsWith("doc/")) return;
+  if (kind === "open" && docs.some(d => d.slug === e.data.slug)) return followLink(e.data.slug);
+  if (!overlay.design) openOverlay("doc", from.slice(4));
+  if (kind === "open") offerLink(`There is no document "${String(e.data.slug).slice(0, 60)}" on this board.`);
+  else if (/^(https?|mailto):/i.test(e.data.href)) offerLink(e.data.href, e.data.href);
 });
 
 // ---------- contents list ----------

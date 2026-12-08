@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.41]
+
+- Links between documents: `[words](other-name.md)` opens that document, with a **Back** button.
+- Fixed: a link to an outside address no longer loads over the document. The board shows the
+  address and you open it in a new tab.
+
 ## [0.1.40]
 
 - Fixed: the **Zoom** button shows only in the full-size view, closing it keeps your place, and

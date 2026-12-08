@@ -401,6 +401,18 @@ addEventListener("deskc-drawn", () => {
 addEventListener("deskc-moved", draw);
 addEventListener("scroll", draw, true);
 addEventListener("resize", draw);
+// A link in a document must not load over the document. Another document opens on the board, and
+// an outside address is offered by the board. A link to a part of this page works as always.
+addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[href]");
+  if (!a || !window.deskcDocument || parent === window || e.defaultPrevented) return;
+  const href = a.getAttribute("href") || "";
+  const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#.*)?$/) || href.match(/^#doc\\/([a-z0-9-]+)$/);
+  if (!doc && href.startsWith("#")) return;
+  e.preventDefault();
+  if (doc) parent.postMessage({ deskc: "open", slug: doc[1] }, "*");
+  else parent.postMessage({ deskc: "link", href: String(a.href.baseVal ?? a.href) }, "*");
+});
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
 addEventListener("message", (e) => {
   const m = e.data;

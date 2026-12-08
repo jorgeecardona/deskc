@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.46]
+
+- The agent is told when a document links to a document or a heading that is not there.
+- Fix: reading one part of a document could return the wrong lines (slides, `C` next to `C++`).
+
 ## [0.1.45]
 
 - The agent can read one part of a long document: the text under a heading, or one slide.

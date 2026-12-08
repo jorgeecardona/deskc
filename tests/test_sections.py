@@ -70,6 +70,30 @@ def test_one_slide(body: str, *, as_html: bool, second: str) -> None:
         part_of(body, "3", as_html=as_html, slides=True)
 
 
+def test_a_slide_break_is_not_a_heading() -> None:
+    deck = "# One\n## Sub\nx\nlast\n---\n# Two\n"
+    assert part_of(deck, "Sub", as_html=False, slides=True) == "## Sub\nx\nlast"
+    with pytest.raises(ValueError, match="One; Sub; Two"):
+        part_of(deck, "last", as_html=False, slides=True)
+
+
+def test_the_exact_title_wins() -> None:
+    body = "## C++\n\none\n\n## C\n\ntwo"
+    assert part_of(body, "C", as_html=False, slides=False) == "## C\n\ntwo"
+
+
+def test_a_line_separator_inside_a_line_moves_nothing() -> None:
+    body = "# A\nfoo\u2028bar\n## B\ntext"
+    assert part_of(body, "B", as_html=False, slides=False) == "## B\ntext"
+
+
+def test_html_ids_and_comments() -> None:
+    page = '<!-- <h2>Old</h2> --><h2 id="x">New</h2><p>a</p>'
+    assert part_of(page, "x", as_html=True, slides=False) == page[page.index("<h2 id") :]
+    with pytest.raises(ValueError, match=r"The headings: New$"):
+        part_of(page, "Old", as_html=True, slides=False)
+
+
 def test_the_tool_reads_one_part(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project = Project("shop", tmp_path)
     project.write_document("plan", PLAN)

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from deskc import __version__, catalog, hub, pages
+from deskc.links import broken_links
 from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.reports import can_break, describe, parse_report, version_of
@@ -211,11 +212,27 @@ NO_PAGE_SECONDS = 3.0  # how long it waits for a board page to open
 
 
 def _document_check(slug: str) -> str:
-    lost = _lost_comments(f"doc/{slug}")
+    lost = _broken_links(slug) + _lost_comments(f"doc/{slug}")
     if SESSION.registration is None:
         return lost
     page = SESSION.project.render_document(slug)
     return lost + _page_check(f"doc/{slug}", SESSION.project.read_document(slug), page)
+
+
+def _broken_links(slug: str) -> str:
+    project = SESSION.project
+
+    def other(name: str) -> str | None:
+        known = project.target_exists(f"doc/{name}")
+        return project.render_document(name) if known else None
+
+    broken = broken_links(project.render_document(slug), other)
+    if not broken:
+        return ""
+    return (
+        f"\nLinks that go nowhere: {', '.join(broken)}. A document you have not written yet "
+        "is fine; write it or fix the link."
+    )
 
 
 def _lost_comments(target: str) -> str:

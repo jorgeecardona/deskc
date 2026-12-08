@@ -6,6 +6,7 @@ A slide is a ``<section>``. In markdown, a line that is only ``---`` starts the 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from deskc.render import MARKDOWN_CSS
 
@@ -13,11 +14,11 @@ FENCE = re.compile(r"^(`{3,}|~{3,})")
 SECTION = re.compile(r"<section[\s>]", re.IGNORECASE)
 
 
-def split_slides(body: str) -> list[str]:
-    """The markdown of each slide. ``---`` inside a code block does not split; empty ones drop."""
-    slides: list[list[str]] = [[]]
+def slide_breaks(lines: Sequence[str]) -> list[int]:
+    """The lines that end a slide: ``---`` outside a code block."""
+    breaks: list[int] = []
     fence = ""
-    for line in body.splitlines():
+    for number, line in enumerate(lines):
         found = FENCE.match(line)
         if fence:
             if found and found[1].startswith(fence) and not line[len(found[1]) :].strip():
@@ -25,10 +26,16 @@ def split_slides(body: str) -> list[str]:
         elif found:
             fence = found[1]
         elif line.rstrip() == "---":
-            slides.append([])
-            continue
-        slides[-1].append(line)
-    texts = ("\n".join(lines).strip("\n") for lines in slides)
+            breaks.append(number)
+    return breaks
+
+
+def split_slides(body: str) -> list[str]:
+    """The markdown of each slide. ``---`` inside a code block does not split; empty ones drop."""
+    lines = body.splitlines()
+    ends = [*slide_breaks(lines), len(lines)]
+    starts = [0, *(end + 1 for end in ends[:-1])]
+    texts = ("\n".join(lines[a:b]).strip("\n") for a, b in zip(starts, ends, strict=True))
     return [text for text in texts if text.strip()]
 
 

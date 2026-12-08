@@ -166,6 +166,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - With the board open, the agent is told about a broken diagram, a script error or a slide that is
   too long, right after it writes. The same for HTML design options.
 - A long document lists its headings beside the text when the window is wide enough.
+- Your browser remembers where you were: the view of the board, how far you read a document, and
+  the slide you were on.
 - Link one document to another with `[words](other-name.md)`. **Back** returns. An outside address
   is shown at the bottom, and you choose to open it.
 - **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.

@@ -404,19 +404,43 @@ addEventListener("resize", draw);
 // A link in a document must not load over the document. Another document opens on the board, and
 // an outside address is offered by the board. A link to a part of this page works as always.
 addEventListener("click", (e) => {
-  const a = e.target.closest?.("a[href]");
-  if (!a || !window.deskcDocument || parent === window || e.defaultPrevented) return;
-  const href = a.getAttribute("href") || "";
-  const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#.*)?$/) || href.match(/^#doc\\/([a-z0-9-]+)$/);
-  if (!doc && href.startsWith("#")) return;
+  const a = e.target.closest?.("a");
+  const href = a?.getAttribute("href") ?? a?.getAttribute("xlink:href");  // a link in a diagram
+  if (href == null || !window.deskcDocument || parent === window || e.defaultPrevented) return;
+  const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#(.*))?$/) || href.match(/^#doc\\/([a-z0-9-]+)$/);
+  if (!doc && href.startsWith("#")) {
+    const part = findPart(href.slice(1));
+    if (part && !part.id) { e.preventDefault(); part.scrollIntoView(); }
+    return;
+  }
   e.preventDefault();
-  if (doc) parent.postMessage({ deskc: "open", slug: doc[1] }, "*");
-  else parent.postMessage({ deskc: "link", href: String(a.href.baseVal ?? a.href) }, "*");
+  if (doc) parent.postMessage({ deskc: "open", slug: doc[1], part: doc[2] || "" }, "*");
+  else parent.postMessage({ deskc: "link", href: String(a.href?.baseVal ?? a.href ?? href) }, "*");
 });
+// A part of a page: an element with that id, or the heading GitHub would name like that.
+function findPart(name) {
+  let id = name;
+  try { id = decodeURIComponent(name); } catch { /* keep it as written */ }
+  const named = (text) => text.trim().toLowerCase().replace(/[^\\p{L}\\p{N}\\s_-]/gu, "").replace(/\\s/g, "-");
+  return document.getElementById(id)
+    || [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].find((h) => named(h.textContent) === id.toLowerCase());
+}
+// The board remembers how far a document was read, and sends the page back there.
+let moved = 0;
+addEventListener("scroll", () => {
+  if (!window.deskcDocument || window.deskcSlides) return;
+  clearTimeout(moved);
+  moved = setTimeout(() => parent.postMessage({ deskc: "at", y: Math.round(scrollY) }, "*"), 200);
+}, { passive: true });
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
 addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== parent || !m) return;
+  if (m.deskc === "goto") Promise.resolve(window.deskcReady).then(() => {  // after diagrams
+    const part = m.part && findPart(m.part);
+    if (part) part.scrollIntoView();
+    else if (m.y > 0) scrollTo(0, m.y);
+  });
   if (m.deskc === "pin-mode") { pinning = m.on; document.documentElement.style.cursor = m.on ? "crosshair" : ""; }
   if (m.deskc === "pins") {
     if (draft?.quote && !m.draft) getSelection().removeAllRanges();

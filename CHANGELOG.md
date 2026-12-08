@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.43]
+
+- The board opens where you left it: the same view, the same place in a document, the same slide.
+  A document the agent rewrites while you read it no longer jumps to the top.
+- A link to a heading works, in the same document (`#setup-steps`) and in another one
+  (`guide.md#setup-steps`).
+- Fix: only your press can change the document on screen. A page can no longer do it by script.
+- Fix: the bar for an outside link shows the site first.
+
 ## [0.1.42]
 
 - Fixed: pin numbers sat too high in a document with a diagram, until you scrolled.

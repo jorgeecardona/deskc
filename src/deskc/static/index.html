@@ -236,8 +236,33 @@ function cardSize(c) {
 }
 const defaultPos = (i, j) => ({ x: 40 + j * 460, y: 70 + i * 470 });
 
+// Where the person was, kept in this browser. Each board has its own address, so its own store.
+function remember(key, value) {
+  try { localStorage.setItem(`deskc.${key}`, JSON.stringify(value)); } catch { /* no storage */ }
+}
+function recall(key) {
+  try { return JSON.parse(localStorage.getItem(`deskc.${key}`)); } catch { return null; }
+}
+const lastView = recall("view");   // read before the first draw saves the starting view
+let viewTimer = 0;
+
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => remember("view", view), 300);
+}
+
+// The view the person left, unless it would now show no card.
+function restoreView() {
+  if (!(lastView?.z > 0)) return fit();
+  const { width, height } = viewport.getBoundingClientRect();
+  const seen = [...cards.values()].some((c) => {
+    const left = c.x * lastView.z + lastView.x, top = c.y * lastView.z + lastView.y, s = cardSize(c);
+    return left < width && top < height && left + s.w * lastView.z > 0 && top + s.h * lastView.z > 0;
+  });
+  if (!seen) return fit();
+  Object.assign(view, { x: lastView.x, y: lastView.y, z: lastView.z });
+  applyView();
 }
 
 function toWorld(clientX, clientY) {
@@ -838,7 +863,7 @@ function openOverlay(slug, optionId) {
   showBack();
   overlay.design = slug;
   overlay.current = optionId;
-  overlay.slide = 1;
+  overlay.slide = (slug === "doc" && recall(`slide.${optionId}`)) || 1;
   ovEl.hidden = false;
   buildOverlay();
 }
@@ -1013,10 +1038,20 @@ window.addEventListener("message", (e) => {
   if (!ours || !e.data) return;
   const current = currentFrame()?.contentWindow === e.source;
   if (e.data.deskc === "key" && e.data.key === "Escape") escapeOverlay();
-  else if (e.data.deskc === "ready" && current) { if (isDeck()) showSlide({ n: overlay.slide }); drawPins(); }
+  else if (e.data.deskc === "ready" && current) {
+    if (isDeck()) showSlide({ n: overlay.slide });
+    drawPins();
+    if (overlay.design === "doc") {
+      const y = recall(`at.${overlay.current}`);
+      currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
+      overlay.part = "";
+    }
+  }
+  else if (e.data.deskc === "at" && current && overlay.design === "doc") remember(`at.${overlay.current}`, e.data.y);
   else if (e.data.deskc === "slide" && current && e.data.n !== overlay.slide) {
     cancelPin();  // its spot was on the slide just left
     overlay.slide = e.data.n;
+    if (overlay.design === "doc") remember(`slide.${overlay.current}`, e.data.n);
   }
   else if (e.data.deskc === "pinned" && current && overlay.pinning) placePin(e.data.pin);
   else if (e.data.deskc === "selected" && current && !overlay.pinning) {
@@ -1060,10 +1095,11 @@ function showBack() {
   backButton.hidden = !from;
   backButton.textContent = from ? `Back to ${from.title.slice(0, 40)}` : "";
 }
-function followLink(slug) {
+function followLink(slug, part) {
   const here = overlay.design === "doc" ? overlay.current : null;
   const next = here ? [...trail, here] : [];
   openOverlay("doc", slug);
+  overlay.part = part;
   trail = next;
   showBack();
 }
@@ -1090,10 +1126,18 @@ window.addEventListener("message", (e) => {
   if (kind !== "open" && kind !== "link") return;
   const from = targetOfFrame(e.source);
   if (!from?.startsWith("doc/")) return;
-  if (kind === "open" && docs.some(d => d.slug === e.data.slug)) return followLink(e.data.slug);
+  // Only a press by the person moves the board, and only from the page they are looking at.
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  if (overlay.design && e.source !== currentFrame()?.contentWindow) return;
+  if (kind === "open" && docs.some(d => d.slug === e.data.slug)) return followLink(e.data.slug, String(e.data.part || ""));
   if (!overlay.design) openOverlay("doc", from.slice(4));
   if (kind === "open") offerLink(`There is no document "${String(e.data.slug).slice(0, 60)}" on this board.`);
-  else if (/^(https?|mailto):/i.test(e.data.href)) offerLink(e.data.href, e.data.href);
+  else if (/^(https?|mailto):/i.test(e.data.href)) {
+    // The site first: a long address is cut at the end, and its start can name another site.
+    let site = "";
+    try { site = new URL(e.data.href).host; } catch { return; }
+    offerLink(site ? `${site}: ${e.data.href}` : e.data.href, e.data.href);
+  }
 });
 
 // ---------- contents list ----------
@@ -1316,7 +1360,7 @@ renderPeople();
 const params = new URLSearchParams(location.search);
 document.body.classList.toggle("embed", params.get("embed") === "1");
 refresh().then(() => {
-  fit();
+  restoreView();
   if (params.get("focus")) focusOn([params.get("focus")]);
   openFromHash();
   connect();

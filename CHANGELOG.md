@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.44]
+
+- When the agent rewrites a page and the words you commented on are gone, the agent is told.
+
 ## [0.1.43]
 
 - The board opens where you left it: the same view, the same place in a document, the same slide.

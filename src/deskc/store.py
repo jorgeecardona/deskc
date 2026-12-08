@@ -20,6 +20,7 @@ import re
 import secrets
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, cast
 
@@ -373,6 +374,33 @@ def render_page(path: Path) -> str:
     return PAGE.format(body=markdown_html(body))
 
 
+class _Words(HTMLParser):
+    """The text of a page without its scripts and styles."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:  # noqa: ARG002
+        self.hidden += tag in ("script", "style")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.hidden -= self.hidden > 0 and tag in ("script", "style")
+
+    def handle_data(self, data: str) -> None:
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def page_words(page: str) -> str:
+    """The words of a page with no spaces, so a quote is found however its lines break."""
+    parser = _Words()
+    parser.feed(page)
+    parser.close()
+    return "".join("".join(parser.parts).split())
+
+
 def check_spot(target: str, kind: str, pin: Pin | None, slide: int | None) -> None:
     """Raise ``ValueError`` if a note's pin or slide does not fit its card and kind."""
     if pin and kind not in ("note", "changes"):
@@ -463,8 +491,13 @@ class Project:
         path.unlink()
 
     def event(self, note: Note) -> dict[str, Any]:
-        """``note`` as an event. For a screenshot, ``path`` is the image file to read."""
+        """``note`` as an event. For a screenshot, ``path`` is the image file to read.
+
+        ``quote_found`` is there, and False, when the quoted words are no longer in the page.
+        """
         out = note.as_event()
+        if self.quote_lost(note):
+            out["quote_found"] = False
         kind, _, shot_id = note.target.partition("/")
         if kind == "shot" and self.target_exists(note.target):
             raw = yaml.safe_load(self.shot_path(shot_id).read_text())
@@ -620,6 +653,23 @@ class Project:
             return False
         raw = yaml.safe_load(self.design_path(kind).read_text())
         return any(o["id"] == rest for o in raw["options"])
+
+    def quote_lost(self, note: Note) -> bool:
+        """Whether the words a comment quotes are no longer in its page.
+
+        False when deskc cannot tell: the page may write its words with a script.
+        """
+        quote = note.pin.quote if note.pin else None
+        if not quote or not self.target_exists(note.target):
+            return False
+        kind, _, rest = note.target.partition("/")
+        path = self.doc_path(rest) if kind == "doc" else self.designs / kind / f"{rest}.html"
+        if not path.exists():
+            return False
+        if path.suffix == ".html" and "<script" in path.read_text().lower():
+            return False
+        page = render_page(path) if kind == "doc" else path.read_text()
+        return "".join(quote.split()) not in page_words(page)
 
     def add_note(  # noqa: PLR0913
         self,

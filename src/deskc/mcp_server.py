@@ -207,15 +207,30 @@ NO_PAGE_SECONDS = 3.0  # how long it waits for a board page to open
 
 
 def _document_check(slug: str) -> str:
+    lost = _lost_comments(f"doc/{slug}")
     if SESSION.registration is None:
-        return ""
+        return lost
     page = SESSION.project.render_document(slug)
-    return _page_check(f"doc/{slug}", SESSION.project.read_document(slug), page)
+    return lost + _page_check(f"doc/{slug}", SESSION.project.read_document(slug), page)
+
+
+def _lost_comments(target: str) -> str:
+    """The comments waiting for you whose quoted words are no longer there, in words."""
+    project = SESSION.project
+    lost = [n for n in project.unhandled() if n.target == target and project.quote_lost(n)]
+    if not lost:
+        return ""
+    ids = ", ".join(n.id for n in lost)
+    return (
+        f"\nThe words quoted by {len(lost)} waiting comment(s) are no longer there ({ids}). "
+        "Answer them with reply_feedback."
+    )
 
 
 def _option_check(design: str, option_id: str) -> str:
     source = (SESSION.project.designs / design / f"{option_id}.html").read_text()
-    return _page_check(f"{design}/{option_id}", source, source)
+    target = f"{design}/{option_id}"
+    return _lost_comments(target) + _page_check(target, source, source)
 
 
 def _page_check(target: str, source: str, page: str) -> str:
@@ -561,7 +576,8 @@ TOOLS: dict[str, Tool] = {
             "wanted, choice, image) and text. image means the person pasted a screenshot (target "
             "shot/id): read the file at path. A note can have a pin: the spot the person clicked. On an "
             "HTML option or a document, pin.quote is the text the person selected, if any, and "
-            "pin.text and pin.selector name the element. On a story or app page, "
+            "pin.text and pin.selector name the element. quote_found false means the page no longer "
+            "has those words. On a story or app page, "
             "pin.x and pin.y are fractions of the visible frame. Pass design to limit it to one "
             "design.",
             {"design": _STR},

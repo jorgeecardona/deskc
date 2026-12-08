@@ -81,7 +81,9 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
   }}
   await new Promise((done) => setTimeout(done, 50));  // effects, and an error from one
   for (const mount of mounts) {{
-    const seen = [mount, ...mount.querySelectorAll("*")].some((el) => el.getBoundingClientRect().height > 0);
+    // The size in the layout, not on screen: slides in a small card are scaled to almost nothing.
+    const seen = [mount, ...mount.querySelectorAll("*")]
+      .some((el) => el.offsetHeight > 0 || el.height?.baseVal?.value > 0);
     if (!seen && mount.offsetParent && !mount.hasAttribute("data-deskc-broken"))
       mount.setAttribute("data-deskc-broken", "the component drew nothing. A chart needs a width and a height in pixels");
   }}

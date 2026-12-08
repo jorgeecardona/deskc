@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from deskc.slides import split_slides
+from deskc.slides import deck_page, split_slides
 from deskc.store import Project
 
 DECK = "# Plan\n\n---\n\n## Cost\n\n<b>raw</b>\n\n```yaml\n---\nkey: 1\n```\n\n---\n"
@@ -62,3 +62,9 @@ def test_a_note_says_which_slide(project: Project) -> None:
     for bad in (0, 1001):
         with pytest.raises(ValueError, match="slide"):
             project.add_note("doc/plan", "person", "note", "x", slide=bad)
+
+
+def test_a_deck_in_its_own_tab_does_not_talk_to_itself() -> None:
+    page = deck_page("<section>a</section>")
+    assert 'if (parent !== window) parent.postMessage({ deskc: "slide"' in page
+    assert "if (parent === window || e.source !== parent" in page

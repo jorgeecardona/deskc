@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.50]
+
+- Fix: slides opened in their own tab could flicker between two slides without end.
+- Fix: a small card could tell the agent that a React component drew nothing.
+
 ## [0.1.49]
 
 - A `react` block is drawn again when its width changes, and fits the page when printed.

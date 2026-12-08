@@ -100,7 +100,8 @@ const go = (n) => {
   getSelection().removeAllRanges();
   paint();
   dispatchEvent(new Event("resize"));  // pin markers are drawn again
-  parent.postMessage({ deskc: "slide", n: current + 1 }, "*");
+  // In its own tab a page is its own parent: it would answer itself without end.
+  if (parent !== window) parent.postMessage({ deskc: "slide", n: current + 1 }, "*");
 };
 const STEPS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, " ": 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1,
   Home: -slides.length, End: slides.length };
@@ -113,7 +114,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("message", (e) => {
   const m = e.data;
-  if (e.source !== parent || !m || m.deskc !== "slide") return;
+  if (parent === window || e.source !== parent || !m || m.deskc !== "slide") return;
   go(m.n ?? current + 1 + (STEPS[m.key] || 0));
 });
 addEventListener("resize", fit);

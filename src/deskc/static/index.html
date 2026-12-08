@@ -1024,7 +1024,9 @@ const reported = new Map();   // target -> the last report sent, so a page canno
 // The card of a frame, for pages deskc serves: documents and HTML options.
 function targetOfFrame(source) {
   for (const [id, f] of overlay.frames) {
-    if (f.contentWindow === source) return `${overlay.design}/${id}`;
+    if (f.contentWindow !== source) continue;
+    const o = designOf(overlay.design)?.options.find(x => x.id === id);
+    return o?.doc || o?.file ? `${overlay.design}/${id}` : null;
   }
   for (const [k, c] of cards) {
     if ((c.kind === "doc" || c.o?.file) && c.el.querySelector("iframe")?.contentWindow === source) return k;

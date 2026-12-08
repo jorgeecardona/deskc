@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.40]
+
+- Fixed: the **Zoom** button shows only in the full-size view, closing it keeps your place, and
+  moving a zoomed diagram stays fast with many comments.
+- Fixed: HTML slides with a diagram are no longer reported as too long because of the button.
+- Fixed: a board page left open over an update still reports problems to the agent.
+
 ## [0.1.39]
 
 - The Contents list shows the newest document first, with when it changed. A press opens it, and

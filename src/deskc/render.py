@@ -56,14 +56,15 @@ window.deskcReady = (async () => {{
 # same drawing, moved and scaled, so pins on it stay where they are. The buttons are outside
 # <body>, so quoted words and pins do not see them. Slides have no buttons.
 MERMAID_ZOOM = """<style>
-[data-deskc-grow]{position:absolute;z-index:5;font:12px system-ui;padding:3px 9px;border:1px solid #c9ced9;
+[data-deskc-grow]{display:none;position:absolute;z-index:5;font:12px system-ui;padding:3px 9px;border:1px solid #c9ced9;
   border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}
 [data-deskc-grow]:hover{color:#1d2433;border-color:#2f5bea}
 [data-deskc-grow=close]{position:fixed;top:12px;right:12px;z-index:2147483001}
-@media (max-width:560px){[data-deskc-grow]{display:none}}
+/* Only in the full-size view: a card on the canvas is too small, and does not keep the pointer. */
+html[data-deskc-full] [data-deskc-grow]{display:block}
 /* Room above a diagram for its button, so the button covers no box. */
-@media screen and (min-width:561px){:not(section)>.mermaid{padding-top:28px!important}}
-@media print{[data-deskc-grow]{display:none}}
+@media screen{html[data-deskc-full] .mermaid[data-deskc-room]{padding-top:28px!important}}
+@media print{html[data-deskc-full] [data-deskc-grow]{display:none}}
 @media screen{
 .mermaid[data-deskc-zoom]{position:fixed!important;inset:0;margin:0!important;padding:0!important;
   z-index:2147483000;background:#fff;overflow:hidden;cursor:grab;touch-action:none}
@@ -72,9 +73,15 @@ MERMAID_ZOOM = """<style>
 }
 </style>
 <script>
+(() => {
+// The board sends pins only to the full-size view. A page opened on its own is full size too.
+const full = () => document.documentElement.setAttribute("data-deskc-full", "");
+if (parent === window) full();
+addEventListener("message", (e) => { if (e.source === parent && e.data?.deskc === "pins") full(); });
+})();
 window.deskcReady.then(() => {
   if (window.deskcSlides) return;
-  const redraw = () => dispatchEvent(new Event("deskc-drawn"));  // pin markers follow
+  const redraw = () => dispatchEvent(new Event("deskc-moved"));  // pin markers follow
   const button = (label, kind) => {
     const b = document.createElement("button");
     b.textContent = label;
@@ -101,14 +108,16 @@ window.deskcReady.then(() => {
     open.el.querySelector("svg").style.transform = "";
     open.el.removeAttribute("data-deskc-zoom");
     open.shut.remove();
+    scrollTo(scrollX, open.was);  // the page was shorter while the diagram was out of it
     open = null;
     place();
     redraw();
   };
   const grow = (el) => {
     close();
+    const was = scrollY;
     el.setAttribute("data-deskc-zoom", "");
-    open = { el, x: 0, y: 0, k: 1, drag: null, shut: button("Close zoom (Esc)", "close") };
+    open = { el, was, x: 0, y: 0, k: 1, drag: null, shut: button("Close zoom (Esc)", "close") };
     open.shut.onclick = close;
     redraw();
   };
@@ -117,6 +126,7 @@ window.deskcReady.then(() => {
     const b = button("Zoom", "open");
     b.onclick = () => grow(el);
     shown.push([el, b]);
+    el.setAttribute("data-deskc-room", "");
     // The wheel zooms at the pointer, a drag moves.
     el.addEventListener("wheel", (e) => {
       if (open?.el !== el) return;

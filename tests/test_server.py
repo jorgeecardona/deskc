@@ -567,3 +567,6 @@ def test_a_report_needs_the_boards_origin_and_is_read_back(
     assert client.call("POST", "/api/report", host, body, origin=f"http://{host}")[0] == 200
     report = client.call("GET", "/api/report?target=doc/plan", host)[1]["report"]
     assert report["problems"] == [{"kind": "script", "message": "boom", "number": None}]
+    older: dict[str, Any] = {"slug": "plan", "version": "v2", "problems": []}
+    assert client.call("POST", "/api/report", host, older, origin=f"http://{host}")[0] == 200
+    assert client.call("GET", "/api/report?target=doc/plan", host)[1]["report"]["version"] == "v2"

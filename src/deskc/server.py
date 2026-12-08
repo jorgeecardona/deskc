@@ -398,6 +398,7 @@ addEventListener("deskc-drawn", () => {
   for (const p of draft ? [...pins, draft] : pins) if (p.quote) p.range = locate(p);
   draw();
 });
+addEventListener("deskc-moved", draw);
 addEventListener("scroll", draw, true);
 addEventListener("resize", draw);
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
@@ -855,7 +856,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _report_post(self, board: ProjectBoard, body: dict[str, Any]) -> None:
         """Keep what an option's or document's page reported. Only this board's page sends one."""
-        target = str(body["target"])
+        # A board page opened before 0.1.37 sends a document's slug instead of the target.
+        target = str(body["target"]) if "target" in body else f"doc/{body['slug']}"
         if self.headers.get("Origin") is None or not board.project.target_exists(target):
             raise ValueError("not a report of this board")
         board.reports[target] = parse_report(body)

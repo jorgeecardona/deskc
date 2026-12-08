@@ -254,16 +254,27 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any], str]:
-    """Return the front matter (as a dict) and the body of a document."""
+    """Return the front matter (as a dict) and the body of a document.
+
+    A document that starts with a ``---`` line and has no settings between it and the next one
+    keeps those lines as text.
+    """
     m = FRONT_MATTER.match(text)
     if not m:
         return {}, text
-    return yaml.safe_load(m.group(1)) or {}, text[m.end() :]
+    try:
+        meta: Any = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return {}, text
+    if meta is not None and not isinstance(meta, dict):
+        return {}, text
+    return cast("dict[str, Any]", meta or {}), text[m.end() :]
 
 
 def join_front_matter(meta: dict[str, Any], body: str) -> str:
     if not meta:
-        return body
+        # Empty settings, so a body that starts like settings is not read as them.
+        return f"---\n{{}}\n---\n{body}" if FRONT_MATTER.match(body) else body
     return f"---\n{yaml.safe_dump(meta, sort_keys=False).strip()}\n---\n{body}"
 
 
@@ -842,6 +853,22 @@ class Project:
         write_atomic(path, join_document(path, meta, body))
         if old != path:
             old.unlink(missing_ok=True)
+
+    def patch_document(self, slug: str, find: str, replace: str) -> None:
+        """Replace one piece of a document without sending it all again.
+
+        ``find`` must appear exactly once, so the change cannot land in the wrong place.
+        """
+        path = self.doc_path(slug)
+        if not path.exists():
+            raise ValueError(f"there is no document {slug!r}")
+        body = split_document(path)[1]
+        count = body.count(find) if find else 0
+        if count != 1:
+            raise ValueError(
+                f"find must match exactly once in document {slug}, but it matches {count} times"
+            )
+        self.write_document(slug, body.replace(find, replace, 1), as_html=path.suffix == ".html")
 
     def move_document(self, slug: str, x: int, y: int) -> None:
         """Write the canvas position of a document into its file."""

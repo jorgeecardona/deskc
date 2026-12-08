@@ -48,6 +48,7 @@ def test_tools_list_has_no_choose_tool() -> None:
         "get_feedback",
         "list_artifacts",
         "list_stories",
+        "patch_document",
         "patch_option",
         "point_at",
         "propose_option",

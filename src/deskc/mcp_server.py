@@ -31,12 +31,14 @@ A shared board of design options and documents. People watch it live in a browse
 - Something to read or look at, with nothing to choose (a report, a chart, an explanation), is a
   document: write_document. Text is markdown, starting with a '# Title' line. Markdown is GitHub
   style (tables, task lists, footnotes, '> [!NOTE]'). A ```mermaid block draws a diagram: use it
-  for flows, sequences, timelines and data models (in html: <pre class="mermaid">). For charts or any
+  for flows, sequences, timelines and data models (in html: <pre class="mermaid">). It also draws
+  simple charts: xychart-beta (bars and lines), pie, gantt, quadrantChart. For other charts or any
   layout, pass html instead: the content of the page (inline CSS, SVG and script, no external
   files), starting with an <h1>. It reads as one page. For a picture file, call add_image first.
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one
   <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
-  Use propose_option only when the person has something to choose.
+  Use propose_option only when the person has something to choose. Change a part of a document
+  with patch_document instead of sending it all again.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -371,6 +373,14 @@ def patch_option(design: str, option_id: str, find: str, replace: str) -> str:
     return f"patched option {option_id} of design {design}"
 
 
+def patch_document(slug: str, find: str, replace: str) -> str:
+    """Replace one exact piece of a document. ``find`` must appear exactly once."""
+    LOG.info("agent patched document %s", slug)
+    SESSION.project.patch_document(slug, find, replace)
+    show(f"doc/{slug}", f"changed {slug}")
+    return f"patched document {slug}"
+
+
 def point_at(target: str, note: str) -> str:
     """Show on the board that the agent is looking at a card, with a short note."""
     if "/" not in target:
@@ -561,6 +571,16 @@ TOOLS: dict[str, Tool] = {
             read_only=False,
         ),
         Tool(
+            "patch_document",
+            "Replace one exact piece of a document or slides without sending the whole text. "
+            "find is text of the stored source (markdown or html) and must appear exactly once, "
+            "else the call fails and says how many times it matched.",
+            {"slug": _STR, "find": _STR, "replace": _STR},
+            ("slug", "find", "replace"),
+            patch_document,
+            read_only=False,
+        ),
+        Tool(
             "point_at",
             "Show on the board that you are looking at a card, before you change it. target is "
             "design/option (for example web-sales-invoices/b) or doc/slug. note is a few words.",
@@ -583,6 +603,7 @@ BOARD_TOOLS = (
     "write_document",
     "write_design_css",
     "patch_option",
+    "patch_document",
 )
 
 
@@ -637,18 +658,28 @@ def call_tool(name: str, arguments: Any) -> dict[str, Any]:  # noqa: ANN401 (par
     if tool is None:
         raise RpcError(INVALID_PARAMS, f"unknown tool: {name}")
     try:
-        output = tool.run(**_check_arguments(tool, arguments))
-    except (ValueError, KeyError, FileNotFoundError, ConnectionError) as exc:
+        text, is_error = _run_tool(tool, arguments), False
+    except KeyError as exc:
+        text, is_error = f"unknown name: {exc}", True
+    except (ValueError, FileNotFoundError, ConnectionError) as exc:
         text, is_error = str(exc) or exc.__class__.__name__, True
-    else:
-        text, is_error = (output if isinstance(output, str) else json.dumps(output)), False
-        if name in BOARD_TOOLS and SESSION.registration is not None:
-            text += f"\n\nBoard: {SESSION.registration.url} (give this link to the person)"
-        if name not in FEEDBACK_TOOLS:
-            waiting = len(SESSION.project.unhandled())
-            if waiting:
-                text += f"\n\n{waiting} unhandled feedback event(s): call get_feedback."
+    except Exception as exc:  # noqa: BLE001 (one failing tool must not end the server)
+        LOG.exception("tool %s failed", name)
+        text, is_error = f"{exc.__class__.__name__}: {exc}", True
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def _run_tool(tool: Tool, arguments: Any) -> str:  # noqa: ANN401 (parsed JSON)
+    """The text a tool answers with, plus the board link and a reminder of waiting feedback."""
+    output = tool.run(**_check_arguments(tool, arguments))
+    text = output if isinstance(output, str) else json.dumps(output)
+    if tool.name in BOARD_TOOLS and SESSION.registration is not None:
+        text += f"\n\nBoard: {SESSION.registration.url} (give this link to the person)"
+    if tool.name not in FEEDBACK_TOOLS:
+        waiting = len(SESSION.project.unhandled())
+        if waiting:
+            text += f"\n\n{waiting} unhandled feedback event(s): call get_feedback."
+    return text
 
 
 def handle(method: str, params: dict[str, Any]) -> dict[str, Any]:

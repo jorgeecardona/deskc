@@ -41,6 +41,7 @@ def test_tools_and_errors(tmp_path: Path) -> None:
         "get_feedback",
         "list_artifacts",
         "list_stories",
+        "patch_document",
         "patch_option",
         "point_at",
         "propose_option",

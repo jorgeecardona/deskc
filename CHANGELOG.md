@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.34]
+
+- New tool `patch_document`: the agent changes one part of a document or slides.
+- A document that starts with a `---` line no longer loses its first lines or breaks the list.
+- A tool that fails now answers with the error. Before, some errors stopped the agent's tools.
+
 ## [0.1.33]
 
 - Diagrams: a `mermaid` code block is drawn, in documents and slides, without the network.

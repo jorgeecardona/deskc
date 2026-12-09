@@ -23,6 +23,13 @@
   body.side-closed #side { display:none; }
   body.side-closed #overlay { left:0; }
   body.reading #fit, body.reading #hint { display:none; }
+  #side .item.unread::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; }
+  @media (max-width: 800px) {
+    #overlay, body.side-closed #overlay { left:0; }
+    #viewport, body.side-closed #viewport { left:0; }
+    #side { z-index:21; box-shadow:4px 0 18px #0003; }
+    #hint { left:16px; }
+  }
   #side .item.current { background:#e3e9fb; font-weight:600; }
   /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
   body.embed header, body.embed #side { display:none; }
@@ -869,8 +876,19 @@ function shotView(shot) {
   return view;
 }
 
+// The address of the page shown. A new page is a step in the browser's history, so Back returns.
+let replaceAddress = false;
+function setAddress(hash) {
+  if (location.hash === hash) return;
+  const url = `${location.pathname}${location.search}${hash}`;
+  if (replaceAddress) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+}
+const narrow = () => matchMedia("(max-width: 800px)").matches;
+
 function openOverlay(slug, optionId) {
-  if (overlay.design) closeOverlay();
+  if (overlay.design) closeOverlay(false);
+  if (narrow()) document.body.classList.add("side-closed");
   trail = [];
   showBack();
   overlay.design = slug;
@@ -889,7 +907,7 @@ async function markRead(slug) {
   reloadDoc(slug);
 }
 
-function closeOverlay() {
+function closeOverlay(go = true) {
   const read = overlay.design === "doc" ? overlay.current : null;
   cancelPin();
   dropLink();
@@ -899,14 +917,14 @@ function closeOverlay() {
   ovBody.replaceChildren();
   ovEl.hidden = true;
   document.body.classList.remove("reading");
-  history.replaceState(null, "", `${location.pathname}${location.search}#board`);
+  if (go) setAddress("#board");
   renderSide();
 }
 
 // #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
 function openFromHash() {
   const k = decodeURIComponent(location.hash.slice(1));
-  if (k === "board") { if (overlay.design) closeOverlay(); return; }
+  if (k === "board" || !k) { if (overlay.design) closeOverlay(false); renderSide(); return; }
   if (cards.has(k)) openOverlay(...k.split("/"));
 }
 window.addEventListener("hashchange", openFromHash);
@@ -918,7 +936,9 @@ function landing() {
   const k = newest.find(d => d.changed) ? `doc/${newest.find(d => d.changed).slug}` : recall("last");
   const pick = [k, newest[0] && `doc/${newest[0].slug}`, designs[0] && key(designs[0], designs[0].options[0])]
     .find(x => x && cards.has(x));
+  replaceAddress = true;   // the first page is not a step to go back from
   if (pick) openOverlay(...pick.split("/"));
+  replaceAddress = false;
 }
 
 function flipOverlay(step) {
@@ -947,7 +967,7 @@ function buildOverlay() {
   document.getElementById("ov-looks").hidden = true;
   document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
-  history.replaceState(null, "", `${location.pathname}${location.search}#${d.slug}/${overlay.current}`);
+  setAddress(`#${d.slug}/${overlay.current}`);
   remember("last", `${d.slug}/${overlay.current}`);
   renderSide();
   document.getElementById("ov-tabs").replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
@@ -1255,9 +1275,9 @@ function focusOn(keys) {
   }
 }
 
-function sideButton(label, sub, onclick, current = false) {
+function sideButton(label, sub, onclick, current = false, unread = false) {
   const b = document.createElement("button");
-  b.className = current ? "item current" : "item";
+  b.className = ["item", current && "current", unread && "unread"].filter(Boolean).join(" ");
   b.textContent = label;
   if (sub) { const m = document.createElement("small"); m.textContent = sub; b.append(m); }
   b.onclick = onclick;
@@ -1281,7 +1301,7 @@ function renderDocList() {
     .sort((a, b) => b.updated - a.updated);
   const button = doc => sideButton(doc.title,
     [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : ""].filter(Boolean).join(" · "),
-    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug);
+    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug, doc.changed);
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
   const sets = new Map();
@@ -1481,6 +1501,7 @@ const params = new URLSearchParams(location.search);
 document.body.classList.toggle("embed", params.get("embed") === "1");
 refresh().then(() => {
   restoreView();
+  if (narrow()) document.body.classList.add("side-closed");
   if (params.get("focus")) focusOn([params.get("focus")]);
   landing();
   connect();

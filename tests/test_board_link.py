@@ -60,6 +60,7 @@ def test_a_write_result_ends_with_the_board_link(tmp_path: Path, registered: lis
     text = result["content"][0]["text"]
     assert text.startswith("wrote option a of design home")
     assert "Board: http://shop.localhost:8765/" in text
+    assert text.endswith("See it: http://shop.localhost:8765/#home/a")
 
 
 def test_a_read_result_has_no_board_link(tmp_path: Path, registered: list[Path]) -> None:

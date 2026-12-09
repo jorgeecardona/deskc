@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.59]
+
+- The browser's Back and Forward buttons walk the pages you opened.
+- A narrow window shows the page full width, and the list is a drawer under **Contents**.
+- A dot in the list marks a document with new parts.
+- A tool that puts an option on the board returns a `See it` link that opens that option. The board opens on the option the agent is working on.
+
 ## [0.1.58]
 
 - The library comes first: the list on the left opens a document, design or screenshot in a reading pane. The canvas is now **Board** in that list.

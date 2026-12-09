@@ -28,6 +28,9 @@ The list on the left is the library: documents (grouped), designs and screenshot
 one in the pane. A visit with no address opens the document the agent changed last, else the one
 you read last. **Board** in the list shows every card on one canvas, to drag, zoom and compare.
 
+The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
+narrow window the list is a drawer: press **Contents**.
+
 Use it to compare alternative pages or visual designs side by side while an agent works.
 
 Status: alpha. Design options, documents, slides and screenshots work. Sheets are not built.

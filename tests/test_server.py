@@ -484,7 +484,7 @@ def test_a_proposal_opens_the_board_when_no_page_is_open(
     name = register(client, folder)
     agent_post(client, name, target="home/a", attention=True)
     wait_for(opened, 1)
-    assert opened == [f"http://{name}.localhost:{client.port}/?focus=home/a"]
+    assert opened == [f"http://{name}.localhost:{client.port}/#home/a"]
 
 
 def test_the_board_is_not_opened_again_within_the_cooldown(

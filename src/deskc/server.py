@@ -617,10 +617,10 @@ class HubServer(ThreadingHTTPServer):
             return False
         board.opened_at = now
         url = f"http://{board.project.name}.localhost:{self.server_address[1]}/"
-        if target and target.startswith("doc/"):
-            url += f"#{quote(target, safe='/')}"  # a document opens full size, to be read
-        elif target:
-            url += f"?focus={quote(target, safe='/')}"
+        if target:
+            url += (
+                f"#{quote(target, safe='/')}"  # the page the agent is working on opens to be read
+            )
         LOG.info("[%s] opening the board for the person: %s", board.project.name, url)
         threading.Thread(target=self.opener, args=(url,), daemon=True).start()
         return True

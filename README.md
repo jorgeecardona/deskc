@@ -159,6 +159,12 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - Click a picture to see it over the whole page: the wheel zooms, a drag moves, Esc closes.
+- Documents have a reading page: a sans font, clear headings, plain tables and a comfortable line
+  length. In markdown, `---:` under a table heading right-aligns a number column.
+- The **Aa** button in a document sets the text size (S, M, L) and the margins (Auto, Narrow,
+  Normal, Wide, Full). The choice is kept in the browser, for each board. Print ignores it.
+- The agent sets the default margins with `width` (`narrow`, `normal`, `wide` or `full`) in
+  `write_document`, or `width: wide` in the file's settings. The reader's choice wins.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - The **Contents** list has the newest document first. Press one to read it. With four or more
   documents there is a box to find one by name.

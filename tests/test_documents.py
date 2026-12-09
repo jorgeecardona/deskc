@@ -21,7 +21,7 @@ def test_an_html_document_reads_as_a_page_with_its_chart(project: Project) -> No
     assert (doc.slug, doc.title, doc.format) == ("hours", "Hours at the computer", "html")
     page = project.render_document("hours")
     assert "<svg width='10'" in page
-    assert "max-width:820px" in page
+    assert "max-width:var(--measure)" in page
     assert page.count("<h1") == 1
     assert project.has_content()
 
@@ -188,3 +188,22 @@ def test_an_html_document_has_a_group_too(tmp_path: Path) -> None:
 def test_a_group_name_is_plain(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="group"):
         Project("shop", tmp_path).write_document("one", "# One\n", group=name)
+
+
+def test_the_text_width_is_a_setting_of_the_document(project: Project) -> None:
+    project.write_document("note", "# Note\n\nwords\n")
+    assert "html{--measure" not in project.render_document("note")
+    project.write_document("note", "# Note\n\nwords\n", width="wide")
+    assert "html{--measure:58em}" in project.render_document("note")
+    project.write_document("note", "# Note\n\nmore words\n")
+    assert "html{--measure:58em}" in project.render_document("note")  # kept
+    project.write_document("note", "# Note\n\nmore words\n", width="")
+    assert "html{--measure" not in project.render_document("note")
+    with pytest.raises(ValueError, match="width is one of"):
+        project.write_document("note", "# Note\n\nwords\n", width="huge")
+
+
+def test_a_width_that_is_not_known_is_ignored_in_a_file(project: Project) -> None:
+    project.docs.mkdir(parents=True, exist_ok=True)
+    (project.docs / "odd.md").write_text("---\nwidth: huge\n---\n# Odd\n\nwords\n")
+    assert "html{--measure" not in project.render_document("odd")

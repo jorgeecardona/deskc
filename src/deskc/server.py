@@ -453,6 +453,13 @@ addEventListener("message", (e) => {
     if (part) part.scrollIntoView();
     else if (m.y > 0) scrollTo(0, m.y);
   });
+  if (m.deskc === "look") {  // the reader's text size and margins
+    const style = document.documentElement.style;
+    if (m.text >= 10 && m.text <= 40) style.setProperty("--text", `${m.text}px`); else style.removeProperty("--text");
+    if (/^([0-9]{2,3}em|none)$/.test(m.measure)) style.setProperty("--measure", m.measure); else style.removeProperty("--measure");
+    dispatchEvent(new Event("resize"));  // the contents list finds its room
+    dispatchEvent(new Event("deskc-moved"));  // pin markers follow
+  }
   if (m.deskc === "pin-mode") { pinning = m.on; document.documentElement.style.cursor = m.on ? "crosshair" : ""; }
   if (m.deskc === "pins") {
     if (draft?.quote && !m.draft) getSelection().removeAllRanges();

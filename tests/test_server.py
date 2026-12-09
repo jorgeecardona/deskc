@@ -640,3 +640,12 @@ def test_an_answer_needs_the_boards_own_page_and_a_question_the_document_asks(
     assert 'window.deskcAnswers={"pick":["A"]};' in page
     assert "deskc-ask-state" in page
     assert "window.deskcAnswers=" not in client.call("GET", "/docs/plan.html?print=1", host)[1]
+
+
+def test_a_document_page_listens_for_the_readers_look(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).write_document("plain", "# Plain\n\nwords\n")
+    page = client.call("GET", "/docs/plain.html", f"shop.localhost:{client.port}")[1]
+    assert 'm.deskc === "look"' in page
+    assert "--measure:42em" in page

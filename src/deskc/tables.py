@@ -234,7 +234,8 @@ TABLE_RUNNER = """<style>
 .deskc-table input{width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;font:inherit;
   border:1px solid #d5d9e2;border-radius:6px}
 .deskc-table-scroll{max-height:70vh;overflow:auto;border:1px solid #d5d9e2;border-radius:6px}
-.deskc-table table{border-collapse:separate;border-spacing:0;width:100%}
+.deskc-table table{display:table;border-collapse:separate;border-spacing:0;width:100%;
+  margin:0;font-size:inherit}
 .deskc-table th,.deskc-table td{border:0;border-bottom:1px solid #e8ebf1;padding:5px 10px;
   text-align:left;white-space:nowrap}
 .deskc-table .num{text-align:right;font-variant-numeric:tabular-nums}

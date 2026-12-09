@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.57]
+
+- A new default look for documents: clearer headings, a sans font, plain tables, a better line length.
+- The Aa button in a document sets the text size and the margins (Auto, Narrow, Normal, Wide, Full).
+- `write_document` takes `width` (narrow, normal, wide, full) for the default margins of a document.
+
 ## [0.1.56]
 
 - An `ask` block puts a question in a document: the person picks an answer, presses Send, and the agent reads it with `get_feedback`.

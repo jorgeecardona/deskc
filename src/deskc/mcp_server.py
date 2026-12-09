@@ -67,6 +67,8 @@ A shared board of design options and documents. People watch it live in a browse
   different in every row) and `columns:` with, per column, label, prefix, suffix, decimals and
   total (sum, avg, min, max or count). Compute derived columns in the file. The table is drawn
   by the board, so it is also read in print. At most 2,000 rows are drawn.
+- In a markdown table, `---:` under a heading right-aligns a number column. `width` on write_document
+  (narrow, normal, wide, full) sets the margins; the reader can change them with the Aa button.
 - To ask the person something inside a document, write an ```ask block: `question: ...`,
   `options: [A, B, C]` (2 to 12 short texts; quote yes, no and numbers) and optionally `type:
   multi` (any number of options; default is choice, exactly one) and `id: name` (default: a hash
@@ -225,6 +227,7 @@ def write_document(  # noqa: PLR0913 (the tool's arguments)
     *,
     slides: bool | None = None,
     group: str | None = None,
+    width: str | None = None,
 ) -> str:
     """Create or replace a document from ``markdown`` or ``html``. Its place is kept."""
     body = markdown if html is None else html
@@ -232,7 +235,7 @@ def write_document(  # noqa: PLR0913 (the tool's arguments)
         raise ValueError("pass markdown or html, one of the two")
     LOG.info("agent wrote document %s", slug)
     SESSION.project.write_document(
-        slug, body, title, as_html=html is not None, slides=slides, group=group
+        slug, body, title, as_html=html is not None, slides=slides, group=group, width=width
     )
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
@@ -579,7 +582,8 @@ TOOLS: dict[str, Tool] = {
             "the arrow keys: in markdown a line '---' starts the next slide, in html each <section> "
             "is one. Leave slides out to keep what the document was. group (lower case letters, digits "
             "and dashes) puts the document in a set that the board lists together, such as the "
-            "pages of one plan; leave it out to keep, pass an empty text to remove.",
+            "pages of one plan; leave it out to keep, pass an empty text to remove. width (narrow, normal, "
+            "wide or full) sets how wide the text runs on the default page; the reader can change it.",
             {
                 "slug": _STR,
                 "markdown": _STR,
@@ -587,6 +591,7 @@ TOOLS: dict[str, Tool] = {
                 "html": _STR,
                 "slides": _BOOL,
                 "group": _STR,
+                "width": _STR,
             },
             ("slug",),
             write_document,

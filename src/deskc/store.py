@@ -368,19 +368,51 @@ def load_document(path: Path) -> Document:
     )
 
 
+# The reading width of a document: ``width`` in its settings. A reader's own choice wins.
+WIDTHS = {"narrow": "34em", "normal": "42em", "wide": "58em", "full": "none"}
+
+PAGE_CSS = '\nhtml{\n  --text:17px; --measure:42em; --pad:clamp(16px,5vw,56px);\n  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Liberation Sans",Arial,sans-serif;\n  --mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;\n  --ink:#1d2433; --mute:#5b6477; --line:#d5d9e2; --soft:#f4f6fa; --accent:#2f5bea;\n}\nbody{font:var(--text)/1.65 var(--font);color:var(--ink);background:#fff;margin:0 auto;\n  max-width:var(--measure);padding:40px var(--pad) 72px;text-rendering:optimizeLegibility}\nh1,h2,h3,h4{line-height:1.25;margin:2em 0 .5em;font-weight:650;text-wrap:balance}\nh1{font-size:2.1em;line-height:1.15;letter-spacing:-.02em;margin:0 0 .6em}\nh2{font-size:1.45em;letter-spacing:-.01em;padding-top:.9em;border-top:1px solid var(--line)}\nh3{font-size:1.15em;margin-top:1.6em}\nh4{font-size:1em;color:var(--mute);margin-top:1.4em}\np,ul,ol,dl{margin:0 0 1em}\n:where(h1)+p{font-size:1.1em}\nul,ol{padding-left:1.5em} li{margin:.3em 0} li::marker{color:var(--mute)}\n:where(li)>p{margin:.3em 0}\na{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.15em}\nstrong{font-weight:650}\ncode,pre,kbd{font-family:var(--mono);font-size:.88em}\ncode{background:var(--soft);border:1px solid #e8ebf1;padding:.1em .35em;border-radius:4px}\npre{background:var(--soft);border:1px solid #e8ebf1;border-radius:8px;padding:14px 16px;\n  overflow:auto;line-height:1.5;margin:1.4em 0}\n:where(pre) code{background:none;border:0;padding:0;font-size:inherit}\nblockquote{margin:1.4em 0;padding:.1em 0 .1em 1.1em;border-left:3px solid var(--accent);color:var(--mute)}\nhr{border:0;border-top:1px solid var(--line);margin:2.5em 0}\nimg,svg,canvas,video{max-width:100%} img,video{height:auto}\nfigure{margin:1.8em 0;text-align:center}\nfigcaption{font-size:.88em;color:var(--mute);margin-top:.5em}\ntable{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;\n  margin:1.6em 0;font-size:.92em;line-height:1.45;font-variant-numeric:tabular-nums}\nth,td{border:0;border-bottom:1px solid var(--line);padding:.5em 1em .5em 0;text-align:left;vertical-align:top}\nth{font-weight:650;color:var(--mute);border-bottom:2px solid var(--ink);white-space:nowrap}\n@media print{body{max-width:none;padding:0;font-size:11pt}\n  table{display:table;width:auto;overflow:visible} pre{white-space:pre-wrap}\n  h1,h2,h3,h4{break-after:avoid} table,pre,figure{break-inside:avoid}}\n'
+
 PAGE = (
-    """<!doctype html><meta charset="utf-8"><style>
-body{{font:16px/1.6 Georgia,serif;color:#1d2433;margin:0 auto;max-width:820px;padding:32px 28px;background:#fff}}
-img,svg,canvas,video{{max-width:100%}}
-@media print{{body{{max-width:none;padding:0}}}}
-h1,h2,h3{{font-family:system-ui;line-height:1.2}} h1{{font-size:24px}} h2{{font-size:18px}}
-code{{background:#f0f2f6;padding:1px 4px;border-radius:4px}} pre{{background:#f0f2f6;padding:10px;overflow:auto}}
-table{{border-collapse:collapse}} td,th{{border:1px solid #d5d9e2;padding:4px 8px}}
-blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b6477}}
-"""
+    """<!doctype html><meta charset="utf-8"><style>"""
+    + PAGE_CSS.replace("{", "{{").replace("}", "}}")
     + MARKDOWN_CSS.replace("{", "{{").replace("}", "}}")
-    + """</style>{body}"""
+    + """</style>{look}{body}"""
 )
+
+
+def page_of(body: str, meta: dict[str, Any]) -> str:
+    """``body`` in the default page. ``meta['width']`` sets how wide the text runs."""
+    width = WIDTHS.get(str(meta.get("width")))
+    look = f"<style>html{{--measure:{width}}}</style>" if width else ""
+    return PAGE.format(body=body, look=look)
+
+
+def _apply_settings(
+    meta: dict[str, Any],
+    *,
+    title: str | None,
+    group: str | None,
+    width: str | None,
+    slides: bool | None,
+) -> None:
+    """Change a document's settings in ``meta``: None keeps one, "" takes it out."""
+    if title:
+        meta["title"] = title
+    if group is not None:
+        meta.pop("group", None)
+        if group:
+            meta["group"] = check_name("group", group)
+    if width is not None:
+        meta.pop("width", None)
+        if width:
+            if width not in WIDTHS:
+                raise ValueError(f"width is one of {', '.join(WIDTHS)}")
+            meta["width"] = width
+    if slides is not None:
+        meta.pop("slides", None)
+        if slides:
+            meta["slides"] = True
 
 
 def _fragment(path: Path, meta: dict[str, Any], body: str) -> str:
@@ -411,8 +443,8 @@ def render_page(path: Path, data: Path | None = None) -> str:
             return draw(body)
         if not H1.search(body):
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
-        return PAGE.format(body=draw(body))
-    return PAGE.format(body=draw(_fragment(path, meta, body)))
+        return page_of(draw(body), meta)
+    return page_of(draw(_fragment(path, meta, body)), meta)
 
 
 class _Words(HTMLParser):
@@ -1004,29 +1036,22 @@ class Project:
         as_html: bool = False,
         slides: bool | None = None,
         group: str | None = None,
+        width: str | None = None,
     ) -> None:
         """Create or replace a document. The position (``x``, ``y``) of an existing one is kept.
 
         A slug has one file: writing HTML removes the markdown one, and the reverse. ``slides``
         None keeps what the document was. HTML slides are ``<section>`` elements. ``group`` None
         keeps its group, "" takes it out of one, a name (lower case letters, digits, dashes)
-        puts it in one.
+        puts it in one. ``width`` (narrow, normal, wide or full) is how wide the text runs: None
+        keeps it, "" goes back to normal.
         """
         if not body.strip():
             raise ValueError("document is empty")
         old = self.doc_path(slug)
         path = old.with_suffix(".html" if as_html else ".md")
         meta = split_document(old)[0] if old.exists() else {}
-        if title:
-            meta["title"] = title
-        if group is not None:
-            meta.pop("group", None)
-            if group:
-                meta["group"] = check_name("group", group)
-        if slides is not None:
-            meta.pop("slides", None)
-            if slides:
-                meta["slides"] = True
+        _apply_settings(meta, title=title, group=group, width=width, slides=slides)
         if meta.get("slides") and as_html and (FULL_PAGE.match(body) or not SECTION.search(body)):
             raise ValueError("HTML slides are <section> elements, one per slide, not a full page")
         if old.exists() and split_document(old)[1] != body:

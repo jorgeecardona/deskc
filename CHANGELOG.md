@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.54]
+
+- Fix: a linked data file is not read, so a cloned repository cannot show a file of your computer.
+- Fix: an open document reloads when its data file changes, and the agent is told about a broken table.
+- Fix: a JSON number that is too large, or a very large integer, no longer breaks the page.
+- Fix: sorting a number column that has text cells keeps them last.
+- New: a `thousands: false` option for a table column such as a year. Quote a column name that is a number, yes or no.
+
 ## [0.1.53]
 
 - New: documents of one piece of work can share a group, listed together in Contents.

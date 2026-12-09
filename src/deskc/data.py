@@ -89,9 +89,13 @@ def parse_data(name: str, text: str) -> object:
     if check_data_name(name).endswith(".csv"):
         return parse_table(text)
     try:
-        return json.loads(text.removeprefix("\ufeff"), parse_constant=_no_constant)
+        value = json.loads(text.removeprefix("\ufeff"), parse_constant=_no_constant)
+        json.dumps(value, allow_nan=False)  # a number such as 1e999 is not finite
     except json.JSONDecodeError as error:
         raise ValueError(f"{name} is not JSON: {error}") from error
+    except ValueError as error:
+        raise ValueError(f"{name} has a number that is too large: {error}") from error
+    return value
 
 
 def _no_constant(name: str) -> None:
@@ -99,10 +103,17 @@ def _no_constant(name: str) -> None:
 
 
 def data_files(folder: Path) -> list[Path]:
-    """The data files in ``folder``, by name. Empty when it does not exist."""
-    if not folder.is_dir():
+    """The data files in ``folder``, by name. Empty when it does not exist.
+
+    A link is never followed: a cloned repository must not show a file of this computer.
+    """
+    if folder.is_symlink() or folder.parent.is_symlink() or not folder.is_dir():
         return []
-    return sorted(p for p in folder.iterdir() if FILE_NAME.match(p.name) and p.is_file())
+    return sorted(
+        p
+        for p in folder.iterdir()
+        if FILE_NAME.match(p.name) and p.is_file() and not p.is_symlink()
+    )
 
 
 def data_stamp(folder: Path) -> str:
@@ -148,12 +159,13 @@ def inline_data(folder: Path) -> str:
     return INLINE.format(files=text)
 
 
-def with_data(page: str, folder: Path) -> str:
+def with_data(page: str, folder: Path, *, needed: bool | None = None) -> str:
     """``page`` with its data files first, so a script that runs while the page loads has them.
 
-    Only a page with a script or a React block gets them.
+    Only a page that needs them gets them: ``needed``, or by default a page with a script or a
+    React block. The server asks before it adds its own scripts.
     """
-    if "<script" not in page and not has_react(page):
+    if not (needed if needed is not None else "<script" in page or has_react(page)):
         return page
     script = inline_data(folder)
     if not script:

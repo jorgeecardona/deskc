@@ -1362,7 +1362,7 @@ function connect() {
       if (m.path === "notes.jsonl") refreshNotes();
       else if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
       else if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
-      else if (m.path.startsWith("docs/assets/")) reloadDoc(m.path.split("/")[2]);
+      else if (m.path.startsWith("docs/assets/") || m.path.startsWith("docs/data/")) reloadDoc(m.path.split("/")[2]);
       else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.(md|html)$/, "")); refresh(); }
       else refresh();
     }

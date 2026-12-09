@@ -748,6 +748,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 slug = path.removeprefix("/docs/").removesuffix(".html")
                 page = project.render_document(slug)
+                needs_data = "<script" in page or has_react(page)  # before the board adds its own
                 if printing:
                     # Diagrams are drawn first.
                     page += (
@@ -760,7 +761,7 @@ class Handler(BaseHTTPRequestHandler):
                     stamp = data_stamp(project.data_folder(slug))
                     page = with_report(page, version_of(project.read_document(slug) + stamp))
                 # After the old version is embedded, so the data is sent once.
-                page = with_data(page, project.data_folder(slug))
+                page = with_data(page, project.data_folder(slug), needed=needs_data)
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:

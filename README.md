@@ -215,7 +215,8 @@ export default function Total() {
 
 - In an HTML script, call `deskcData("sales.csv")`.
 - CSV needs a header row. A cell that is a number is a number. `007`, dates and `true` stay text.
-- The files are in `product/docs/data/<document>/`. At most 2 MB for one document.
+- The files are in `product/docs/data/<document>/`. At most 2 MB for one document. A link in
+  that folder is ignored.
 - Documents only, not design options. Removing a document moves its data to the trash with it.
 
 ### Tables
@@ -235,8 +236,9 @@ columns:
 
 - `data` is a file added with `add_data`. CSV, or JSON as a list of objects.
 - `key` is a column with a different value in every row. Optional.
-- Per column: `label`, `prefix`, `suffix`, `decimals`, and `total` (`sum`, `avg`, `min`, `max`
-  or `count`).
+- Per column: `label`, `prefix`, `suffix`, `decimals`, `thousands` (`false` for a year or an id),
+  and `total` (`sum`, `avg`, `min`, `max` or `count`). Put a column name that is a number, `yes`
+  or `no` in quotes.
 - The board draws the rows, so you can comment on them and they print. At most 2,000 rows.
 - A comment on a row can lose its words after a sort. The agent is told when that happens.
 - In an HTML document, write `<pre class="table">` with the same lines.

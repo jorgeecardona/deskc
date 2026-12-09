@@ -8,6 +8,7 @@ import pytest
 from deskc.data import (
     cell,
     check_data_name,
+    data_files,
     data_stamp,
     inline_data,
     parse_data,
@@ -154,3 +155,29 @@ def test_a_data_file_makes_a_document_newer(tmp_path: Path) -> None:
     later = project.data_folder("brief") / "x.json"
     later.touch()
     assert project.load_documents()[0].updated >= before
+
+
+def test_a_linked_data_file_is_not_followed(tmp_path: Path) -> None:
+    secret = tmp_path / "secret.txt"
+    secret.write_text("password\n")
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / "keys.csv").symlink_to(secret)
+    assert data_files(folder) == []
+    assert inline_data(folder) == ""
+    linked = tmp_path / "linked"
+    linked.symlink_to(folder)
+    (folder / "ok.csv").write_text("a\n1\n")
+    assert [p.name for p in data_files(folder)] == ["ok.csv"]
+    assert data_files(linked) == []
+
+
+def test_a_number_too_large_for_json_is_refused() -> None:
+    with pytest.raises(ValueError, match="too large"):
+        parse_data("x.json", '[{"a": 1e999}]')
+
+
+def test_only_a_page_that_needs_data_gets_it(tmp_path: Path) -> None:
+    (tmp_path / "x.json").write_text("[1]")
+    assert "window.deskcData=" not in with_data("<script>1</script>", tmp_path, needed=False)
+    assert "window.deskcData=" in with_data("<p>hi</p>", tmp_path, needed=True)

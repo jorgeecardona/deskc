@@ -328,8 +328,15 @@ def add_data(document: str, path: str, name: str | None = None) -> str:
     return (
         f'added {file}. In a react block: import {{ data }} from "deskc"; data("{file}"). '
         f'In an html script: deskcData("{file}"). CSV is a list of rows, numbers read as numbers. '
-        f"This document has: {names}"
+        f"This document has: {names}{_data_check(document)}"
     )
+
+
+def _data_check(document: str) -> str:
+    """What the document says about its new data: broken tables, scripts. "" if there is no page."""
+    if not SESSION.project.target_exists(f"doc/{document}"):
+        return ""
+    return _document_check(document)
 
 
 def remove_data(document: str, name: str) -> str:
@@ -339,7 +346,7 @@ def remove_data(document: str, name: str) -> str:
         SESSION.project.remove_data(document, name)
     except KeyError:
         raise ValueError(f"the document has no data file {name}") from None
-    return f"removed {name}"
+    return f"removed {name}{_data_check(document)}"
 
 
 def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)

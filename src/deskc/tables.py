@@ -30,11 +30,16 @@ BLOCK = re.compile(
 )
 ERROR_CLASS = "deskc-table-error"
 ERRORS = re.compile(rf'<p class="{ERROR_CLASS}">(.*?)</p>', re.DOTALL)
-OPTIONS = {"label", "prefix", "suffix", "decimals", "total"}
+OPTIONS = {"label", "prefix", "suffix", "decimals", "total", "thousands"}
+SAFE_INTEGER = 2**53
+QUOTE = "Write a name that is a number, yes or no in quotes."
 
 
 def _number(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    """Whether a cell is a number the table can add. A very large integer is shown as text."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return not isinstance(value, int) or abs(value) < SAFE_INTEGER
 
 
 def _rows(found: object) -> list[dict[str, object]]:
@@ -48,7 +53,11 @@ def _rows(found: object) -> list[dict[str, object]]:
 def _columns(rows: list[dict[str, object]], options: object) -> dict[str, dict[str, Any]]:
     """The columns in file order, each with its options. Raises ``ValueError`` on a bad one."""
     names = list(dict.fromkeys(name for row in rows for name in row))
-    given = cast("dict[str, Any]", options) if isinstance(options, dict) else {}
+    given = (
+        {str(k): v for k, v in cast("dict[Any, Any]", options).items()}
+        if isinstance(options, dict)
+        else {}
+    )
     if options is not None and not isinstance(options, dict):
         raise ValueError("columns must list a column name with its options")
     out: dict[str, dict[str, Any]] = {}
@@ -65,7 +74,7 @@ def _columns(rows: list[dict[str, object]], options: object) -> dict[str, dict[s
         out[name] = dict(options)
     missing = [name for name in given if name not in out]
     if missing:
-        raise ValueError(f"the data has no column {missing[0]}")
+        raise ValueError(f"the data has no column {missing[0]}. {QUOTE}")
     return out
 
 
@@ -81,8 +90,8 @@ def show(value: object, decimals: int, spec: dict[str, Any]) -> str:
         return ""
     if not _number(value):
         return str(value)
-    number = cast("float", value)
-    return f"{spec.get('prefix', '')}{number:,.{decimals}f}{spec.get('suffix', '')}"
+    separator = "," if spec.get("thousands", True) else ""
+    return f"{spec.get('prefix', '')}{cast('float', value):{separator}.{decimals}f}{spec.get('suffix', '')}"
 
 
 def total(values: list[object], how: str) -> float | None:
@@ -114,12 +123,10 @@ def _load(spec: dict[str, Any], folder: Path) -> tuple[list[dict[str, object]], 
         raise ValueError(f"the document has no data file {name}. It has: {have}")
     rows = _rows(parse_data(name, path.read_text(encoding="utf-8")))
     columns = _columns(rows, spec.get("columns"))
-    key = spec.get("key")
-    if key is not None and not isinstance(key, str):
-        raise ValueError("key must be the name of a column")
+    key = None if spec.get("key") is None else str(spec["key"])
     if key is not None and key not in columns:
-        raise ValueError(f"key {key} is not a column")
-    if key is not None and len({r.get(key) for r in rows}) != len(rows):
+        raise ValueError(f"key {key} is not a column. {QUOTE}")
+    if key is not None and len({repr(r.get(key)) for r in rows}) != len(rows):
         raise ValueError(f"key {key} must be different in every row")
     layout = {
         column: (_decimals([r.get(column) for r in rows], options), options)
@@ -135,6 +142,8 @@ def _head(layout: Layout, rows: list[dict[str, object]]) -> str:
         attrs = f' data-dec="{decimals}" data-pre="{html.escape(str(options.get("prefix", "")))}"'
         attrs += f' data-suf="{html.escape(str(options.get("suffix", "")))}"'
         attrs += ' data-type="number" class="num"' if numeric else ' data-type="text"'
+        if options.get("thousands", True) is False:
+            attrs += ' data-grp="0"'
         if options.get("total"):
             attrs += f' data-total="{options["total"]}"'
         label = html.escape(str(options.get("label", column)))
@@ -204,7 +213,7 @@ def draw_tables(page: str, folder: Path) -> str:
             if not isinstance(spec, dict):
                 return _error("the block is a list of key: value, starting with data:")
             return draw(cast("dict[str, Any]", spec), folder)
-        except (ValueError, yaml.YAMLError, UnicodeDecodeError) as error:
+        except (ValueError, TypeError, OverflowError, yaml.YAMLError, UnicodeDecodeError) as error:
             return _error(str(error))
 
     return BLOCK.sub(one, page)
@@ -260,7 +269,7 @@ for (const box of document.querySelectorAll(".deskc-table")) {
       const d = how === "count" ? 0 : how === "avg" ? Math.max(2, Number(th.dataset.dec)) : Number(th.dataset.dec);
       const [pre, suf] = how === "count" ? ["", ""] : [th.dataset.pre, th.dataset.suf];
       foot.cells[i].textContent = !n ? "" : pre + total[how](how === "count" ? Array(n) : v)
-        .toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) + suf;
+        .toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: th.dataset.grp !== "0" }) + suf;
     });
   };
   const sort = (index) => {
@@ -268,11 +277,14 @@ for (const box of document.querySelectorAll(".deskc-table")) {
     heads.forEach((h) => h.removeAttribute("aria-sort"));
     const dir = was === "ascending" ? "descending" : was === "descending" ? null : "ascending";
     if (dir) th.setAttribute("aria-sort", dir);
-    const cell = (r) => r.cells[index].dataset.v ?? r.cells[index].textContent;
+    const numeric = th.dataset.type === "number";
+    // A number column sorts by value; a cell that is not a number, or is empty, goes last.
+    const cell = (r) => numeric ? r.cells[index].dataset.v : r.cells[index].textContent;
     const order = dir ? [...rows].sort((a, b) => {
       const x = cell(a), y = cell(b);
-      if (x === "" || y === "") return x === y ? 0 : x === "" ? 1 : -1;  // empty cells last
-      const c = th.dataset.type === "number" ? Number(x) - Number(y) : String(x).localeCompare(String(y));
+      const gone = (v) => v === undefined || v === "";
+      if (gone(x) || gone(y)) return gone(x) === gone(y) ? 0 : gone(x) ? 1 : -1;
+      const c = numeric ? Number(x) - Number(y) : String(x).localeCompare(String(y));
       return dir === "ascending" ? c : -c;
     }) : first;
     body.append(...order);

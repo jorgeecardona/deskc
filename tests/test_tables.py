@@ -140,3 +140,34 @@ def test_a_table_in_a_deck_and_in_html_is_drawn(tmp_path: Path) -> None:
     )
     assert has_table(project.render_document("deck"))
     assert has_table(project.render_document("page"))
+
+
+def test_a_value_that_is_not_hashable_or_too_large_is_an_error_not_a_crash(tmp_path: Path) -> None:
+    (tmp_path / "a.json").write_text('[{"id": [1]}, {"id": [2]}]')
+    (tmp_path / "b.json").write_text('[{"n": ' + "9" * 400 + "}]")
+    for name, spec in (("a.json", "key: id"), ("b.json", "columns: {n: {total: sum}}")):
+        page = draw_tables(block(f"data: {name}\n{spec}"), tmp_path)
+        assert has_table(page)
+        assert not table_errors(page)
+    assert "9" * 400 in draw_tables(block("data: b.json"), tmp_path)
+
+
+def test_thousands_separators_can_be_turned_off(tmp_path: Path) -> None:
+    (tmp_path / "x.csv").write_text("year,units\n2024,1500\n")
+    plain = draw_tables(block("data: x.csv"), tmp_path)
+    assert "2,024" in plain
+    page = draw_tables(block("data: x.csv\ncolumns:\n  year: {thousands: false}"), tmp_path)
+    assert ">2024</td>" in page
+    assert ">1,500</td>" in page
+    assert 'data-grp="0"' in page
+
+
+def test_a_column_named_like_a_number_or_yes_needs_quotes(tmp_path: Path) -> None:
+    (tmp_path / "x.csv").write_text("2024,yes\n5,6\n")
+    page = draw_tables(
+        block('data: x.csv\ncolumns:\n  2024: {label: Year}\n  "yes": {label: Y}'), tmp_path
+    )
+    assert ">Year</th>" in page
+    assert ">Y</th>" in page
+    page = draw_tables(block("data: x.csv\ncolumns:\n  yes: {label: Y}"), tmp_path)
+    assert "Write a name that is a number, yes or no in quotes" in table_errors(page)[0]

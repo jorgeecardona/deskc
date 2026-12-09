@@ -26,6 +26,7 @@ from typing import Any, cast
 
 import yaml
 
+from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.pages import check_page_url
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
@@ -155,7 +156,9 @@ class Note:
     event that a ``reply`` or ``handled`` answers. ``pin`` is the spot a person's note points at.
     ``slide`` is the slide the person was on, counted from 1, for a document shown as slides.
     ``unfindable`` says the quoted words were not in the page's source when the note was written,
-    as with words in a drawn diagram, so their absence later says nothing.
+    as with words in a drawn diagram, so their absence later says nothing. An ``answer`` is a
+    person's answer to a question of the document: ``ask`` is the question, ``ask_id`` its id, and
+    ``text`` the chosen options, one per line.
     """
 
     id: str
@@ -168,11 +171,17 @@ class Note:
     pin: Pin | None = None
     slide: int | None = None
     unfindable: bool = False
+    ask: str | None = None
+    ask_id: str | None = None
 
     def as_event(self) -> dict[str, Any]:
         """The note as an agent reads it. ``pin`` and ``slide`` are there only when set."""
         out = asdict(self)
         del out["unfindable"]
+        if self.ask is None:
+            del out["ask"], out["ask_id"]
+        else:
+            out["choices"] = self.text.split("\n") if self.text else []
         if self.slide is None:
             del out["slide"]
         if self.pin is None:
@@ -187,7 +196,7 @@ class Note:
         return out
 
 
-PERSON_KINDS = ("note", "changes", "choice", "image")
+PERSON_KINDS = ("note", "changes", "choice", "image", "answer")
 AGENT_KINDS = ("reply", "handled")
 MAX_NOTE = 2000
 MAX_SLIDE = 1000
@@ -374,21 +383,36 @@ blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b64
 )
 
 
+def _fragment(path: Path, meta: dict[str, Any], body: str) -> str:
+    """The HTML of a document's text, before its table and ask blocks are drawn."""
+    if meta.get("slides"):
+        return body if path.suffix == ".html" else markdown_slides(split_slides(body))
+    return body if path.suffix == ".html" else markdown_html(body)
+
+
+def document_asks(path: Path) -> list[Ask]:
+    """The questions a document asks, as the page draws them."""
+    meta, body = split_document(path)
+    return asks_of(_fragment(path, meta, body))
+
+
 def render_page(path: Path, data: Path | None = None) -> str:
     """A document file as a full HTML page. ``data`` is where its data files are."""
     folder = data or path.parent / "data" / path.stem
     meta, body = split_document(path)
+
+    def draw(fragment: str) -> str:
+        return draw_asks(draw_tables(fragment, folder))
+
     if meta.get("slides"):
-        if path.suffix != ".html":
-            body = markdown_slides(split_slides(body))
-        return deck_page(draw_tables(body, folder))
+        return deck_page(draw(_fragment(path, meta, body)))
     if path.suffix == ".html":
         if FULL_PAGE.match(body):
-            return draw_tables(body, folder)
+            return draw(body)
         if not H1.search(body):
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
-        return PAGE.format(body=draw_tables(body, folder))
-    return PAGE.format(body=draw_tables(markdown_html(body), folder))
+        return PAGE.format(body=draw(body))
+    return PAGE.format(body=draw(_fragment(path, meta, body)))
 
 
 class _Words(HTMLParser):
@@ -701,6 +725,7 @@ class Project:
         *,
         pin: Pin | None = None,
         slide: int | None = None,
+        ask: Ask | None = None,
     ) -> Note:
         """Append one event to the notes log and return it.
 
@@ -729,9 +754,11 @@ class Project:
             pin,
             slide,
             pin is not None and self._has_quote(target, pin) is False,
+            None if ask is None else ask.question,
+            None if ask is None else ask.id,
         )
         record = asdict(note)
-        for key in ("pin", "slide", "unfindable"):
+        for key in ("pin", "slide", "unfindable", "ask", "ask_id"):
             if record[key] is None or record[key] is False:
                 del record[key]  # an older deskc skips a line with a key it does not know
         line = json.dumps(record, ensure_ascii=False) + "\n"
@@ -761,16 +788,49 @@ class Project:
         return out
 
     def unhandled(self) -> list[Note]:
-        """The person's events that the agent has not marked ``handled``, oldest first."""
+        """The person's events that the agent has not marked ``handled``, oldest first.
+
+        An answer that a newer answer to the same question replaced is left out.
+        """
         events = self.load_notes()
         done = {e.ref for e in events if e.kind == "handled"}
+        newest_answer = {(e.target, e.ask_id): e.id for e in events if e.kind == "answer"}
         return [
             e
             for e in events
             if e.author == "person"
             and e.id not in done
+            and (e.kind != "answer" or newest_answer[(e.target, e.ask_id)] == e.id)
             and (not e.target.startswith(("shot/", "doc/")) or self.target_exists(e.target))
         ]
+
+    def latest_answers(self, slug: str) -> dict[str, list[str]]:
+        """The person's newest answer to each question of document ``slug``: id to options."""
+        found: dict[str, list[str]] = {}
+        for e in self.load_notes():
+            if e.kind == "answer" and e.target == f"doc/{slug}" and e.ask_id:
+                found[e.ask_id] = e.text.split("\n") if e.text else []
+        return found
+
+    def answer(self, slug: str, ask_id: str, choices: list[str], slide: int | None = None) -> Note:
+        """Record the person's answer to a question of document ``slug``.
+
+        Raises ``ValueError`` if the document does not ask that question, the choices are not
+        an answer to it, or the answer is the one already given.
+        """
+        if not self.target_exists(f"doc/{slug}"):
+            raise ValueError(f"unknown document {slug!r}")
+        found = {a.id: a for a in document_asks(self.doc_path(slug))}
+        ask = found.get(ask_id)
+        if ask is None:
+            raise ValueError(f"the document does not ask {ask_id!r}")
+        if not ask.accepts(choices):
+            raise ValueError("that is not an answer to the question")
+        if self.latest_answers(slug).get(ask_id) == choices:
+            raise ValueError("that is already the answer")
+        return self.add_note(
+            f"doc/{slug}", "person", "answer", "\n".join(choices), slide=slide, ask=ask
+        )
 
     def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:
         """Answer one of the person's events: an optional reply, and mark it handled."""

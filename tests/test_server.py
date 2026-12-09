@@ -607,3 +607,36 @@ def test_a_document_with_a_picture_gets_the_image_view_and_one_without_does_not(
     page = client.call("GET", "/docs/pic.html", host)[1]
     assert page.count("data-deskc-view]{position:fixed") == 1
     assert "window.deskcDocument" in page
+
+
+def test_an_answer_needs_the_boards_own_page_and_a_question_the_document_asks(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.write_document(
+        "plan", "# Plan\n\n```ask\nquestion: Which?\nid: pick\noptions: [A, B]\n```\n"
+    )
+    host = f"shop.localhost:{client.port}"
+    own = f"http://{host}"
+    body = {"target": "doc/plan", "ask": "pick", "choices": ["A"]}
+    assert client.call("POST", "/api/answer", host, body)[0] == 400  # no Origin
+    assert client.call("POST", "/api/answer", host, body, origin="http://evil.test")[0] == 403
+    assert project.load_notes() == []
+    for bad in (
+        {**body, "ask": "other"},
+        {**body, "choices": ["C"]},
+        {**body, "choices": [1]},
+        {**body, "target": "design/x"},
+        {**body, "target": "doc/missing"},
+    ):
+        assert client.call("POST", "/api/answer", host, bad, origin=own)[0] == 400
+    assert client.call("POST", "/api/answer", host, body, origin=own)[0] == 200
+    assert client.call("POST", "/api/answer", host, body, origin=own)[0] == 400  # a repeat
+    (note,) = project.load_notes()
+    assert (note.kind, note.ask_id, note.text) == ("answer", "pick", "A")
+    page = client.call("GET", "/docs/plan.html", host)[1]
+    assert 'window.deskcAnswers={"pick":["A"]};' in page
+    assert "deskc-ask-state" in page
+    assert "window.deskcAnswers=" not in client.call("GET", "/docs/plan.html?print=1", host)[1]

@@ -244,6 +244,28 @@ columns:
 - A comment on a row can lose its words after a sort. The agent is told when that happens.
 - In an HTML document, write `<pre class="table">` with the same lines.
 
+### Questions
+
+An `ask` block puts a question in a document. The person picks and presses Send. The agent reads the
+answer with `get_feedback`, as an event of kind `answer`.
+
+````markdown
+```ask
+question: Which database do we use?
+options: [Postgres, SQLite, Other]
+```
+````
+
+- `options` is 2 to 12 short texts. Put `yes`, `no` and numbers in quotes.
+- `type: multi` lets the person pick any number. The default is `choice`: exactly one.
+- `id` names the question. The default is a hash of the question, so give an `id` if you may
+  reword it, or ask the same words twice.
+- The event has `ask` (the question), `ask_id` and `choices` (a list). Only the newest answer to
+  a question is listed as unhandled.
+- A person pastes free words as a note, not in an `ask`.
+- The form shows the last answer after a reload. At most 10 questions in a document.
+- In an HTML document, write `<pre class="ask">` with the same lines.
+
 ### Slides
 
 Ask the agent for slides. They are a document that shows one slide at a time.

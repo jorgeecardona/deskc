@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from deskc import __version__, catalog, hub, pages
+from deskc.asks import ask_errors
 from deskc.data import data_files, data_stamp
 from deskc.links import broken_links
 from deskc.log import LOG
@@ -66,6 +67,13 @@ A shared board of design options and documents. People watch it live in a browse
   different in every row) and `columns:` with, per column, label, prefix, suffix, decimals and
   total (sum, avg, min, max or count). Compute derived columns in the file. The table is drawn
   by the board, so it is also read in print. At most 2,000 rows are drawn.
+- To ask the person something inside a document, write an ```ask block: `question: ...`,
+  `options: [A, B, C]` (2 to 12 short texts; quote yes, no and numbers) and optionally `type:
+  multi` (any number of options; default is choice, exactly one) and `id: name` (default: a hash
+  of the question, so give an id when you may reword the question or ask the same one twice). The
+  person picks and presses Send. You read it with get_feedback as kind answer, with `ask` (the
+  question), `ask_id` and `choices` (a list). Only the newest answer to a question is listed.
+  For free words the person writes a note. Answer with reply_feedback, as for any event.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -282,10 +290,11 @@ def _option_check(design: str, option_id: str) -> str:
 
 def _broken_tables(page: str) -> str:
     """The table blocks that could not be drawn, in words. "" when all drew."""
-    problems = table_errors(page)
-    if not problems:
-        return ""
-    return "\nA table block could not be drawn: " + "; ".join(problems)
+    out = ""
+    for what, problems in (("table", table_errors(page)), ("ask", ask_errors(page))):
+        if problems:
+            out += f"\nAn {what} block could not be drawn: " + "; ".join(problems)
+    return out
 
 
 def _page_check(target: str, source: str, page: str) -> str:
@@ -692,7 +701,8 @@ TOOLS: dict[str, Tool] = {
             "get_feedback",
             "The choices and notes that people left on the board and you have not handled yet. "
             "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
-            "wanted, choice, image) and text. image means the person pasted a screenshot (target "
+            "wanted, choice, image, answer) and text. answer is a choice in an ask block of a document: "
+            "it has ask (the question), ask_id and choices. image means the person pasted a screenshot (target "
             "shot/id): read the file at path. A note can have a pin: the spot the person clicked. On an "
             "HTML option or a document, pin.quote is the text the person selected, if any, and "
             "pin.text and pin.selector name the element. quote_found false means the page no longer "

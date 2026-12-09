@@ -638,7 +638,7 @@ function updateNoteBadge(c) {
   const badge = c.el.querySelector(".nbadge");
   if (!badge) return;
   const target = c.kind === "shot" ? "shot/" + c.shot.id : c.kind === "doc" ? "doc/" + c.doc.slug : key(c.d, c.o);
-  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image"].includes(n.kind));
+  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer"].includes(n.kind));
   const done = handledIds();
   const open = mine.filter(n => n.kind === "changes" && !done.has(n.id)).length;
   badge.hidden = mine.length === 0;
@@ -686,7 +686,9 @@ function renderThread() {
         row.append(quote);
       }
     }
-    const text = n.kind === "choice" ? "chose this option" : n.text;
+    const text = n.kind === "choice" ? "chose this option"
+      : n.kind === "answer" ? `${n.ask} \u2192 ${n.text ? n.text.split("\n").join(", ") : "none"}`
+      : n.text;
     row.append(document.createTextNode(text));
     const tag = document.createElement("span");
     if (n.kind === "changes") { tag.className = "tag changes"; tag.textContent = "changes wanted"; row.append(tag); }
@@ -1084,6 +1086,31 @@ window.addEventListener("message", (e) => {
   if (reported.get(target) === JSON.stringify(body)) return;
   reported.set(target, JSON.stringify(body));
   post("/api/report", body);
+});
+
+// ---------- answers to the questions of a document ----------
+const answered = new Map();   // the last answer sent for each question, so a repeat is dropped
+window.addEventListener("message", async (e) => {
+  if (e.data?.deskc !== "answer") return;
+  const target = targetOfFrame(e.source);   // from the frame, never from what the page says
+  if (!target?.startsWith("doc/")) return;
+  // Only a press by the person, and only in the page they are looking at.
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  if (!overlay.design || e.source !== currentFrame()?.contentWindow) return;
+  const choices = Array.isArray(e.data.choices) ? e.data.choices.slice(0, 12).map(String) : [];
+  const ask = String(e.data.ask).slice(0, 40);
+  const same = answered.get(`${target} ${ask}`) === JSON.stringify(choices);
+  const reply = (ok, message) => e.source.postMessage({ deskc: "answered", ask, ok, choices, message }, "*");
+  if (same) return reply(false, "That is already your answer.");
+  const body = { target, ask, choices, slide: isDeck() ? overlay.slide : null };
+  try {
+    const res = await fetch("/api/answer", { method: "POST", body: JSON.stringify(body) });
+    if (!res.ok) return reply(false, "Not sent: the document may have changed, or that is already your answer.");
+    answered.set(`${target} ${ask}`, JSON.stringify(choices));
+    reply(true);
+  } catch {
+    reply(false, "The answer was not sent. Is deskc running?");
+  }
 });
 
 // ---------- links inside a document ----------

@@ -35,6 +35,7 @@ from typing import Any, cast
 from urllib.parse import parse_qs, quote, urlsplit
 
 from deskc import __version__, catalog, hub
+from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
 from deskc.log import LOG
@@ -495,9 +496,10 @@ def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
     tables = TABLE_RUNNER if has_table(page) else ""
+    asks = ASK_RUNNER if has_ask(page) else ""
     pictures = IMAGE_ZOOM if "<img" in page else ""
     react = REACT_RUNNER if has_react(page) else ""
-    return page + PAGE_BRIDGE + diagrams + tables + pictures + react
+    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:
@@ -765,6 +767,8 @@ class Handler(BaseHTTPRequestHandler):
                     page = with_report(page, version_of(project.read_document(slug) + stamp))
                 # After the old version is embedded, so the data is sent once.
                 page = with_data(page, project.data_folder(slug), needed=needs_data)
+                if not printing:
+                    page = with_answers(page, project.latest_answers(slug))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:
@@ -911,6 +915,24 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": boards.forget(str(body["name"]))}
         return None
 
+    def _answer_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any]:
+        """Record a person's answer to a question of a document. Only this board's page sends one."""
+        project = board.project
+        target, choices = body["target"], body["choices"]
+        if self.headers.get("Origin") is None or not isinstance(target, str):
+            raise ValueError("not an answer from this board")
+        if not target.startswith("doc/") or not isinstance(choices, list):
+            raise ValueError("an answer is to a document")
+        if not all(isinstance(c, str) for c in cast("list[object]", choices)):
+            raise ValueError("choices are text")
+        slide = None if body.get("slide") is None else int(body["slide"])
+        note = project.answer(
+            target.removeprefix("doc/"), str(body["ask"]), cast("list[str]", choices), slide
+        )
+        LOG.info("[%s] person answered %s in %s", project.name, note.ask_id, note.target)
+        self.server.notifier.send(project, note)
+        return {"ok": True, "id": note.id}
+
     def _report_post(self, board: ProjectBoard, body: dict[str, Any]) -> None:
         """Keep what an option's or document's page reported. Only this board's page sends one."""
         # A board page opened before 0.1.37 sends a document's slug instead of the target.
@@ -919,7 +941,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("not a report of this board")
         board.reports[target] = parse_report(body)
 
-    def _board_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any] | None:
+    def _board_post(  # noqa: C901 (one branch per route)
+        self, board: ProjectBoard, body: dict[str, Any]
+    ) -> dict[str, Any] | None:
         project = board.project
         if self.path == "/api/choose":
             self.server.notifier.send(project, project.choose(body["design"], body["option"]))
@@ -946,6 +970,8 @@ class Handler(BaseHTTPRequestHandler):
             LOG.info("[%s] person left a %s on %s", project.name, note.kind, note.target)
             self.server.notifier.send(project, note)
             return {"ok": True, "id": note.id}
+        elif self.path == "/api/answer":
+            return self._answer_post(board, body)
         elif self.path == "/api/report":
             self._report_post(board, body)
         elif self.path == "/api/agent":

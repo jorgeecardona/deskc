@@ -325,9 +325,9 @@ MARKDOWN_CSS = """
 
 
 def _highlight(code: str, language: str, attrs: str) -> str:
-    """A mermaid, react or table block as the element a runner draws. "" leaves other code alone."""
+    """A mermaid, react, table or ask block as the element a runner draws. "" leaves other code alone."""
     del attrs
-    if language not in ("mermaid", "react", "table"):
+    if language not in ("mermaid", "react", "table", "ask"):
         return ""
     return f'<pre class="{language}">{html.escape(code)}</pre>'
 

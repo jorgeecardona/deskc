@@ -234,6 +234,7 @@ class Document:
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
     shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
+    ``group`` names the set of documents it belongs to, such as ``launch-plan``.
     """
 
     slug: str
@@ -244,6 +245,7 @@ class Document:
     changed: bool = False
     slides: bool = False
     updated: float = 0
+    group: str | None = None
 
 
 def check_name(kind: str, value: str) -> str:
@@ -344,8 +346,16 @@ def load_document(path: Path) -> Document:
     title = meta.get("title", first or path.stem)
     slides = bool(meta.get("slides"))
     updated = path.stat().st_mtime
+    group = meta.get("group")
     return Document(
-        path.stem, title, meta.get("x"), meta.get("y"), kind, slides=slides, updated=updated
+        path.stem,
+        title,
+        meta.get("x"),
+        meta.get("y"),
+        kind,
+        slides=slides,
+        updated=updated,
+        group=group if isinstance(group, str) and NAME.match(group) else None,
     )
 
 
@@ -925,7 +935,7 @@ class Project:
         """Return the body of a document, as markdown or HTML."""
         return split_document(self.doc_path(slug))[1]
 
-    def write_document(
+    def write_document(  # noqa: PLR0913 (the document's settings)
         self,
         slug: str,
         body: str,
@@ -933,11 +943,14 @@ class Project:
         *,
         as_html: bool = False,
         slides: bool | None = None,
+        group: str | None = None,
     ) -> None:
         """Create or replace a document. The position (``x``, ``y``) of an existing one is kept.
 
         A slug has one file: writing HTML removes the markdown one, and the reverse. ``slides``
-        None keeps what the document was. HTML slides are ``<section>`` elements.
+        None keeps what the document was. HTML slides are ``<section>`` elements. ``group`` None
+        keeps its group, "" takes it out of one, a name (lower case letters, digits, dashes)
+        puts it in one.
         """
         if not body.strip():
             raise ValueError("document is empty")
@@ -946,6 +959,10 @@ class Project:
         meta = split_document(old)[0] if old.exists() else {}
         if title:
             meta["title"] = title
+        if group is not None:
+            meta.pop("group", None)
+            if group:
+                meta["group"] = check_name("group", group)
         if slides is not None:
             meta.pop("slides", None)
             if slides:

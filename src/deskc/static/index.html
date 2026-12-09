@@ -25,6 +25,7 @@
   body.embed header, body.embed #side { display:none; }
   body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
+  #side h3.group { font-size:12px; font-weight:600; color:var(--mute); margin:12px 4px 4px; }
   #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
   #side-find { width:100%; font:inherit; padding:4px 8px; margin-bottom:4px; border:1px solid var(--line); border-radius:6px; }
   #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
@@ -1183,11 +1184,25 @@ function renderDocList() {
   const find = document.getElementById("side-find");
   find.hidden = docs.length < 4;
   const words = find.hidden ? "" : find.value.trim().toLowerCase();
-  const found = docs.filter(d => `${d.title} ${d.slug}`.toLowerCase().includes(words))
+  const found = docs.filter(d => `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
     .sort((a, b) => b.updated - a.updated);
-  const items = found.map(doc => sideButton(doc.title,
+  const button = doc => sideButton(doc.title,
     [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : ""].filter(Boolean).join(" · "),
-    () => { focusOn(["doc/" + doc.slug]); openOverlay("doc", doc.slug); }));
+    () => { focusOn(["doc/" + doc.slug]); openOverlay("doc", doc.slug); });
+  // A group of one document is listed like the others.
+  const size = name => docs.filter(d => d.group === name).length;
+  const sets = new Map();
+  const items = [];
+  for (const doc of found) {
+    if (doc.group && size(doc.group) > 1) sets.set(doc.group, [...(sets.get(doc.group) || []), doc]);
+    else items.push(button(doc));
+  }
+  // The newest group first; inside it by slug, so a name such as 01-intro sets the order.
+  for (const [name, members] of sets) {
+    const head = document.createElement("h3");
+    head.className = "group"; head.textContent = `${name} (${members.length})`;
+    items.push(head, ...members.sort((a, b) => a.slug.localeCompare(b.slug)).map(button));
+  }
   if (!items.length) {
     const none = document.createElement("div");
     none.className = "empty"; none.textContent = docs.length ? "No match." : "None yet.";

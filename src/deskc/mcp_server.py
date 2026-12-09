@@ -48,6 +48,8 @@ A shared board of design options and documents. People watch it live in a browse
   [words](other-slug.md): a large piece of work can be several linked documents. The tools that write a document or an
   option say what the page could not draw (a broken diagram, a script error, a slide that is too
   long): fix it.
+- Several documents of one piece of work share a group (write_document group="launch-plan"): the
+  board lists them under that name. Link them to each other.
 - For something interactive or a rich chart, write a ```react block in markdown (in html, also in
   an option: <script type="text/react">). Write one component, `export default` it, and use
   ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
@@ -207,20 +209,23 @@ def read_document(slug: str, section: str | None = None) -> str:
     return text
 
 
-def write_document(
+def write_document(  # noqa: PLR0913 (the tool's arguments)
     slug: str,
     markdown: str | None = None,
     title: str | None = None,
     html: str | None = None,
     *,
     slides: bool | None = None,
+    group: str | None = None,
 ) -> str:
     """Create or replace a document from ``markdown`` or ``html``. Its place is kept."""
     body = markdown if html is None else html
     if body is None or (markdown is not None and html is not None):
         raise ValueError("pass markdown or html, one of the two")
     LOG.info("agent wrote document %s", slug)
-    SESSION.project.write_document(slug, body, title, as_html=html is not None, slides=slides)
+    SESSION.project.write_document(
+        slug, body, title, as_html=html is not None, slides=slides, group=group
+    )
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
     return f"wrote document {slug}{link}{_document_check(slug)}"
@@ -556,8 +561,17 @@ TOOLS: dict[str, Tool] = {
             "files; start with an <h1>). Give the person the 'Read it' link from the result. "
             "Its place on the canvas is kept. slides=true shows it as slides, 1280x720, moved with "
             "the arrow keys: in markdown a line '---' starts the next slide, in html each <section> "
-            "is one. Leave slides out to keep what the document was.",
-            {"slug": _STR, "markdown": _STR, "title": _STR, "html": _STR, "slides": _BOOL},
+            "is one. Leave slides out to keep what the document was. group (lower case letters, digits "
+            "and dashes) puts the document in a set that the board lists together, such as the "
+            "pages of one plan; leave it out to keep, pass an empty text to remove.",
+            {
+                "slug": _STR,
+                "markdown": _STR,
+                "title": _STR,
+                "html": _STR,
+                "slides": _BOOL,
+                "group": _STR,
+            },
             ("slug",),
             write_document,
             read_only=False,

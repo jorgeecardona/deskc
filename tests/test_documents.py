@@ -165,3 +165,26 @@ def test_moving_a_card_does_not_make_a_document_newer(project: Project) -> None:
     (doc,) = project.load_documents()
     assert 1_000_000 < doc.updated < 1_000_001
     assert path.stat().st_mtime != 1_000_000.0
+
+
+def test_a_document_joins_a_group_and_keeps_it(tmp_path: Path) -> None:
+    project = Project("shop", tmp_path)
+    project.write_document("one", "# One\n", group="launch-plan")
+    project.write_document("one", "# One again\n")
+    project.patch_document("one", "again", "twice")
+    assert project.load_documents()[0].group == "launch-plan"
+    project.write_document("one", "# One\n", group="")
+    assert project.load_documents()[0].group is None
+
+
+def test_an_html_document_has_a_group_too(tmp_path: Path) -> None:
+    project = Project("shop", tmp_path)
+    project.write_document("page", "<h1>Page</h1>", as_html=True, group="launch-plan")
+    project.write_document("page", "<h1>Page 2</h1>", as_html=True)
+    assert project.load_documents()[0].group == "launch-plan"
+
+
+@pytest.mark.parametrize("name", ["Launch Plan", "../x", "a/b"])
+def test_a_group_name_is_plain(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="group"):
+        Project("shop", tmp_path).write_document("one", "# One\n", group=name)

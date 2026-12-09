@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.53]
+
+- New: documents of one piece of work can share a group, listed together in Contents.
+
 ## [0.1.52]
 
 - New: a `table` block draws a data file as a table you can sort, filter and comment on, with totals.

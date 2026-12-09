@@ -161,6 +161,9 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
 - The **Contents** list has the newest document first. Press one to read it. With four or more
   documents there is a box to find one by name.
+- Documents of one piece of work can share a group (`write_document` with `group`). The
+  **Contents** list shows them together under the group name, in name order. A group of one
+  document is listed like the others.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
 - The agent can change one part (`patch_document`) without sending the whole document.

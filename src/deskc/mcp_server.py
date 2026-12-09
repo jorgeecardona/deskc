@@ -27,6 +27,7 @@ from deskc.projects import slugify
 from deskc.reports import can_break, describe, parse_report, version_of
 from deskc.sections import part_of
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
+from deskc.tables import table_errors
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
@@ -58,6 +59,11 @@ A shared board of design options and documents. People watch it live in a browse
   component gets a `width` prop in pixels: size charts with it, not with ParentSize, and always
   give a chart a height in pixels too. Do not animate
   (use LineSeries and BarSeries, not the Animated ones): a PDF is printed at once.
+- For a table of many rows that a person sorts, filters and comments on, add the data with
+  add_data and write a ```table block: `data: sales.csv`, optionally `key: id` (a column that is
+  different in every row) and `columns:` with, per column, label, prefix, suffix, decimals and
+  total (sum, avg, min, max or count). Compute derived columns in the file. The table is drawn
+  by the board, so it is also read in print. At most 2,000 rows are drawn.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -225,10 +231,10 @@ NO_PAGE_SECONDS = 3.0  # how long it waits for a board page to open
 
 
 def _document_check(slug: str) -> str:
-    lost = _broken_links(slug) + _lost_comments(f"doc/{slug}")
+    page = SESSION.project.render_document(slug)
+    lost = _broken_links(slug) + _lost_comments(f"doc/{slug}") + _broken_tables(page)
     if SESSION.registration is None:
         return lost
-    page = SESSION.project.render_document(slug)
     source = SESSION.project.read_document(slug)
     source += data_stamp(SESSION.project.data_folder(slug))  # a new data file is a new page
     return lost + _page_check(f"doc/{slug}", source, page)
@@ -267,6 +273,14 @@ def _option_check(design: str, option_id: str) -> str:
     source = (SESSION.project.designs / design / f"{option_id}.html").read_text()
     target = f"{design}/{option_id}"
     return _lost_comments(target) + _page_check(target, source, source)
+
+
+def _broken_tables(page: str) -> str:
+    """The table blocks that could not be drawn, in words. "" when all drew."""
+    problems = table_errors(page)
+    if not problems:
+        return ""
+    return "\nA table block could not be drawn: " + "; ".join(problems)
 
 
 def _page_check(target: str, source: str, page: str) -> str:

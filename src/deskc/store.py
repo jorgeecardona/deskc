@@ -30,6 +30,7 @@ from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_dat
 from deskc.pages import check_page_url
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
+from deskc.tables import draw_tables
 
 MIN_WIDTH = 320
 MAX_WIDTH = 2560
@@ -363,20 +364,21 @@ blockquote{{margin:0;padding-left:12px;border-left:3px solid #d5d9e2;color:#5b64
 )
 
 
-def render_page(path: Path) -> str:
-    """A document file as a full HTML page."""
+def render_page(path: Path, data: Path | None = None) -> str:
+    """A document file as a full HTML page. ``data`` is where its data files are."""
+    folder = data or path.parent / "data" / path.stem
     meta, body = split_document(path)
     if meta.get("slides"):
         if path.suffix != ".html":
             body = markdown_slides(split_slides(body))
-        return deck_page(body)
+        return deck_page(draw_tables(body, folder))
     if path.suffix == ".html":
         if FULL_PAGE.match(body):
-            return body
+            return draw_tables(body, folder)
         if not H1.search(body):
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
-        return PAGE.format(body=body)
-    return PAGE.format(body=markdown_html(body))
+        return PAGE.format(body=draw_tables(body, folder))
+    return PAGE.format(body=draw_tables(markdown_html(body), folder))
 
 
 class _Words(HTMLParser):

@@ -56,6 +56,7 @@ from deskc.store import (
     parse_pin,
     render_page,
 )
+from deskc.tables import TABLE_RUNNER, has_table
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -483,14 +484,17 @@ def changes_script(project: Project, slug: str, page: str) -> str:
     before = project.unread_version(slug)
     if before is None:
         return ""
-    versions = json.dumps({"old": render_page(before), "now": page}).replace("<", "\\u003c")
+    versions = json.dumps(
+        {"old": render_page(before, project.data_folder(slug)), "now": page}
+    ).replace("<", "\\u003c")
     return f"<script>window.deskcChanges = {versions};</script>"
 
 
 def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
-    return page + PAGE_BRIDGE + diagrams + (REACT_RUNNER if has_react(page) else "")
+    tables = TABLE_RUNNER if has_table(page) else ""
+    return page + PAGE_BRIDGE + diagrams + tables + (REACT_RUNNER if has_react(page) else "")
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:

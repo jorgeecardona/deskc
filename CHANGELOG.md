@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.52]
+
+- New: a `table` block draws a data file as a table you can sort, filter and comment on, with totals.
+
 ## [0.1.51]
 
 - New: data files (JSON or CSV) next to a document, read by its React blocks and scripts by name.

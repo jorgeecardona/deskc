@@ -215,6 +215,29 @@ export default function Total() {
 - The files are in `product/docs/data/<document>/`. At most 2 MB for one document.
 - Documents only, not design options. Removing a document moves its data to the trash with it.
 
+### Tables
+
+A `table` block draws a data file as a table. Sort by a click on a column. Type in the box to
+filter. Totals follow the rows that are left.
+
+````markdown
+```table
+data: orders.csv
+key: id
+columns:
+  units: {total: sum}
+  price: {prefix: "$", decimals: 2, total: avg}
+```
+````
+
+- `data` is a file added with `add_data`. CSV, or JSON as a list of objects.
+- `key` is a column with a different value in every row. Optional.
+- Per column: `label`, `prefix`, `suffix`, `decimals`, and `total` (`sum`, `avg`, `min`, `max`
+  or `count`).
+- The board draws the rows, so you can comment on them and they print. At most 2,000 rows.
+- A comment on a row can lose its words after a sort. The agent is told when that happens.
+- In an HTML document, write `<pre class="table">` with the same lines.
+
 ### Slides
 
 Ask the agent for slides. They are a document that shows one slide at a time.

@@ -36,6 +36,7 @@ async def _session_run(root: Path) -> tuple[list[str], str, bool, str]:
 def test_tools_and_errors(tmp_path: Path) -> None:
     names, ok_text, bad_is_error, bad_text = anyio.run(_session_run, tmp_path)
     assert names == [
+        "add_data",
         "add_image",
         "get_choices",
         "get_feedback",
@@ -48,6 +49,7 @@ def test_tools_and_errors(tmp_path: Path) -> None:
         "propose_story_option",
         "propose_url_option",
         "read_document",
+        "remove_data",
         "reply_feedback",
         "wait_for_feedback",
         "write_design_css",

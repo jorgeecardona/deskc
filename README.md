@@ -196,6 +196,25 @@ export default function Counter({ width }) {
 - In an HTML document or a design option, write `<script type="text/react">` instead.
 - A block that fails shows its error, and the agent is told.
 
+#### Data files
+
+A large table does not belong in the block. The agent copies a JSON or CSV file in for the
+document (`add_data`), and every block of that document reads it by name:
+
+```react
+import { data } from "deskc";
+
+export default function Total() {
+  const rows = data("sales.csv"); // a list of rows, keyed by the header row
+  return <p style={{ height: 24 }}>{rows.reduce((sum, row) => sum + row.units, 0)} units</p>;
+}
+```
+
+- In an HTML script, call `deskcData("sales.csv")`.
+- CSV needs a header row. A cell that is a number is a number. `007`, dates and `true` stay text.
+- The files are in `product/docs/data/<document>/`. At most 2 MB for one document.
+- Documents only, not design options. Removing a document moves its data to the trash with it.
+
 ### Slides
 
 Ask the agent for slides. They are a document that shows one slide at a time.

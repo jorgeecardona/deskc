@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from deskc import __version__, catalog, hub, pages
+from deskc.data import data_files, data_stamp
 from deskc.links import broken_links
 from deskc.log import LOG
 from deskc.projects import slugify
@@ -50,7 +51,10 @@ A shared board of design options and documents. People watch it live in a browse
   an option: <script type="text/react">). Write one component, `export default` it, and use
   ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
   legend, scale, shape, text, tooltip, xychart), d3-array, d3-format, d3-time-format. Nothing else
-  can be imported and nothing is fetched: put the data in the block. Each block is on its own. The
+  can be imported and nothing is fetched: put a little data in the block, or a lot in a data file:
+  add_data copies a JSON or CSV file in for the document, and `import { data } from "deskc"` then
+  `data("sales.csv")` returns it in every block (an html script calls deskcData("sales.csv")).
+  Document pages only, not options. Each block is on its own. The
   component gets a `width` prop in pixels: size charts with it, not with ParentSize, and always
   give a chart a height in pixels too. Do not animate
   (use LineSeries and BarSeries, not the Animated ones): a PDF is printed at once.
@@ -225,7 +229,9 @@ def _document_check(slug: str) -> str:
     if SESSION.registration is None:
         return lost
     page = SESSION.project.render_document(slug)
-    return lost + _page_check(f"doc/{slug}", SESSION.project.read_document(slug), page)
+    source = SESSION.project.read_document(slug)
+    source += data_stamp(SESSION.project.data_folder(slug))  # a new data file is a new page
+    return lost + _page_check(f"doc/{slug}", source, page)
 
 
 def _broken_links(slug: str) -> str:
@@ -290,6 +296,31 @@ def add_image(document: str, path: str, name: str | None = None) -> str:
         source = SESSION.project.root / source
     address = SESSION.project.add_image(document, source, name)
     return f'added. In markdown: ![what it shows]({address})  In HTML: <img src="{address}">'
+
+
+def add_data(document: str, path: str, name: str | None = None) -> str:
+    """Copy a JSON or CSV file in for a document and say how its scripts read it."""
+    LOG.info("agent added data %s to document %s", path, document)
+    source = Path(path).expanduser()
+    if not source.is_absolute():
+        source = SESSION.project.root / source
+    file = SESSION.project.add_data(document, source, name)
+    names = ", ".join(p.name for p in data_files(SESSION.project.data_folder(document)))
+    return (
+        f'added {file}. In a react block: import {{ data }} from "deskc"; data("{file}"). '
+        f'In an html script: deskcData("{file}"). CSV is a list of rows, numbers read as numbers. '
+        f"This document has: {names}"
+    )
+
+
+def remove_data(document: str, name: str) -> str:
+    """Delete a data file of a document."""
+    LOG.info("agent removed data %s of document %s", name, document)
+    try:
+        SESSION.project.remove_data(document, name)
+    except KeyError:
+        raise ValueError(f"the document has no data file {name}") from None
+    return f"removed {name}"
 
 
 def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
@@ -525,6 +556,27 @@ TOOLS: dict[str, Tool] = {
             {"document": _STR, "path": _STR, "name": _STR},
             ("document", "path"),
             add_image,
+            read_only=False,
+        ),
+        Tool(
+            "add_data",
+            "Copy a JSON or CSV file in for a document, for its react blocks and scripts to read "
+            'by name. In a react block: import { data } from "deskc"; data("sales.csv"). In '
+            'an html script: deskcData("sales.csv"). CSV gives a list of rows, a number '
+            "where a cell is one. document is the slug; path is the file (absolute, or relative "
+            "to the project); name is optional (lower case letters, digits, dashes, then .json "
+            "or .csv). At most 2 MB for all the data of a document. Same name replaces.",
+            {"document": _STR, "path": _STR, "name": _STR},
+            ("document", "path"),
+            add_data,
+            read_only=False,
+        ),
+        Tool(
+            "remove_data",
+            "Delete one data file of a document.",
+            {"document": _STR, "name": _STR},
+            ("document", "name"),
+            remove_data,
             read_only=False,
         ),
         Tool(

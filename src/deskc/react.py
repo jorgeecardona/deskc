@@ -29,9 +29,11 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
   const kit = window.deskcReact;
   if (!kit) return;
   const React = kit.modules.react;
+  const data = window.deskcData || ((name) => {{ throw new Error(`no data file "${{name}}". The page has none`); }});
+  const modules = {{ ...kit.modules, deskc: {{ data }} }};
   const need = (name) => {{
-    if (Object.hasOwn(kit.modules, name)) return kit.modules[name];
-    const all = Object.keys(kit.modules);  // short, so that the report to the agent has them all
+    if (Object.hasOwn(modules, name)) return modules[name];
+    const all = Object.keys(modules);  // short, so that the report to the agent has them all
     const visx = all.filter((m) => m.startsWith("@visx/")).map((m) => m.slice(6));
     throw new Error(`cannot import "${{name}}". You can import ${{all.filter((m) => !m.startsWith("@visx/")).join(", ")}}`
       + ` and @visx/ ${{visx.join(", ")}}`);

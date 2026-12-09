@@ -43,6 +43,7 @@ def test_a_notification_gets_no_answer() -> None:
 def test_tools_list_has_no_choose_tool() -> None:
     names = [t["name"] for t in ask("tools/list")["result"]["tools"]]
     assert sorted(names) == [
+        "add_data",
         "add_image",
         "get_choices",
         "get_feedback",
@@ -55,6 +56,7 @@ def test_tools_list_has_no_choose_tool() -> None:
         "propose_story_option",
         "propose_url_option",
         "read_document",
+        "remove_data",
         "reply_feedback",
         "wait_for_feedback",
         "write_design_css",

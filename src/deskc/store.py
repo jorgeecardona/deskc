@@ -26,6 +26,7 @@ from typing import Any, cast
 
 import yaml
 
+from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.pages import check_page_url
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
@@ -817,7 +818,11 @@ class Project:
     def load_documents(self) -> list[Document]:
         found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
         return [
-            replace(load_document(p), changed=self.unread_version(p.stem) is not None)
+            replace(
+                load_document(p),
+                changed=self.unread_version(p.stem) is not None,
+                updated=max(p.stat().st_mtime, newest(self.data_folder(p.stem))),
+            )
             for p in sorted(found, key=lambda p: p.stem)
         ]
 
@@ -843,6 +848,38 @@ class Project:
         target.write_bytes(data)
         return f"assets/{slug}/{target.name}"
 
+    def data_folder(self, slug: str) -> Path:
+        """The folder of the data files of a document."""
+        return self.docs / "data" / check_name("document", slug)
+
+    def add_data(self, slug: str, source: Path, name: str | None = None) -> str:
+        """Copy a JSON or CSV file in for a document and return the name to read it by.
+
+        The file must parse, and all the data of a document is at most 2 MB. A file with the
+        same name is replaced.
+        """
+        check_name("document", slug)
+        if source.stat().st_size > MAX_TOTAL:
+            raise ValueError("the data of a document is at most 2 MB")
+        data = source.read_bytes()
+        stem = re.sub(r"[^a-z0-9]+", "-", source.stem.lower()).strip("-")[:50] or "data"
+        file = check_data_name(name or f"{stem}{source.suffix.lower()}")
+        parse_data(file, data.decode("utf-8", errors="strict"))
+        folder = self.data_folder(slug)
+        others = sum(p.stat().st_size for p in data_files(folder) if p.name != file)
+        if others + len(data) > MAX_TOTAL:
+            raise ValueError("the data of a document is at most 2 MB")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / file).write_bytes(data)
+        return file
+
+    def remove_data(self, slug: str, name: str) -> None:
+        """Delete a data file of a document. Raises ``KeyError`` if there is none."""
+        target = self.data_folder(slug) / check_data_name(name)
+        if not target.is_file():
+            raise KeyError(name)
+        target.unlink()
+
     def remove_document(self, slug: str) -> Path:
         """Move a document to ``product/docs/.trash`` and return where it went.
 
@@ -857,6 +894,9 @@ class Project:
         stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
         target = trash / f"{slug}-{stamp}{path.suffix}"
         path.rename(target)
+        data = self.data_folder(slug)
+        if data.is_dir():
+            data.rename(trash / f"{slug}-{stamp}-data")  # a new document of this name starts empty
         self.mark_read(slug)
         return target
 

@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import sys
 import threading
 import time
@@ -570,3 +571,24 @@ def test_a_report_needs_the_boards_origin_and_is_read_back(
     older: dict[str, Any] = {"slug": "plan", "version": "v2", "problems": []}
     assert client.call("POST", "/api/report", host, older, origin=f"http://{host}")[0] == 200
     assert client.call("GET", "/api/report?target=doc/plan", host)[1]["report"]["version"] == "v2"
+
+
+def test_the_served_page_has_the_data_once_and_a_new_version(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.write_document("brief", "# Brief\n\n```react\nexport default () => <p>hi</p>;\n```\n")
+    host = f"shop.localhost:{client.port}"
+    _, plain = client.call("GET", "/docs/brief.html", host)
+    source = folder / "x.csv"
+    source.write_text("a\n1\n")
+    project.add_data("brief", source)
+    _, with_file = client.call("GET", "/docs/brief.html", host)
+    assert "window.deskcData=" not in plain
+    assert with_file.count('{"x.csv":[{"a":1}]}') == 1
+    version = re.compile(r'version: "([0-9a-f]{16})"')
+    old, new = version.search(plain), version.search(with_file)
+    assert old and new
+    assert old[1] != new[1]

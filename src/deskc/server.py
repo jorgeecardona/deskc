@@ -35,6 +35,7 @@ from typing import Any, cast
 from urllib.parse import parse_qs, quote, urlsplit
 
 from deskc import __version__, catalog, hub
+from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
 from deskc.log import LOG
 from deskc.projects import Registry
@@ -752,7 +753,10 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     page += changes_script(project, slug, page)
                     page += "<script>window.deskcDocument = true;</script>"
-                    page = with_report(page, version_of(project.read_document(slug)))
+                    stamp = data_stamp(project.data_folder(slug))
+                    page = with_report(page, version_of(project.read_document(slug) + stamp))
+                # After the old version is embedded, so the data is sent once.
+                page = with_data(page, project.data_folder(slug))
             except (ValueError, FileNotFoundError):
                 self._not_found()
             else:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.55]
+
+- Click a picture in a document to see it over the whole page: the wheel zooms, a drag moves, a double click switches between fit and full size, Esc closes.
+
 ## [0.1.54]
 
 - Fix: a linked data file is not read, so a cloned repository cannot show a file of your computer.

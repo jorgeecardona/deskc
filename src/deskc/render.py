@@ -180,6 +180,137 @@ window.deskcReady.then(() => {
 });
 </script>"""
 
+# A picture in a document is often too small to read. A click shows it over the whole page: the
+# wheel zooms at the pointer, a drag moves, a double click switches between fit and full size, Esc
+# or a click on the background closes. Only in documents (not options, not slides), and only in
+# the full-size view. The view is outside <body>, so quoted words do not see it.
+IMAGE_ZOOM = """<style>
+@media screen{
+html[data-deskc-full] img[data-deskc-big]{cursor:zoom-in}
+[data-deskc-view]{position:fixed;inset:0;z-index:2147483000;background:#141821ee;overflow:hidden;
+  cursor:grab;touch-action:none}
+[data-deskc-view] img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;
+  user-select:none;-webkit-user-drag:none}
+[data-deskc-view] p{position:fixed;left:0;right:0;bottom:0;margin:0;padding:8px 16px;text-align:center;
+  font:13px system-ui;color:#e6e9f2;background:#141821cc;pointer-events:none}
+[data-deskc-view] button{position:fixed;top:12px;right:12px;font:12px system-ui;padding:3px 9px;
+  border:1px solid #c9ced9;border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}
+}
+@media print{[data-deskc-view]{display:none}}
+</style>
+<script>
+(() => {
+const root = document.documentElement;
+if (parent === window) root.setAttribute("data-deskc-full", "");
+addEventListener("message", (e) => {
+  if (e.source === parent && e.data?.deskc === "pins") root.setAttribute("data-deskc-full", "");
+});
+const marks = () => {
+  for (const img of document.images) {
+    if (!img.closest("a, .mermaid") && img.naturalWidth >= 48) img.setAttribute("data-deskc-big", "");
+  }
+};
+addEventListener("load", marks);
+document.addEventListener("load", marks, true);
+let open = null;
+const redraw = () => dispatchEvent(new Event("deskc-moved"));  // pin markers hide and return
+const paint = () => {
+  open.img.style.transform = `translate(${open.x}px, ${open.y}px) scale(${open.k})`;
+};
+const fit = () => {
+  const { img } = open;
+  open.k = Math.min(4, (innerWidth * 0.96) / img.naturalWidth, (innerHeight * 0.92) / img.naturalHeight);
+  open.x = (innerWidth - img.naturalWidth * open.k) / 2;
+  open.y = (innerHeight - img.naturalHeight * open.k) / 2;
+  open.fitted = true;
+  paint();
+};
+const close = () => {
+  if (!open) return;
+  open.view.remove();
+  open = null;
+  redraw();
+};
+const show = (source) => {
+  close();
+  const view = document.createElement("div");
+  view.setAttribute("data-deskc-view", "");
+  view.setAttribute("data-deskc-zoom", "");
+  const img = new Image();
+  img.src = source.currentSrc || source.src;
+  img.alt = source.alt;
+  const shut = document.createElement("button");
+  shut.textContent = "Close (Esc)";
+  view.append(img, shut);
+  if (source.alt) {
+    const caption = document.createElement("p");
+    caption.textContent = source.alt;
+    view.append(caption);
+  }
+  root.append(view);
+  open = { view, img, x: 0, y: 0, k: 1, drag: null, fitted: true };
+  fit();
+  redraw();
+  shut.onclick = close;
+  view.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const k = Math.min(40, Math.max(0.05, open.k * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.03 : 0.002))));
+    open.x = e.clientX - (e.clientX - open.x) * (k / open.k);
+    open.y = e.clientY - (e.clientY - open.y) * (k / open.k);
+    open.k = k;
+    open.fitted = false;
+    paint();
+  }, { passive: false });
+  view.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target === shut) return;
+    e.preventDefault();
+    open.drag = { x: e.clientX - open.x, y: e.clientY - open.y, from: [e.clientX, e.clientY], moved: false };
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener("pointermove", (e) => {
+    const d = open?.drag;
+    if (!d) return;
+    if (Math.hypot(e.clientX - d.from[0], e.clientY - d.from[1]) > 4) d.moved = true;
+    open.x = e.clientX - d.x;
+    open.y = e.clientY - d.y;
+    open.fitted = false;
+    paint();
+  });
+  view.addEventListener("pointerup", (e) => {
+    const d = open?.drag;
+    if (!d) return;
+    open.drag = null;
+    if (!d.moved && e.target === view) close();  // a click on the background
+  });
+  view.addEventListener("dblclick", (e) => {
+    if (e.target !== open.img) return;
+    if (open.fitted && open.k < 1) {  // full size, around the pointer
+      open.x = e.clientX - (e.clientX - open.x) / open.k;
+      open.y = e.clientY - (e.clientY - open.y) / open.k;
+      open.k = 1;
+      open.fitted = false;
+      paint();
+    } else {
+      fit();
+    }
+  });
+};
+addEventListener("click", (e) => {
+  const img = e.target;
+  if (open || !(img instanceof HTMLImageElement) || !img.hasAttribute("data-deskc-big")) return;
+  if (!window.deskcDocument || window.deskcSlides) return;
+  if (!root.hasAttribute("data-deskc-full") || e.button !== 0) return;
+  show(img);
+});
+// Escape closes the view before the board hears of it.
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !open) return;
+  e.stopImmediatePropagation();
+  close();
+}, true);
+})();
+</script>"""
+
 # For the documents and slides deskc lays out itself.
 MARKDOWN_CSS = """
 .task-list-item{list-style:none} .task-list-item input{margin:0 .5em 0 -1.4em}

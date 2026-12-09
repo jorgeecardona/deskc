@@ -592,3 +592,18 @@ def test_the_served_page_has_the_data_once_and_a_new_version(
     old, new = version.search(plain), version.search(with_file)
     assert old and new
     assert old[1] != new[1]
+
+
+def test_a_document_with_a_picture_gets_the_image_view_and_one_without_does_not(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    project.write_document("plain", "# Plain\n\nwords\n")
+    project.write_document("pic", "# Pic\n\n![a chart](assets/chart.png)\n")
+    host = f"shop.localhost:{client.port}"
+    assert "data-deskc-view" not in client.call("GET", "/docs/plain.html", host)[1]
+    page = client.call("GET", "/docs/pic.html", host)[1]
+    assert page.count("data-deskc-view]{position:fixed") == 1
+    assert "window.deskcDocument" in page

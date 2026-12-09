@@ -41,6 +41,7 @@ from deskc.log import LOG
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
 from deskc.render import (
+    IMAGE_ZOOM,
     MERMAID_FILE,
     MERMAID_RUNNER,
     MERMAID_URL,
@@ -494,7 +495,9 @@ def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
     tables = TABLE_RUNNER if has_table(page) else ""
-    return page + PAGE_BRIDGE + diagrams + tables + (REACT_RUNNER if has_react(page) else "")
+    pictures = IMAGE_ZOOM if "<img" in page else ""
+    react = REACT_RUNNER if has_react(page) else ""
+    return page + PAGE_BRIDGE + diagrams + tables + pictures + react
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:

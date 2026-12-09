@@ -19,9 +19,14 @@
 
 ## Overview
 
-deskc shows design options and documents on one canvas in your browser. The files are the source of
-truth: an agent writes them (through an MCP server or by editing files), and every open page
-updates at once. You drag cards, zoom, and pick an option. Your pick is saved in the file.
+deskc shows design options and documents in your browser. The files are the source of truth: an
+agent writes them (through an MCP server or by editing files), and every open page updates at once.
+You read a document or compare options in the reading pane, leave notes, and pick an option. Your
+pick is saved in the file.
+
+The list on the left is the library: documents (grouped), designs and screenshots. A press opens
+one in the pane. A visit with no address opens the document the agent changed last, else the one
+you read last. **Board** in the list shows every card on one canvas, to drag, zoom and compare.
 
 Use it to compare alternative pages or visual designs side by side while an agent works.
 
@@ -61,11 +66,13 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
 
 ## Addresses
 
-There is one hub per user, on port 8765. Every project is a board on it.
+There is one hub per user, on port 8765. Every project has its own address on it.
 
 ```text
 http://localhost:8765/            the list of all projects
-http://cabildo.localhost:8765/    the board of the project "cabildo"
+http://cabildo.localhost:8765/    the project "cabildo"
+http://cabildo.localhost:8765/#doc/plan    one document
+http://cabildo.localhost:8765/#board       the canvas of all cards
 ```
 
 - The name is the folder name. If two folders have the same name, the second is `parent-name`.
@@ -122,9 +129,9 @@ product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 
 - Give every option of a design the same `width`. The card shows the real layout, scaled down.
   Without `width` the page is shown at the card width (about 420 px), as before.
-- Click **Full size** on a card to see that option. Flip to the others with the tabs,
+- Press a design in the list to see its options in the pane. Flip to the others with the tabs,
   the left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
-  **Esc** closes it.
+  **Compare on board** shows all the options of the design on the canvas. **Esc** drops a pin.
 
 ## Feedback
 
@@ -165,9 +172,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   Normal, Wide, Full). The choice is kept in the browser, for each board. Print ignores it.
 - The agent sets the default margins with `width` (`narrow`, `normal`, `wide` or `full`) in
   `write_document`, or `width: wide` in the file's settings. The reader's choice wins.
-- **Full size** (or two presses on the card's header) shows the page. Notes and pins work on it.
-- The **Contents** list has the newest document first. Press one to read it. With four or more
-  documents there is a box to find one by name.
+- The list has the newest document first. Press one to read it. Notes and pins work on it. With
+  four or more documents there is a box to find one by name.
 - Documents of one piece of work can share a group (`write_document` with `group`). The
   **Contents** list shows them together under the group name, in name order. A group of one
   document is listed like the others.

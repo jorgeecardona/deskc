@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.58]
+
+- The library comes first: the list on the left opens a document, design or screenshot in a reading pane. The canvas is now **Board** in that list.
+- A visit with no address opens the document the agent changed last, else the one you read last.
+- A design has **Compare on board**, which shows all its options on the canvas.
+- Esc no longer leaves a page. It only drops a pin.
+- "All boards" is now "All projects".
+
 ## [0.1.57]
 
 - A new default look for documents: clearer headings, a sans font, plain tables, a better line length.

@@ -21,6 +21,9 @@
   #side { position:fixed; left:0; top:48px; bottom:0; width:240px; z-index:9; background:#fff;
           border-right:1px solid var(--line); overflow:auto; padding:10px 10px 40px; }
   body.side-closed #side { display:none; }
+  body.side-closed #overlay { left:0; }
+  body.reading #fit, body.reading #hint { display:none; }
+  #side .item.current { background:#e3e9fb; font-weight:600; }
   /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
   body.embed header, body.embed #side { display:none; }
   body.embed #overlay { inset:0; }
@@ -70,7 +73,7 @@
   .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
   .meta .open:hover { background:#eef1f8; color:var(--ink); }
   .frame iframe { transform-origin:0 0; }
-  #overlay { position:fixed; inset:48px 0 0 0; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
+  #overlay { position:fixed; inset:48px 0 0 240px; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
   #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:#fff7e0; border-top:1px solid var(--line); font-size:13px; }
   #ov-link[hidden] { display:none; }
@@ -132,7 +135,7 @@
 <header>
   <button id="toggle-side" title="Show or hide the contents">Contents</button>
   <h1 id="title">Design board</h1>
-  <a id="all" href="#">All boards</a>
+  <a id="all" href="#">All projects</a>
   <div id="people"></div>
   <button id="fit">Fit</button>
   <span id="live" class="off">connecting</span>
@@ -146,7 +149,7 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Text size and margins">Aa</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-close">Close (Esc)</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Text size and margins">Aa</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
   <div id="ov-body"></div>
@@ -790,7 +793,6 @@ function togglePin() {
 // Escape drops the pin first, and closes the view only when there is none.
 function escapeOverlay() {
   if (overlay.pinning || overlay.pin) cancelPin();
-  else closeOverlay();
 }
 
 async function sendNote(kind) {
@@ -875,6 +877,7 @@ function openOverlay(slug, optionId) {
   overlay.current = optionId;
   overlay.slide = (slug === "doc" && recall(`slide.${optionId}`)) || 1;
   ovEl.hidden = false;
+  document.body.classList.add("reading");
   buildOverlay();
 }
 
@@ -895,15 +898,28 @@ function closeOverlay() {
   overlay.frames.clear();
   ovBody.replaceChildren();
   ovEl.hidden = true;
-  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  document.body.classList.remove("reading");
+  history.replaceState(null, "", `${location.pathname}${location.search}#board`);
+  renderSide();
 }
 
-// #design/option, #doc/slug or #shot/id shows that card full size.
+// #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
 function openFromHash() {
   const k = decodeURIComponent(location.hash.slice(1));
+  if (k === "board") { if (overlay.design) closeOverlay(); return; }
   if (cards.has(k)) openOverlay(...k.split("/"));
 }
 window.addEventListener("hashchange", openFromHash);
+
+// The first page of a visit with no address: what the agent changed, else what was read last.
+function landing() {
+  if (location.hash || params.get("embed") === "1" || params.get("focus")) return openFromHash();
+  const newest = [...docs].sort((a, b) => b.updated - a.updated);
+  const k = newest.find(d => d.changed) ? `doc/${newest.find(d => d.changed).slug}` : recall("last");
+  const pick = [k, newest[0] && `doc/${newest[0].slug}`, designs[0] && key(designs[0], designs[0].options[0])]
+    .find(x => x && cards.has(x));
+  if (pick) openOverlay(...pick.split("/"));
+}
 
 function flipOverlay(step) {
   const d = designOf(overlay.design);
@@ -929,8 +945,11 @@ function buildOverlay() {
   document.getElementById("ov-print").hidden = d.slug !== "doc";
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
+  document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
   history.replaceState(null, "", `${location.pathname}${location.search}#${d.slug}/${overlay.current}`);
+  remember("last", `${d.slug}/${overlay.current}`);
+  renderSide();
   document.getElementById("ov-tabs").replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
     const b = document.createElement("button");
     b.textContent = o.id.toUpperCase();
@@ -1236,9 +1255,9 @@ function focusOn(keys) {
   }
 }
 
-function sideButton(label, sub, onclick) {
+function sideButton(label, sub, onclick, current = false) {
   const b = document.createElement("button");
-  b.className = "item";
+  b.className = current ? "item current" : "item";
   b.textContent = label;
   if (sub) { const m = document.createElement("small"); m.textContent = sub; b.append(m); }
   b.onclick = onclick;
@@ -1262,7 +1281,7 @@ function renderDocList() {
     .sort((a, b) => b.updated - a.updated);
   const button = doc => sideButton(doc.title,
     [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : ""].filter(Boolean).join(" · "),
-    () => { focusOn(["doc/" + doc.slug]); openOverlay("doc", doc.slug); });
+    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug);
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
   const sets = new Map();
@@ -1286,8 +1305,11 @@ function renderDocList() {
   const rest = [];
   if (shots.length) {
     const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; rest.push(sh);
-    for (const shot of shots) rest.push(sideButton(shotTime(shot), shot.file, () => focusOn(["shot/" + shot.id])));
+    for (const shot of shots) rest.push(sideButton(shotTime(shot), shot.file, () => openOverlay("shot", shot.id),
+      overlay.design === "shot" && overlay.current === shot.id));
   }
+  const vh = document.createElement("h2"); vh.textContent = "Views"; rest.push(vh);
+  rest.push(sideButton("Board", "all cards on a canvas", closeOverlay, !overlay.design));
   document.getElementById("side-docs").replaceChildren(...items, ...rest);
 }
 document.getElementById("side-find").addEventListener("input", renderDocList);
@@ -1310,7 +1332,7 @@ function renderSide() {
   const dh = document.createElement("h2"); dh.textContent = `Designs (${designs.length})`; parts.push(dh);
   if (!designs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
   for (const d of designs) {
-    parts.push(sideButton(d.title, d.view, () => focusOn(d.options.map(o => key(d, o)))));
+    parts.push(sideButton(d.title, d.view, () => openOverlay(d.slug, d.options[0].id), overlay.design === d.slug));
     const row = document.createElement("div");
     row.className = "opts";
     for (const o of d.options) {
@@ -1318,7 +1340,7 @@ function renderSide() {
       b.textContent = o.id.toUpperCase();
       b.className = o.state;
       b.title = `${o.state}: ${o.note}`;
-      b.onclick = () => focusOn([key(d, o)]);
+      b.onclick = () => openOverlay(d.slug, o.id);
       row.append(b);
     }
     parts.push(row);
@@ -1326,7 +1348,16 @@ function renderSide() {
   document.getElementById("side-top").replaceChildren(...parts);
   renderDocList();
 }
-document.getElementById("toggle-side").onclick = () => document.body.classList.toggle("side-closed");
+document.getElementById("toggle-side").onclick = () => {
+  document.body.classList.toggle("side-closed");
+  layoutOverlay();
+};
+document.getElementById("ov-compare").onclick = () => {
+  const d = designOf(overlay.design);
+  if (!d) return;
+  closeOverlay();
+  focusOn(d.options.map(o => key(d, o)));
+};
 
 // ---------- agents: where they are and what they just did ----------
 const AGENT_IDLE_MS = 60000;
@@ -1451,7 +1482,7 @@ document.body.classList.toggle("embed", params.get("embed") === "1");
 refresh().then(() => {
   restoreView();
   if (params.get("focus")) focusOn([params.get("focus")]);
-  openFromHash();
+  landing();
   connect();
   sendPresence(true);
 });

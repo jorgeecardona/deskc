@@ -19,11 +19,11 @@ MAX_NAME = 63
 def find_root(start: Path) -> Path:
     """Return the project root for ``start``.
 
-    It is the nearest folder above ``start`` (or ``start`` itself) that holds ``product/``. If
-    there is none, the nearest one that holds ``.git``. If there is none, ``start``.
+    It is the nearest folder above ``start`` (or ``start`` itself) that holds ``deskc.toml``,
+    else ``product/``. If there is none, the nearest one that holds ``.git``. If there is none, ``start``.
     """
     here = start.resolve()
-    for marker in ("product", ".git"):
+    for marker in ("deskc.toml", "product", ".git"):
         for folder in (here, *here.parents):
             if (folder / marker).exists():
                 return folder

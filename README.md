@@ -331,6 +331,29 @@ an image file. It opens full size: **Pin** a spot and write what is wrong.
   private data. Delete the `.gitignore` to commit them.
 - **Remove** deletes the file.
 
+## Files of the repository
+
+A `deskc.toml` file at the root of the repository lists folders that deskc shows as documents,
+where they are. Nothing is copied.
+
+```toml
+[[space]]
+name = "decisions"    # the heading in the list
+path = "docs/adr"     # a folder of the repository
+include = "*.md"      # "**/*.md" also reads the folders below
+order = "name"        # "name" or "updated"
+```
+
+- Only markdown files are read for now. They are shown, searched, and a person can comment on them.
+- The agent cannot change them: a write, patch or remove answers "read-only".
+- The list on the left has one heading for each space. Its documents are marked read-only.
+- A mistake in the file (a path outside the repository, an unknown setting) refuses the whole
+  file, and the list shows the message.
+- Paths are relative. A symlink, a dot folder, a file over 2 MB and anything past 500 files in a
+  space is left out.
+- The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
+- Images with a relative path in these documents are not shown yet.
+
 ## Tell another tool
 
 The agent sees your note on its next tool call, or while it waits in `wait_for_feedback`. To reach

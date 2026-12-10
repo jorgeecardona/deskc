@@ -618,7 +618,7 @@ def home_page(boards: Boards, port: int) -> str:
         p = board.project
         url = f"http://{html.escape(p.name)}.localhost:{port}/"
         counts = f"{len(p.load_designs()) if p.designs.exists() else 0} designs, "
-        counts += f"{len(p.load_documents()) if p.docs.exists() else 0} documents"
+        counts += f"{len(p.load_documents()) if p.docs.exists() or p.outside() else 0} documents"
         rows.append(
             f'<li><a href="{url}">{html.escape(p.name)}</a> <small>{counts} · '
             f"{html.escape(str(p.root))}</small></li>"
@@ -782,6 +782,7 @@ class Handler(BaseHTTPRequestHandler):
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
+            "/api/spaces": lambda: {"problem": project.spaces_problem()},
             "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
             "/api/shots": lambda: [asdict(s) for s in project.load_shots()],
             "/api/catalog": lambda: self._catalog_info(project),

@@ -32,6 +32,7 @@ from deskc.fonts import FONTS_CSS
 from deskc.pages import check_page_url
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
+from deskc.spaces import CONFIG_FILE, Outside, listing
 from deskc.tables import draw_tables
 
 MIN_WIDTH = 320
@@ -244,7 +245,9 @@ class Document:
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
     shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
-    ``group`` names the set of documents it belongs to, such as ``launch-plan``.
+    ``group`` names the set of documents it belongs to, such as ``launch-plan``. ``space`` names
+    the folder of ``deskc.toml`` it is read from, and then ``read_only`` is true: the agent
+    cannot change it.
     """
 
     slug: str
@@ -256,6 +259,8 @@ class Document:
     slides: bool = False
     updated: float = 0
     group: str | None = None
+    space: str | None = None
+    read_only: bool = False
 
 
 def check_name(kind: str, value: str) -> str:
@@ -578,7 +583,31 @@ class Project:
             self.docs.glob("*.html"),
             self.shots.glob("*.yaml"),
         )
-        return any(any(paths) for paths in found)
+        return any(any(paths) for paths in found) or bool(self.outside())
+
+    # ---------- files of the repository (deskc.toml) ----------
+
+    def _own_slugs(self) -> set[str]:
+        return {p.stem for p in (*self.docs.glob("*.md"), *self.docs.glob("*.html"))}
+
+    def outside(self) -> dict[str, Outside]:
+        """The files of the repository that ``deskc.toml`` shows as documents, by id."""
+        if not (self.root / CONFIG_FILE).is_file():
+            return {}
+        return {o.id: o for o in listing(self.root, self._own_slugs())[1]}
+
+    def spaces_problem(self) -> str | None:
+        """What is wrong in ``deskc.toml``, or None."""
+        if not (self.root / CONFIG_FILE).is_file():
+            return None
+        return listing(self.root, self._own_slugs())[0]
+
+    def _own(self, slug: str) -> None:
+        """Raise ``ValueError`` if ``slug`` is a file of the repository: the agent cannot change it."""
+        if slug in self.outside():
+            raise ValueError(
+                f"{slug!r} is read-only: it is a file of this repository, listed in {CONFIG_FILE}"
+            )
 
     # ---------- screenshots ----------
 
@@ -982,11 +1011,16 @@ class Project:
     def doc_path(self, slug: str) -> Path:
         """The file of a document: the HTML one if there is one, else the markdown one."""
         page = self.docs / f"{check_name('document', slug)}.html"
-        return page if page.exists() else page.with_suffix(".md")
+        if page.exists():
+            return page
+        own = page.with_suffix(".md")
+        found = None if own.exists() else self.outside().get(slug)
+        return found.path if found else own
 
     def load_documents(self) -> list[Document]:
+        """The documents of ``product/docs``, then the files of each space of ``deskc.toml``."""
         found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
-        return [
+        own = [
             replace(
                 load_document(p),
                 changed=self.unread_version(p.stem) is not None,
@@ -994,6 +1028,11 @@ class Project:
             )
             for p in sorted(found, key=lambda p: p.stem)
         ]
+        shown = [
+            replace(load_document(o.path), slug=o.id, space=o.space, read_only=True)
+            for o in self.outside().values()
+        ]
+        return [*own, *shown]
 
     @property
     def assets(self) -> Path:
@@ -1006,6 +1045,7 @@ class Project:
         markdown file is read outside the board.
         """
         check_name("document", slug)
+        self._own(slug)
         if source.stat().st_size > MAX_SHOT_BYTES:
             raise ValueError("the image is larger than 10 MB")
         data = source.read_bytes()
@@ -1028,6 +1068,7 @@ class Project:
         same name is replaced.
         """
         check_name("document", slug)
+        self._own(slug)
         if source.stat().st_size > MAX_TOTAL:
             raise ValueError("the data of a document is at most 2 MB")
         data = source.read_bytes()
@@ -1044,6 +1085,7 @@ class Project:
 
     def remove_data(self, slug: str, name: str) -> None:
         """Delete a data file of a document. Raises ``KeyError`` if there is none."""
+        self._own(slug)
         target = self.data_folder(slug) / check_data_name(name)
         if not target.is_file():
             raise KeyError(name)
@@ -1054,6 +1096,7 @@ class Project:
 
         Its open events no longer wait for the agent.
         """
+        self._own(slug)
         path = self.doc_path(slug)
         if not path.exists():
             raise KeyError(slug)
@@ -1113,6 +1156,7 @@ class Project:
         """
         if not body.strip():
             raise ValueError("document is empty")
+        self._own(slug)
         old = self.doc_path(slug)
         path = old.with_suffix(".html" if as_html else ".md")
         meta = split_document(old)[0] if old.exists() else {}
@@ -1130,6 +1174,7 @@ class Project:
 
         ``find`` must appear exactly once, so the change cannot land in the wrong place.
         """
+        self._own(slug)
         path = self.doc_path(slug)
         if not path.exists():
             raise ValueError(f"there is no document {slug!r}")
@@ -1147,6 +1192,7 @@ class Project:
         Moving a card is not an update of the document, so the file keeps its time. It is one
         millisecond later, so that open pages still see that the file changed.
         """
+        self._own(slug)
         path = self.doc_path(slug)
         meta, body = split_document(path)
         meta["x"], meta["y"] = x, y
@@ -1173,6 +1219,10 @@ class Project:
                         out[f"{base.name}/{p.relative_to(base)}"] = p.stat().st_mtime
         if self.notes_path.exists():
             out["notes.jsonl"] = self.notes_path.stat().st_mtime
+        for o in self.outside().values():
+            out[f"space/{o.id}"] = o.path.stat().st_mtime
+        if (self.root / CONFIG_FILE).exists():
+            out[CONFIG_FILE] = (self.root / CONFIG_FILE).stat().st_mtime
         settings = self.root / "product" / "deskc.yaml"
         if settings.exists():
             out["deskc.yaml"] = settings.stat().st_mtime

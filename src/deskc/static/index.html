@@ -65,6 +65,7 @@
   #side .agent { padding:5px 0 0 14px; font-size:12px; }
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
+  #side .empty.problem { color:#9b2c1f; padding-bottom:8px; }
   #board-empty { position:absolute; left:264px; right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
   body.side-closed #board-empty, body.embed #board-empty { left:0; }
   body.reading #board-empty { display:none; }
@@ -212,6 +213,7 @@ const me = {
 const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
+let spaces = { problem: null };   // what deskc.toml says is wrong, if anything
 let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
 let notes = [];               // the events of product/notes.jsonl, oldest first
@@ -307,12 +309,13 @@ function toWorld(clientX, clientY) {
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
   let catalog;
-  [designs, docs, notes, catalog, shots] = await Promise.all([
+  [designs, docs, notes, catalog, shots, spaces] = await Promise.all([
     fetch("/api/designs").then(r => r.json()),
     fetch("/api/docs").then(r => r.json()),
     fetch("/api/notes").then(r => r.json()),
     fetch("/api/catalog").then(r => r.json()),
     fetch("/api/shots").then(r => r.json()),
+    fetch("/api/spaces").then(r => r.json()),
   ]);
   catalogUrl = catalog.url;
   sync();
@@ -977,7 +980,7 @@ function buildOverlay() {
   document.getElementById("ov-title").textContent = d.title;
   const isShot = d.slug === "shot", isDesign = !isShot && d.slug !== "doc";
   document.getElementById("ov-choose").hidden = !isDesign;
-  document.getElementById("ov-remove").hidden = isDesign;
+  document.getElementById("ov-remove").hidden = isDesign || !!docs.find(x => x.slug === overlay.current && x.read_only);
   document.getElementById("ov-print").hidden = d.slug !== "doc";
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
@@ -1350,6 +1353,7 @@ function renderDocList() {
   const sets = new Map();
   const items = [];
   for (const doc of found) {
+    if (doc.space) continue;   // listed under the name of its space, below
     if (doc.group && size(doc.group) > 1) sets.set(doc.group, [...(sets.get(doc.group) || []), doc]);
     else items.push(button(doc));
   }
@@ -1358,6 +1362,14 @@ function renderDocList() {
     const head = heading("h3", name, members.length);
     head.className = "group";
     items.push(head, ...members.sort((a, b) => a.slug.localeCompare(b.slug)).map(button));
+  }
+  // The files of a space of deskc.toml, in the order the file asks for.
+  for (const name of new Set(docs.filter(d => d.space).map(d => d.space))) {
+    const members = docs.filter(d => d.space === name && found.includes(d));
+    if (!members.length) continue;
+    const head = heading("h3", `${name} · read-only`, members.length);
+    head.className = "group";
+    items.push(head, ...members.map(button));
   }
   // The words found in the text of the documents, when the server has answered.
   const hits = search.results;
@@ -1374,8 +1386,11 @@ function renderDocList() {
     for (const shot of shots) rest.push(sideButton(shotTime(shot), shot.file, () => openOverlay("shot", shot.id),
       overlay.design === "shot" && overlay.current === shot.id));
   }
+  const problem = document.createElement("div");
+  problem.className = "empty problem";
+  problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
-    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : docs.length), ...items, ...rest);
+    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : docs.length), ...(spaces.problem ? [problem] : []), ...items, ...rest);
 }
 
 // ---------- search in the text of all documents ----------

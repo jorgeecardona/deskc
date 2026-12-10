@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.70]
+
+- A `deskc.toml` at the root of a repository shows folders of the repository (such as `docs/adr`) as read-only documents, in a group of the left list. Nothing is copied. The agent cannot change them.
+
 ## [0.1.69]
 
 - A new look that does not copy the Claude.ai paper: a stone-grey page and board, near-black text, one dark red accent instead of blue, and no coloured stripes.

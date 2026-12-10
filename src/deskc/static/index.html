@@ -989,6 +989,7 @@ function buildOverlay() {
     const f = o.shot ? shotView(o.shot) : document.createElement("iframe");
     if (o.doc) {
       f.setAttribute("sandbox", "allow-scripts");
+      f.setAttribute("allow", "clipboard-write");  // for the Copy button of a code block
       f.src = `/docs/${o.doc.slug}.html?v=${Date.now()}`;
     } else if (!o.shot) setFrame(f, o);
     ovBody.append(f);

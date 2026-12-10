@@ -36,6 +36,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from deskc import __version__, catalog, hub
 from deskc.asks import ASK_RUNNER, has_ask, with_answers
+from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
@@ -68,7 +69,12 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
 SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
-VENDORED = {MERMAID_URL: MERMAID_FILE, REACT_URL: REACT_FILE, **KATEX_FILES}  # exact name only
+VENDORED = {
+    MERMAID_URL: MERMAID_FILE,
+    REACT_URL: REACT_FILE,
+    HIGHLIGHT_URL: HIGHLIGHT_FILE,
+    **KATEX_FILES,
+}  # served by exact name only
 VENDORED_TYPES = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -509,7 +515,8 @@ def with_page_bridge(page: str) -> str:
     pictures = IMAGE_ZOOM if "<img" in page else ""
     react = REACT_RUNNER if has_react(page) else ""
     formulas = MATH_RUNNER if has_math(page) else ""
-    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + formulas
+    code = CODE_RUNNER if has_code(page) else ""
+    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + formulas + code
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:

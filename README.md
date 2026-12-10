@@ -170,6 +170,9 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   Write `\$` for a dollar sign next to a formula. In a table cell write `\lvert` for `|`. In HTML
   use `<span class="math inline">` or `<div class="math block">`. A formula that does not parse
   is shown in red, and the agent is told.
+- A code block with a language (```python) is coloured and has a **Copy** button in the full-size
+  view. highlight.js ships with deskc, so it works offline. In HTML use
+  `<pre><code class="language-python">`.
 - **Zoom** on a diagram shows it over the whole page: the wheel zooms, a drag moves, Esc closes.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.

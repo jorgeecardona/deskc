@@ -53,6 +53,8 @@ A shared board of design options and documents. People watch it live in a browse
   No space just inside the `$`. Write money as `\\$5`. In a table cell use `\\lvert`, not `|`. In
   html: <span class="math inline"> or <div class="math block"> holding the LaTeX. A formula that
   does not parse is reported: fix it.
+- Code: name the language on a code block (```python). It is coloured and gets a Copy button. In
+  html: <pre><code class="language-python">.
 - Several documents of one piece of work share a group (write_document group="launch-plan"): the
   board lists them under that name. Link them to each other.
 - For something interactive or a rich chart, write a ```react block in markdown (in html, also in

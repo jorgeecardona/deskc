@@ -506,10 +506,11 @@ addEventListener("message", (e) => {
     else if (m.y > 0) scrollTo(0, m.y);
   });
   if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words));
-  if (m.deskc === "look") {  // the reader's text size and margins
+  if (m.deskc === "look") {  // the reader's style, text size and margins
     const style = document.documentElement.style;
-    if (m.text >= 10 && m.text <= 40) style.setProperty("--text", `${m.text}px`); else style.removeProperty("--text");
-    if (/^([0-9]{2,3}em|none)$/.test(m.measure)) style.setProperty("--measure", m.measure); else style.removeProperty("--measure");
+    if (["article", "editorial", "sans"].includes(m.style)) document.documentElement.dataset.style = m.style;
+    if (m.scale >= 0.5 && m.scale <= 2) style.setProperty("--scale", m.scale); else style.removeProperty("--scale");
+    if (/^([0-9]{3,4}px|none)$/.test(m.measure)) style.setProperty("--measure", m.measure); else style.removeProperty("--measure");
     dispatchEvent(new Event("resize"));  // the contents list finds its room
     dispatchEvent(new Event("deskc-moved"));  // pin markers follow
   }
@@ -811,9 +812,18 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:
-            self._board_page(project, path, printing=urlsplit(self.path).query == "print=1")
+            query = parse_qs(urlsplit(self.path).query)
+            style = query.get("style", [""])[0]
+            self._board_page(
+                project,
+                path,
+                printing=query.get("print") == ["1"],
+                style=style if style in READER_STYLES else None,
+            )
 
-    def _board_page(self, project: Project, path: str, *, printing: bool) -> None:
+    def _board_page(
+        self, project: Project, path: str, *, printing: bool, style: str | None = None
+    ) -> None:
         """An option or document as a page, a design's stylesheet, or a document's picture."""
         if path.startswith("/docs/assets/"):
             self._send_asset(project, path.removeprefix("/docs/assets/"))
@@ -828,36 +838,44 @@ class Handler(BaseHTTPRequestHandler):
                 page = with_page_bridge(with_report(source, version_of(source)))
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
-            try:
-                slug = path.removeprefix("/docs/").removesuffix(".html")
-                page = project.render_document(slug)
-                needs_data = "<script" in page or has_react(page)  # before the board adds its own
-                if printing:
-                    # The browser prints the title where it would print the address.
-                    page = with_title(page, load_document(project.doc_path(slug)).title)
-                    # Diagrams are drawn first.
-                    page += (
-                        "<script>addEventListener('load', async () => "
-                        "{ await window.deskcReady; print(); });</script>"
-                    )
-                else:
-                    page += changes_script(project, slug, page)
-                    page += "<script>window.deskcDocument = true;</script>"
-                    stamp = data_stamp(project.data_folder(slug))
-                    page = with_report(page, version_of(project.read_document(slug) + stamp))
-                # After the old version is embedded, so the data is sent once.
-                page = with_data(page, project.data_folder(slug), needed=needs_data)
-                if not printing:
-                    page = with_answers(page, project.latest_answers(slug))
-            except (ValueError, FileNotFoundError):
-                self._not_found()
-            else:
-                # The print dialog is a modal, which the sandbox blocks unless allowed.
-                headers = PRINTING if printing else SANDBOXED
-                bridged = with_page_bridge(page).encode()
-                self._send(200, bridged, "text/html; charset=utf-8", headers)
+            self._document_page(project, path, printing=printing, style=style)
         else:
             self._not_found()
+
+    def _document_page(
+        self, project: Project, path: str, *, printing: bool, style: str | None
+    ) -> None:
+        """A document as the page the board shows, or the page that prints."""
+        try:
+            slug = path.removeprefix("/docs/").removesuffix(".html")
+            page = project.render_document(slug)
+            needs_data = "<script" in page or has_react(page)  # before the board adds its own
+            if style:  # before the first paint, so a reader's choice does not flash
+                page += f"<script>document.documentElement.dataset.style = '{style}';</script>"
+            if printing:
+                # The browser prints the title where it would print the address.
+                page = with_title(page, load_document(project.doc_path(slug)).title)
+                # Diagrams are drawn first.
+                page += (
+                    "<script>addEventListener('load', async () => "
+                    "{ await window.deskcReady; print(); });</script>"
+                )
+            else:
+                page += changes_script(project, slug, page)
+                page += "<script>window.deskcDocument = true;</script>"
+                stamp = data_stamp(project.data_folder(slug))
+                page = with_report(page, version_of(project.read_document(slug) + stamp))
+            # After the old version is embedded, so the data is sent once.
+            page = with_data(page, project.data_folder(slug), needed=needs_data)
+            if not printing:
+                page = with_answers(page, project.latest_answers(slug))
+        except (ValueError, FileNotFoundError):
+            self._not_found()
+        else:
+            # The print dialog is a modal, which the sandbox blocks unless allowed.
+            headers = PRINTING if printing else SANDBOXED
+            bridged = with_page_bridge(page).encode()
+            self._send(200, bridged, "text/html; charset=utf-8", headers)
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name
@@ -1099,6 +1117,8 @@ def make_server(
     except OSError:
         return None
 
+
+READER_STYLES = ("article", "editorial", "sans")  # the Style row of the Aa button
 
 UPGRADE_SECONDS = 20.0  # how often a hub looks for a newer deskc on disk
 

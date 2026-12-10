@@ -28,6 +28,7 @@ import yaml
 
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
+from deskc.fonts import FONTS_CSS
 from deskc.pages import check_page_url
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
@@ -369,29 +370,36 @@ def load_document(path: Path) -> Document:
 
 
 # The reading width of a document: ``width`` in its settings. A reader's own choice wins.
-WIDTHS = {"narrow": "34em", "normal": "42em", "wide": "58em", "full": "none"}
+WIDTHS = {"narrow": "580px", "normal": "700px", "wide": "980px", "full": "none"}
 
 PAGE_CSS = """
 html{
-  --text:17px; --measure:42em; --pad:clamp(16px,5vw,56px);
-  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Liberation Sans",Arial,sans-serif;
-  --mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;
-  --ink:#1d2433; --mute:#5b6477; --line:#d5d9e2; --soft:#f4f6fa; --accent:#2f5bea;
+  --text:19px; --measure:700px; --pad:clamp(16px,5vw,56px); --lead:1.62; --hw:650;
+  --serif:"Source Serif 4",Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Liberation Sans",Arial,sans-serif;
+  --font:var(--serif); --head:var(--sans); --tf:var(--sans); --table:.76em;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono","Cascadia Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;
+  --ink:#1d2433; --mute:#5b6477; --line:#d5d9e2; --soft:#f4f6fa; --accent:#2f5bea; --paper:#fff;
 }
-body{font:var(--text)/1.65 var(--font);color:var(--ink);background:#fff;margin:0 auto;
-  max-width:var(--measure);padding:40px var(--pad) 72px;text-rendering:optimizeLegibility}
-h1,h2,h3,h4{line-height:1.25;margin:2em 0 .5em;font-weight:650;text-wrap:balance}
-h1{font-size:2.1em;line-height:1.15;letter-spacing:-.02em;margin:0 0 .6em}
-h2{font-size:1.45em;letter-spacing:-.01em;padding-top:.9em;border-top:1px solid var(--line)}
+html[data-style=sans]{--font:var(--sans); --text:16.5px; --lead:1.68; --table:.88em}
+html[data-style=editorial]{--font:Newsreader,Charter,Georgia,serif; --head:var(--font); --tf:var(--font);
+  --text:21px; --lead:1.55; --hw:600; --table:.82em; --paper:#fbf9f4; --soft:#f1eee6}
+body{font:calc(var(--text)*var(--scale,1))/var(--lead) var(--font);color:var(--ink);background:var(--paper);
+  margin:0 auto;max-width:var(--measure);padding:44px var(--pad) 80px;text-rendering:optimizeLegibility;
+  counter-reset:table figure}
+h1,h2,h3,h4{font-family:var(--head);line-height:1.25;margin:2em 0 .5em;font-weight:var(--hw);text-wrap:balance}
+h1{font-size:2.05em;line-height:1.15;letter-spacing:-.02em;margin:0 0 .6em}
+html[data-style=editorial] h1{font-size:2.5em;line-height:1.08}
+h2{font-size:1.4em;letter-spacing:-.01em;margin-top:1.9em}
 h3{font-size:1.15em;margin-top:1.6em}
 h4{font-size:1em;color:var(--mute);margin-top:1.4em}
 p,ul,ol,dl{margin:0 0 1em}
-:where(h1)+p{font-size:1.1em}
+:where(h1)+p{font-size:1.08em;color:#3b4457}
 ul,ol{padding-left:1.5em} li{margin:.3em 0} li::marker{color:var(--mute)}
 :where(li)>p{margin:.3em 0}
 a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.15em}
 strong{font-weight:650}
-code,pre,kbd{font-family:var(--mono);font-size:.88em}
+code,pre,kbd{font-family:var(--mono);font-size:.84em}
 code{background:var(--soft);border:1px solid #e8ebf1;padding:.1em .35em;border-radius:4px}
 pre{background:var(--soft);border:1px solid #e8ebf1;border-radius:8px;padding:14px 16px;
   overflow:auto;line-height:1.5;margin:1.4em 0}
@@ -399,12 +407,22 @@ pre{background:var(--soft);border:1px solid #e8ebf1;border-radius:8px;padding:14
 blockquote{margin:1.4em 0;padding:.1em 0 .1em 1.1em;border-left:3px solid var(--accent);color:var(--mute)}
 hr{border:0;border-top:1px solid var(--line);margin:2.5em 0}
 img,svg,canvas,video{max-width:100%} img,video{height:auto}
-figure{margin:1.8em 0;text-align:center}
-figcaption{font-size:.88em;color:var(--mute);margin-top:.5em}
+figure{margin:2em 0;text-align:center}
+figcaption,caption{font:var(--table)/1.4 var(--tf);color:#3b4457;text-align:left}
+figcaption{margin-top:.6em}
+figcaption.numbered::before{counter-increment:figure;content:"Figure " counter(figure) ". ";font-weight:650;color:var(--ink)}
 table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;
-  margin:1.6em 0;font-size:.92em;line-height:1.45;font-variant-numeric:tabular-nums}
-th,td{border:0;border-bottom:1px solid var(--line);padding:.5em 1em .5em 0;text-align:left;vertical-align:top}
-th{font-weight:650;color:var(--mute);border-bottom:2px solid var(--ink);white-space:nowrap}
+  margin:1.8em auto;font:var(--table)/1.45 var(--tf);font-variant-numeric:tabular-nums lining-nums}
+caption{caption-side:top;padding-bottom:.7em}
+caption.numbered::before{counter-increment:table;content:"Table " counter(table) ". ";font-weight:650;color:var(--ink)}
+th,td{border:0;border-bottom:1px solid #e9ecf2;padding:.45em 1.4em .45em 0;text-align:left;vertical-align:top}
+thead th{font-size:.9em;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#3b4457;
+  white-space:nowrap;border-top:1.6px solid var(--ink);border-bottom:1px solid var(--ink)}
+tbody tr:last-child td{border-bottom:1.6px solid var(--ink)}
+html[data-style=sans] table{width:100%}
+html[data-style=sans] th,html[data-style=sans] td{border-bottom:1px solid var(--line)}
+html[data-style=sans] thead th{border-top:0;border-bottom:2px solid var(--ink);text-transform:none;letter-spacing:0;font-size:1em}
+html[data-style=sans] tbody tr:last-child td{border-bottom:1px solid var(--line)}
 @page{margin:18mm 16mm 20mm;
   @bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#5b6477}}
 @media print{
@@ -419,7 +437,9 @@ th{font-weight:650;color:var(--mute);border-bottom:2px solid var(--ink);white-sp
 """
 
 PAGE = (
-    """<!doctype html><meta charset="utf-8"><style>"""
+    """<!doctype html><meta charset="utf-8">"""
+    f'<link rel="stylesheet" href="{FONTS_CSS}">'
+    "<style>"
     + PAGE_CSS.replace("{", "{{").replace("}", "}}")
     + MARKDOWN_CSS.replace("{", "{{").replace("}", "}}")
     + """</style>{look}{body}"""

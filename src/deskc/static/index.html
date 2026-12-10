@@ -104,7 +104,7 @@
   #ov-looks { position:absolute; right:14px; top:46px; z-index:20; background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; box-shadow:0 6px 20px #0002; font-size:13px; }
   #ov-looks[hidden] { display:none; }
   #ov-looks div { display:flex; gap:6px; align-items:center; margin:4px 0; }
-  #ov-looks b { width:60px; font-weight:600; }
+  #ov-looks b { width:60px; font-weight:600; flex:none; }
   #ov-looks button { padding:2px 9px; }
   #ov-looks button[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
   #ov-head { display:flex; gap:10px; align-items:center; padding:8px 14px; background:#fff; border-bottom:1px solid var(--line); }
@@ -434,10 +434,13 @@ function placeLoose() {
   }
 }
 
+// The address of a document's page, in the style the reader chose, so it does not flash.
+const docUrl = (slug) => `/docs/${slug}.html?v=${Date.now()}&style=${STYLES[look.style]}`;
+
 // The page of a document that is open is drawn again.
 function reloadOpenDoc(slug) {
   const open = overlay.design === "doc" ? overlay.frames.get(slug) : null;
-  if (open) open.src = `/docs/${slug}.html?v=${Date.now()}`;
+  if (open) open.src = docUrl(slug);
 }
 
 // The agent changed a document. A page that is open reports what it could not draw. When it is
@@ -990,7 +993,7 @@ function buildOverlay() {
     if (o.doc) {
       f.setAttribute("sandbox", "allow-scripts");
       f.setAttribute("allow", "clipboard-write");  // for the Copy button of a code block
-      f.src = `/docs/${o.doc.slug}.html?v=${Date.now()}`;
+      f.src = docUrl(o.doc.slug);
     } else if (!o.shot) setFrame(f, o);
     ovBody.append(f);
     overlay.frames.set(o.id, f);
@@ -1031,15 +1034,17 @@ function layoutOverlay() {
 document.getElementById("ov-close").onclick = closeOverlay;
 
 // ---------- how a document reads: text size and margins, the reader's own choice ----------
-const TEXT_SIZES = { S: 15, M: 17, L: 19 };
-const MARGINS = { Auto: null, Narrow: "34em", Normal: "42em", Wide: "58em", Full: "none" };
-const look = { text: "M", margins: "Auto", ...recall("look") };
+const STYLES = { Article: "article", Editorial: "editorial", Sans: "sans" };   // article is the page's own
+const TEXT_SIZES = { S: 0.88, M: 1, L: 1.12 };
+const MARGINS = { Auto: null, Narrow: "580px", Normal: "700px", Wide: "980px", Full: "none" };
+const look = { style: "Article", text: "M", margins: "Auto", ...recall("look") };
+if (!(look.style in STYLES)) look.style = "Article";
 if (!(look.text in TEXT_SIZES)) look.text = "M";
 if (!(look.margins in MARGINS)) look.margins = "Auto";
 function sendLook() {
   if (overlay.design !== "doc" || isDeck()) return;
   currentFrame()?.contentWindow?.postMessage(
-    { deskc: "look", text: look.text === "M" ? null : TEXT_SIZES[look.text], measure: MARGINS[look.margins] }, "*");
+    { deskc: "look", style: STYLES[look.style], scale: look.text === "M" ? null : TEXT_SIZES[look.text], measure: MARGINS[look.margins] }, "*");
 }
 function drawLooks() {
   const box = document.getElementById("ov-looks");
@@ -1056,7 +1061,7 @@ function drawLooks() {
     }));
     return div;
   };
-  box.replaceChildren(row("Text", TEXT_SIZES, "text"), row("Margins", MARGINS, "margins"));
+  box.replaceChildren(row("Style", STYLES, "style"), row("Text", TEXT_SIZES, "text"), row("Margins", MARGINS, "margins"));
 }
 document.getElementById("ov-look").onclick = () => {
   const box = document.getElementById("ov-looks");
@@ -1066,7 +1071,7 @@ document.getElementById("ov-look").onclick = () => {
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest("#ov-looks, #ov-look")) document.getElementById("ov-looks").hidden = true;
 }, true);
-document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1`, "_blank");
+document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1&style=${STYLES[look.style]}`, "_blank");
 document.getElementById("ov-remove").onclick = async () => {
   const id = overlay.current, isDoc = overlay.design === "doc";
   const question = isDoc ? "Remove this document from the board? Its file moves to product/docs/.trash."

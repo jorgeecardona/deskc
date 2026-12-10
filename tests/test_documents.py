@@ -194,9 +194,9 @@ def test_the_text_width_is_a_setting_of_the_document(project: Project) -> None:
     project.write_document("note", "# Note\n\nwords\n")
     assert "html{--measure" not in project.render_document("note")
     project.write_document("note", "# Note\n\nwords\n", width="wide")
-    assert "html{--measure:58em}" in project.render_document("note")
+    assert "html{--measure:980px}" in project.render_document("note")
     project.write_document("note", "# Note\n\nmore words\n")
-    assert "html{--measure:58em}" in project.render_document("note")  # kept
+    assert "html{--measure:980px}" in project.render_document("note")  # kept
     project.write_document("note", "# Note\n\nmore words\n", width="")
     assert "html{--measure" not in project.render_document("note")
     with pytest.raises(ValueError, match="width is one of"):

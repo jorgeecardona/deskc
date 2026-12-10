@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.67]
+
+- Documents read like an article: Source Serif 4 for the text, Inter for headings and tables, JetBrains Mono for code, and tables centred with a rule above and below.
+- Captions: a paragraph `Table: words` above a table, and `Figure: words` below a picture or a diagram, become numbered captions.
+- The Aa button has a Style row: Article, Editorial (a warm paper and Newsreader) and Sans. Text size is now relative to the style, and the margins are in pixels.
+
 ## [0.1.66]
 
 - `deskc restart` stops the hub and starts it again.

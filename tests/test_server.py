@@ -704,7 +704,8 @@ def test_a_document_page_listens_for_the_readers_look(hub_client: tuple[Client, 
     Project("shop", folder).write_document("plain", "# Plain\n\nwords\n")
     page = client.call("GET", "/docs/plain.html", f"shop.localhost:{client.port}")[1]
     assert 'm.deskc === "look"' in page
-    assert "--measure:42em" in page
+    assert "--measure:700px" in page
+    assert "data-style=editorial" in page
 
 
 def test_the_print_route_names_the_page_by_the_document(hub_client: tuple[Client, Path]) -> None:
@@ -717,3 +718,14 @@ def test_the_print_route_names_the_page_by_the_document(hub_client: tuple[Client
     body = connection.getresponse().read()
     connection.close()
     assert b"<title>The brief</title>" in body
+
+
+def test_the_reader_style_is_set_before_the_first_paint(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).write_document("plain", "# Plain\n\nwords\n")
+    host = f"shop.localhost:{client.port}"
+    sans = client.call("GET", "/docs/plain.html?style=sans", host)[1]
+    assert "dataset.style = 'sans'" in sans
+    assert "dataset.style = '" not in client.call("GET", "/docs/plain.html", host)[1]
+    assert "dataset.style = '" not in client.call("GET", "/docs/plain.html?style=x'", host)[1]

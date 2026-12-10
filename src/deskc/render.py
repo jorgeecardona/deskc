@@ -349,10 +349,30 @@ _MARKDOWN = (
 )
 
 
+# A paragraph "Table: words" right above a table is its caption. A paragraph "Figure: words"
+# right below a picture or a diagram is its caption. The page numbers them.
+_TABLE_CAPTION = re.compile(r"<p>Table: (?P<words>(?:(?!</p>).)+)</p>\s*<table>", re.DOTALL)
+_FIGURE_CAPTION = re.compile(
+    r'(?P<what><p><img [^>]*></p>|<pre class="mermaid">(?:(?!</pre>).)*</pre>)\s*<p>Figure: (?P<words>(?:(?!</p>).)+)</p>',
+    re.DOTALL,
+)
+
+
+def captions(page: str) -> str:
+    """Turn the ``Table:`` and ``Figure:`` paragraphs of a rendered page into captions."""
+    page = _TABLE_CAPTION.sub(r'<table>\n<caption class="numbered">\g<words></caption>', page)
+
+    def figure(found: re.Match[str]) -> str:
+        what = found["what"].removeprefix("<p>").removesuffix("</p>")
+        return f'<figure>{what}<figcaption class="numbered">{found["words"]}</figcaption></figure>'
+
+    return _FIGURE_CAPTION.sub(figure, page)
+
+
 def markdown_html(text: str, part: str = "") -> str:
     """Markdown as HTML. ``part`` keeps footnote ids apart when a page is rendered in pieces."""
     env: dict[str, str] = {"docId": part} if part else {}
-    return _MARKDOWN.render(text, env)
+    return captions(_MARKDOWN.render(text, env))
 
 
 def markdown_headings(text: str) -> list[tuple[int, str, int]]:

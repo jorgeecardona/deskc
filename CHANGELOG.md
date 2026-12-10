@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Python 3.14 and 3.15 are tested and supported.
+
 ## [0.1.71]
 
 - A space of `deskc.toml` can read Jupyter notebooks (`include = "*.ipynb"`): text cells, code with colours, and the saved outputs. Nothing runs. An HTML output shows in a frame without scripts.

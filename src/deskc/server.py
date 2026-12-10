@@ -256,8 +256,8 @@ const selectorOf = (el) => {
   }
   for (const el of blocks(document)) if (fresh.has(key(el))) el.setAttribute("data-deskc-new", "");
   const style = document.createElement("style");
-  style.textContent = "[data-deskc-new]{background:#e6f6eb;box-shadow:-8px 0 0 -4px #2e9e5b}"
-    + "svg[data-deskc-new],img[data-deskc-new]{outline:3px solid #2e9e5b}";
+  style.textContent = "[data-deskc-new]{background:#f2e9bf}"
+    + "svg[data-deskc-new],img[data-deskc-new]{outline:2px solid #8c2f1b}";
   document.documentElement.append(style);
 })();
 // A list of a long document's headings, in the empty margin beside it when there is room.

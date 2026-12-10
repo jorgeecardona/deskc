@@ -28,6 +28,9 @@ The list on the left is the library: documents (grouped), designs and screenshot
 one in the pane. A visit with no address opens the document the agent changed last, else the one
 you read last. **Board** in the list shows the design options and screenshots on one canvas, to drag, zoom and compare. Documents are read in the pane, not on the canvas.
 
+The search box above the list looks in the text of every document. Press `/` to reach it. A result
+shows the words in context, and a press opens the document at the first hit.
+
 The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
 narrow window the list is a drawer: press **Contents**.
 

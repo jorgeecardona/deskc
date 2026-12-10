@@ -52,6 +52,7 @@ from deskc.render import (
     has_mermaid,
 )
 from deskc.reports import PageReport, parse_report, version_of, with_report
+from deskc.search import SearchIndex
 from deskc.store import (
     ASSET_FILE,
     MAX_SHOT_BYTES,
@@ -131,6 +132,7 @@ class ProjectBoard:
         self.seen: dict[str, float] | None = None  # None until the first page opens
         self.opened_at: float | None = None  # when the hub last opened a page for this project
         self.reports: dict[str, PageReport] = {}  # by target, what each page last reported
+        self.search = SearchIndex()
 
 
 class Boards:
@@ -287,6 +289,17 @@ const pageText = () => {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push([n, all.length]); all += n.data; }
   return { all, nodes };
 };
+// The range of the text between two offsets of the page's text.
+const span = (nodes, from, to) => {
+  const point = (offset, end) => {
+    const [node, start] = nodes.findLast(([, at]) => end ? at < offset : at <= offset);
+    return [node, offset - start];
+  };
+  const range = document.createRange();
+  range.setStart(...point(from, false));
+  range.setEnd(...point(to, true));
+  return range;
+};
 // The range of a quoted comment, or null when its words are gone or could be in two places.
 const locate = (p) => {
   const { all, nodes } = pageText();
@@ -295,24 +308,52 @@ const locate = (p) => {
   if (at >= 0) at += before.length;
   else if (all.indexOf(p.quote) === all.lastIndexOf(p.quote)) at = all.indexOf(p.quote);
   if (at < 0) return null;
-  const point = (offset, end) => {
-    const [node, from] = nodes.findLast(([, start]) => end ? start < offset : start <= offset);
-    return [node, offset - from];
-  };
-  const range = document.createRange();
-  range.setStart(...point(at, false));
-  range.setEnd(...point(at + p.quote.length, true));
-  return range;
+  return span(nodes, at, at + p.quote.length);
+};
+const highlightStyle = () => {
+  if (document.getElementById("deskc-highlight")) return;
+  const style = document.createElement("style");
+  style.id = "deskc-highlight";
+  style.textContent = "::highlight(deskc){background:#ffd98a;color:#1d2433}::highlight(deskc-find){background:#ffe14d;color:#1d2433}";
+  document.documentElement.append(style);
 };
 const highlight = (ranges) => {
   if (!window.Highlight) return;
-  if (!document.getElementById("deskc-highlight")) {
-    const style = document.createElement("style");
-    style.id = "deskc-highlight";
-    style.textContent = "::highlight(deskc){background:#ffd98a;color:#1d2433}";
-    document.documentElement.append(style);
-  }
+  highlightStyle();
   CSS.highlights.set("deskc", new Highlight(...ranges));
+};
+// Words a person searched for are marked for a few seconds, and the first is scrolled to. Letters
+// are folded as the search folds them: lower case, no accents.
+const fold = (text) => {
+  let out = "";
+  const origin = [];
+  for (let i = 0; i < text.length; i++) {
+    for (const c of text[i].normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase()) { out += c; origin.push(i); }
+  }
+  return { out, origin };
+};
+let found = 0;
+const find = (words) => {
+  clearTimeout(found);
+  if (window.Highlight) CSS.highlights.delete("deskc-find");
+  if (!Array.isArray(words) || !window.Highlight) return;
+  const { all, nodes } = pageText();
+  const page = fold(all);
+  const spans = [];
+  for (const w of words.slice(0, 6)) {
+    const word = fold(String(w).slice(0, 100)).out;
+    for (let at = word ? page.out.indexOf(word) : -1; at >= 0 && spans.length < 300; at = page.out.indexOf(word, at + word.length)) {
+      spans.push([page.origin[at], page.origin[at + word.length - 1] + 1]);
+    }
+  }
+  if (!spans.length) return;
+  spans.sort((a, b) => a[0] - b[0]);
+  const ranges = spans.map(([a, b]) => span(nodes, a, b));
+  highlightStyle();
+  CSS.highlights.set("deskc-find", new Highlight(...ranges));
+  const first = ranges[0].startContainer.parentElement;
+  if (first.getClientRects().length) first.scrollIntoView({ block: "center" });  // not on a slide that is hidden
+  found = setTimeout(() => CSS.highlights.delete("deskc-find"), 6000);
 };
 const draw = () => {
   if (layer) layer.remove();
@@ -461,6 +502,7 @@ addEventListener("message", (e) => {
     if (part) part.scrollIntoView();
     else if (m.y > 0) scrollTo(0, m.y);
   });
+  if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words));
   if (m.deskc === "look") {  // the reader's text size and margins
     const style = document.documentElement.style;
     if (m.text >= 10 && m.text <= 40) style.setProperty("--text", `${m.text}px`); else style.removeProperty("--text");
@@ -736,6 +778,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, api[path]())
         elif path == "/events":
             self._events(board)
+        elif path == "/api/search":
+            wanted = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
+            self._json(200, [asdict(h) for h in board.search.search(project, wanted)])
         elif path == "/api/report":
             wanted = parse_qs(urlsplit(self.path).query).get("target", [""])[0]
             report = board.reports.get(wanted)

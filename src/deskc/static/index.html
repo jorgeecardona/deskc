@@ -42,6 +42,8 @@
                 color:var(--ink); background:none; }
   #side .item:hover { background:#eef1f8; color:var(--ink); }
   #side .item small { display:block; color:var(--mute); font-size:11px; }
+  #side .item small.snippet { white-space:normal; margin-top:2px; line-height:1.35; }
+  #side mark { background:#ffe14d; color:inherit; border-radius:2px; }
   #side .opts { display:flex; gap:4px; padding:0 8px 6px; flex-wrap:wrap; }
   #side .opts button { padding:0 7px; font-size:12px; border-color:var(--line); color:var(--ink); }
   #side .opts button.chosen { border-color:#2e9e5b; background:#dff5e6; }
@@ -151,7 +153,7 @@
 <nav id="side">
   <div id="side-top"></div>
   <h2 id="side-count"></h2>
-  <input id="side-find" type="search" placeholder="Find a document" aria-label="Find a document" hidden>
+  <input id="side-find" type="search" placeholder="Search documents  ( / )" aria-label="Search the text of all documents" hidden>
   <div id="side-docs"></div>
 </nav>
 <div id="overlay" hidden>
@@ -326,6 +328,7 @@ function sync() {
   placeLoose();
   layoutLabels();
   renderSide();
+  if (search.results) runSearch();   // a document changed: the words are looked for again
   placeAgents();
   if (overlay.design) buildOverlay();
 }
@@ -888,6 +891,7 @@ function openOverlay(slug, optionId) {
   overlay.design = slug;
   overlay.current = optionId;
   overlay.slide = (slug === "doc" && recall(`slide.${optionId}`)) || 1;
+  overlay.find = null;
   ovEl.hidden = false;
   document.body.classList.add("reading");
   buildOverlay();
@@ -1131,6 +1135,7 @@ window.addEventListener("message", (e) => {
       const y = recall(`at.${overlay.current}`);
       currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
       overlay.part = "";
+      if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find }, "*");
     }
   }
   else if (e.data.deskc === "at" && current && overlay.design === "doc") remember(`at.${overlay.current}`, e.data.y);
@@ -1298,8 +1303,8 @@ function when(seconds) {
 // The newest document first. A press reads it.
 function renderDocList() {
   const find = document.getElementById("side-find");
-  find.hidden = docs.length < 4;
-  const words = find.hidden ? "" : find.value.trim().toLowerCase();
+  find.hidden = !docs.length && !find.value;
+  const words = find.value.trim().toLowerCase();
   const found = docs.filter(d => `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
     .sort((a, b) => b.updated - a.updated);
   const button = doc => sideButton(doc.title,
@@ -1319,12 +1324,16 @@ function renderDocList() {
     head.className = "group"; head.textContent = `${name} (${members.length})`;
     items.push(head, ...members.sort((a, b) => a.slug.localeCompare(b.slug)).map(button));
   }
+  // The words found in the text of the documents, when the server has answered.
+  const hits = search.results;
+  if (hits) items.splice(0, items.length, ...hits.map(resultButton));
   if (!items.length) {
     const none = document.createElement("div");
-    none.className = "empty"; none.textContent = docs.length ? "No match." : "None yet.";
+    none.className = "empty";
+    none.textContent = !docs.length ? "None yet." : words.length >= 2 && !hits ? "Searching…" : "No match.";
     items.push(none);
   }
-  document.getElementById("side-count").textContent = `Documents (${docs.length})`;
+  document.getElementById("side-count").textContent = hits ? `Found (${hits.length})` : `Documents (${docs.length})`;
   const rest = [];
   if (shots.length) {
     const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; rest.push(sh);
@@ -1335,7 +1344,80 @@ function renderDocList() {
   rest.push(sideButton("Board", "all cards on a canvas", closeOverlay, !overlay.design));
   document.getElementById("side-docs").replaceChildren(...items, ...rest);
 }
-document.getElementById("side-find").addEventListener("input", renderDocList);
+
+// ---------- search in the text of all documents ----------
+const search = { q: "", results: null, asked: 0, timer: 0 };   // results are for q
+const searchBox = document.getElementById("side-find");
+const searchWords = () => search.q.split(/\s+/).filter(Boolean).slice(0, 6);
+
+function resultButton(r) {
+  const doc = docs.find(d => d.slug === r.slug);
+  const b = sideButton(r.title, "", () => openFound(r), overlay.design === "doc" && overlay.current === r.slug, doc?.changed);
+  const small = document.createElement("small");
+  small.className = "snippet";
+  let at = 0;
+  for (const [from, to] of r.marks) {   // text only: a document's words never become markup
+    small.append(r.snippet.slice(at, from));
+    const mark = document.createElement("mark");
+    mark.textContent = r.snippet.slice(from, to);
+    small.append(mark);
+    at = to;
+  }
+  small.append(r.snippet.slice(at));
+  b.append(small);
+  return b;
+}
+
+// Opens the document at the first place the words are.
+function openFound(r) {
+  const words = searchWords();
+  openOverlay("doc", r.slug);
+  overlay.find = words;
+  currentFrame()?.contentWindow?.postMessage({ deskc: "find", words }, "*");   // a page that is already drawn
+  setTimeout(() => { overlay.find = null; }, 3000);
+}
+
+async function runSearch() {
+  const q = searchBox.value.trim();
+  if (q.length < 2) return;
+  const n = ++search.asked;
+  const res = await fetch("/api/search?q=" + encodeURIComponent(q)).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (n !== search.asked || !res) return;   // a newer question was asked
+  search.q = q;
+  search.results = res;
+  renderDocList();
+}
+
+searchBox.addEventListener("input", () => {
+  search.asked++;
+  search.results = null;
+  clearTimeout(search.timer);
+  renderDocList();   // titles at once, the text when the server answers
+  search.timer = setTimeout(runSearch, 150);
+});
+searchBox.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.stopPropagation();   // not a pin, not the page
+    if (searchBox.value) { searchBox.value = ""; searchBox.dispatchEvent(new Event("input")); }
+    else searchBox.blur();
+  } else if (e.key === "Enter") {
+    const first = search.results?.[0];
+    if (first) openFound(first);
+    else document.querySelector("#side-docs .item")?.click();
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    document.querySelector("#side-docs .item")?.focus();
+  }
+});
+// A slash anywhere on the board goes to the search box.
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || searchBox.hidden) return;
+  if (e.target.closest?.("input, textarea, [contenteditable]")) return;
+  e.preventDefault();
+  document.body.classList.remove("side-closed");
+  layoutOverlay();
+  searchBox.focus();
+});
 
 // The search box stays in place while the lists around it are drawn again, so typing is not cut off.
 function renderSide() {

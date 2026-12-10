@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.63]
+
+- Search finds words in the text of all documents, ignoring case and accents. The list shows where, and a press opens the document at the first hit. Press `/` to start.
+
 ## [0.1.62]
 
 - Documents are no longer cards on the canvas. Read them in the pane. The list shows their notes.

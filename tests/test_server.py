@@ -355,6 +355,18 @@ def test_a_screenshot_is_taken_only_from_a_page_of_the_board(
     assert client.call("GET", "/api/shots", host)[1] == []
 
 
+def test_the_search_answers_with_documents_and_marks(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    host = f"{register(client, folder)}.localhost:{client.port}"
+    Project("shop", folder).write_document("plan", "# Plan\n\nThe budget is small.")
+    status, found = client.call("GET", "/api/search?q=budget", host)
+    assert status == 200
+    assert [(h["slug"], h["snippet"]) for h in found] == [("plan", "Plan The budget is small.")]
+    assert found[0]["marks"] == [[9, 15]]
+    assert client.call("GET", "/api/search?q=x", host)[1] == []
+    assert client.call("GET", "/api/search", host)[1] == []
+
+
 def test_a_document_has_no_place_on_the_canvas_to_save(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     host = f"{register(client, folder)}.localhost:{client.port}"

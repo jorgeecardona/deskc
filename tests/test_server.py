@@ -729,3 +729,12 @@ def test_the_reader_style_is_set_before_the_first_paint(hub_client: tuple[Client
     assert "dataset.style = 'sans'" in sans
     assert "dataset.style = '" not in client.call("GET", "/docs/plain.html", host)[1]
     assert "dataset.style = '" not in client.call("GET", "/docs/plain.html?style=x'", host)[1]
+
+
+def test_the_board_page_has_the_fonts_and_the_search_box(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    host = f"{register(client, folder)}.localhost:{client.port}"
+    page = client.call("GET", "/", host)[1]
+    assert '<link rel="stylesheet" href="/vendor/fonts/fonts.css">' in page
+    assert 'id="side-search"' in page
+    assert 'id="side-count"' not in page

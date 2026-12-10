@@ -201,7 +201,7 @@ def with_answers(page: str, answers: dict[str, list[str]]) -> str:
 
 ASK_RUNNER = """<style>
 .deskc-ask{margin:16px 0;padding:12px 16px;border:1px solid #d5d9e2;border-radius:8px;
-  background:#f8f9fc;font:15px/1.4 system-ui;color:#1d2433}
+  background:#f8f9fc;font:15px/1.4 var(--sans,system-ui);color:#1d2433}
 .deskc-ask-q{margin:0 0 8px;font-weight:600}
 .deskc-ask label{display:block;padding:4px 0;cursor:pointer}
 .deskc-ask input{margin-right:8px}

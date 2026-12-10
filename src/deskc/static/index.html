@@ -1,10 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>deskc</title>
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <style>
   :root { --line:#e3e6ec; --ink:#1d2433; --mute:#5b6477; --accent:#2f5bea; }
   * { box-sizing: border-box; }
-  html, body { height:100%; margin:0; overflow:hidden; font:14px system-ui; color:var(--ink); }
+  html, body { height:100%; margin:0; overflow:hidden; font:14px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
   header { position:fixed; inset:0 0 auto 0; z-index:10; height:48px; background:#fff;
            border-bottom:1px solid var(--line); padding:0 16px; display:flex; gap:12px; align-items:center; }
   header h1 { font-size:16px; margin:0; flex:1; }
@@ -18,43 +19,56 @@
   button { font:inherit; border:1px solid var(--accent); color:var(--accent); background:#fff;
            border-radius:6px; padding:4px 10px; cursor:pointer; }
   button:hover { background:var(--accent); color:#fff; }
-  #side { position:fixed; left:0; top:48px; bottom:0; width:240px; z-index:9; background:#fff;
-          border-right:1px solid var(--line); overflow:auto; padding:10px 10px 40px; }
+  #side { position:fixed; left:0; top:48px; bottom:0; width:264px; z-index:9; background:#fafbfd; font-size:13px;
+          border-right:1px solid var(--line); overflow:auto; padding:12px 10px 16px; display:flex; flex-direction:column; }
   body.side-closed #side { display:none; }
   body.side-closed #overlay { left:0; }
   body.reading #fit, body.reading #hint { display:none; }
-  #side .item.unread::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; }
+  #side .item.unread .t::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; }
   @media (max-width: 800px) {
     #overlay, body.side-closed #overlay { left:0; }
     #viewport, body.side-closed #viewport { left:0; }
     #side { z-index:21; box-shadow:4px 0 18px #0003; }
     #hint { left:16px; }
   }
-  #side .item.current { background:#e3e9fb; font-weight:600; }
+  #side .item.current { background:#eaeff9; border-left-color:var(--accent); }
   /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
   body.embed header, body.embed #side { display:none; }
   body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
-  #side h3.group { font-size:12px; font-weight:600; color:var(--mute); margin:12px 4px 4px; }
-  #side h2 { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); margin:14px 4px 6px; }
-  #side-find { width:100%; font:inherit; padding:4px 8px; margin-bottom:4px; border:1px solid var(--line); border-radius:6px; }
-  #side .item { display:block; width:100%; text-align:left; border:0; border-radius:6px; padding:5px 8px;
-                color:var(--ink); background:none; }
+  #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:18px 6px 6px; }
+  #side h3.group { margin-top:12px; font-weight:500; }
+  #side h2 small, #side h3 small { font-weight:500; }
+  #side-search { display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; background:#eef0f5; border-radius:8px; color:var(--mute); flex:none; }
+  #side-search[hidden] { display:none; }
+  #side-search:focus-within { box-shadow:0 0 0 2px #2f5bea55; background:#fff; }
+  #side-search svg { flex:none; }
+  #side-search kbd { font:11px Inter, system-ui, sans-serif; border:1px solid #cdd2dd; border-radius:4px; padding:0 5px; background:#fff; color:var(--mute); }
+  #side-docs { flex:none; }
+  #side-top { display:flex; flex-direction:column; flex:1; }
+  #side details.agents { margin-top:auto; padding:10px 6px 0; border-top:1px solid var(--line); font-size:12px; color:var(--mute); }
+  #side details.agents summary { cursor:pointer; list-style:none; display:flex; align-items:center; }
+  #side details.agents summary::-webkit-details-marker { display:none; }
+  #side-find { all:unset; flex:1; min-width:0; font-size:13px; color:var(--ink); }
+  #side .item { display:grid; grid-template-columns:1fr auto; column-gap:8px; align-items:start; width:100%; text-align:left; border:0;
+                border-left:2px solid transparent; border-radius:6px; padding:6px 10px; color:var(--ink); background:none; line-height:1.3; }
   #side .item:hover { background:#eef1f8; color:var(--ink); }
-  #side .item small { display:block; color:var(--mute); font-size:11px; }
+  #side .item .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  #side .item time { color:#7a8396; font-size:11.5px; white-space:nowrap; padding-top:1px; }
+  #side .item small { grid-column:1 / -1; display:block; color:var(--mute); font-size:11px; margin-top:1px; }
   #side .item small.snippet { white-space:normal; margin-top:2px; line-height:1.35; }
   #side mark { background:#ffe14d; color:inherit; border-radius:2px; }
   #side .opts { display:flex; gap:4px; padding:0 8px 6px; flex-wrap:wrap; }
   #side .opts button { padding:0 7px; font-size:12px; border-color:var(--line); color:var(--ink); }
   #side .opts button.chosen { border-color:#2e9e5b; background:#dff5e6; }
   #side .opts button.rejected { opacity:.5; }
-  #side .agent { padding:5px 8px; border-radius:6px; font-size:12px; }
+  #side .agent { padding:5px 0 0 14px; font-size:12px; }
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
-  #board-empty { position:absolute; left:240px; right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
+  #board-empty { position:absolute; left:264px; right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
   body.side-closed #board-empty, body.embed #board-empty { left:0; }
   body.reading #board-empty { display:none; }
-  #viewport { position:absolute; inset:48px 0 0 240px; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
+  #viewport { position:absolute; inset:48px 0 0 264px; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
               cursor:grab; touch-action:none; }
   #viewport.panning { cursor:grabbing; }
   #viewport, #viewport * { user-select:none; -webkit-user-select:none; }
@@ -83,7 +97,7 @@
   .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
   .meta .open:hover { background:#eef1f8; color:var(--ink); }
   .frame iframe { transform-origin:0 0; }
-  #overlay { position:fixed; inset:48px 0 0 240px; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
+  #overlay { position:fixed; inset:48px 0 0 264px; z-index:20; background:#f5f6f9; display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
   #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:#fff7e0; border-top:1px solid var(--line); font-size:13px; }
   #ov-link[hidden] { display:none; }
@@ -151,10 +165,9 @@
   <span id="live" class="off">connecting</span>
 </header>
 <nav id="side">
-  <div id="side-top"></div>
-  <h2 id="side-count"></h2>
-  <input id="side-find" type="search" placeholder="Search documents  ( / )" aria-label="Search the text of all documents" hidden>
+  <label id="side-search" hidden><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg><input id="side-find" type="search" placeholder="Search documents" aria-label="Search the text of all documents"><kbd>/</kbd></label>
   <div id="side-docs"></div>
+  <div id="side-top"></div>
 </nav>
 <div id="overlay" hidden>
   <div id="ov-head">
@@ -1288,33 +1301,50 @@ function show(target) {
   else focusOn([target]);
 }
 
-function sideButton(label, sub, onclick, current = false, unread = false) {
+function sideButton(label, sub, onclick, current = false, unread = false, aside = "") {
   const b = document.createElement("button");
   b.className = ["item", current && "current", unread && "unread"].filter(Boolean).join(" ");
-  b.textContent = label;
+  b.title = label;
+  const t = document.createElement("span");
+  t.className = "t";
+  t.textContent = label;
+  b.append(t);
+  if (aside) { const m = document.createElement("time"); m.textContent = aside; b.append(m); }
   if (sub) { const m = document.createElement("small"); m.textContent = sub; b.append(m); }
   b.onclick = onclick;
   return b;
 }
 
-// When a document last changed, short: the time today, else the day.
-function when(seconds) {
-  const at = new Date(seconds * 1000);
-  return at.toDateString() === new Date().toDateString()
-    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : at.toLocaleDateString([], { day: "numeric", month: "short" });
+// A heading of the list with a count at the right.
+function heading(tag, label, count) {
+  const h = document.createElement(tag);
+  const name = document.createElement("span");
+  name.textContent = label;
+  h.append(name);
+  if (count != null) { const n = document.createElement("small"); n.textContent = String(count); h.append(n); }
+  return h;
+}
+
+// How long ago a document changed, short: "now", "5 min ago", "2 h ago", "3 d ago", else the day.
+function ago(seconds) {
+  const minutes = Math.round((Date.now() / 1000 - seconds) / 60);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 60 * 24 * 7) return `${Math.round(minutes / 60 / 24)} d ago`;
+  return new Date(seconds * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
 // The newest document first. A press reads it.
 function renderDocList() {
   const find = document.getElementById("side-find");
-  find.hidden = !docs.length && !find.value;
+  find.closest("label").hidden = !docs.length && !find.value;
   const words = find.value.trim().toLowerCase();
   const found = docs.filter(d => `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
     .sort((a, b) => b.updated - a.updated);
   const button = doc => sideButton(doc.title,
-    [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
-    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug, doc.changed);
+    [doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
+    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug, doc.changed, ago(doc.updated));
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
   const sets = new Map();
@@ -1325,8 +1355,8 @@ function renderDocList() {
   }
   // The newest group first; inside it by slug, so a name such as 01-intro sets the order.
   for (const [name, members] of sets) {
-    const head = document.createElement("h3");
-    head.className = "group"; head.textContent = `${name} (${members.length})`;
+    const head = heading("h3", name, members.length);
+    head.className = "group";
     items.push(head, ...members.sort((a, b) => a.slug.localeCompare(b.slug)).map(button));
   }
   // The words found in the text of the documents, when the server has answered.
@@ -1338,16 +1368,14 @@ function renderDocList() {
     none.textContent = !docs.length ? "None yet." : words.length >= 2 && !hits ? "Searching…" : "No match.";
     items.push(none);
   }
-  document.getElementById("side-count").textContent = hits ? `Found (${hits.length})` : `Documents (${docs.length})`;
   const rest = [];
   if (shots.length) {
-    const sh = document.createElement("h2"); sh.textContent = `Screenshots (${shots.length})`; rest.push(sh);
+    rest.push(heading("h2", "Screenshots", shots.length));
     for (const shot of shots) rest.push(sideButton(shotTime(shot), shot.file, () => openOverlay("shot", shot.id),
       overlay.design === "shot" && overlay.current === shot.id));
   }
-  const vh = document.createElement("h2"); vh.textContent = "Views"; rest.push(vh);
-  rest.push(sideButton("Board", "all cards on a canvas", closeOverlay, !overlay.design));
-  document.getElementById("side-docs").replaceChildren(...items, ...rest);
+  document.getElementById("side-docs").replaceChildren(
+    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : docs.length), ...items, ...rest);
 }
 
 // ---------- search in the text of all documents ----------
@@ -1416,7 +1444,7 @@ searchBox.addEventListener("keydown", (e) => {
 });
 // A slash anywhere on the board goes to the search box.
 window.addEventListener("keydown", (e) => {
-  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || searchBox.hidden) return;
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || searchBox.closest("label").hidden) return;
   if (e.target.closest?.("input, textarea, [contenteditable]")) return;
   e.preventDefault();
   document.body.classList.remove("side-closed");
@@ -1425,22 +1453,10 @@ window.addEventListener("keydown", (e) => {
 });
 
 // The search box stays in place while the lists around it are drawn again, so typing is not cut off.
+let agentsOpen = false;   // the list of agents stays as the person left it
 function renderSide() {
   const parts = [];
-  const agents = [...users.values()].filter(u => u.agent);
-  if (agents.length) {
-    const h = document.createElement("h2"); h.textContent = "Agents"; parts.push(h);
-    for (const u of agents) {
-      const a = document.createElement("div");
-      a.className = "agent";
-      a.innerHTML = `<span class="dot" style="background:${u.color}"></span>`;
-      a.append(document.createTextNode(`${u.name} · ${u.action}`));
-      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => show(u.target); }
-      parts.push(a);
-    }
-  }
-  const dh = document.createElement("h2"); dh.textContent = `Designs (${designs.length})`; parts.push(dh);
-  if (!designs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "None yet."; parts.push(e); }
+  if (designs.length) parts.push(heading("h2", "Designs", designs.length));
   for (const d of designs) {
     parts.push(sideButton(d.title, d.view, () => openOverlay(d.slug, d.options[0].id), overlay.design === d.slug));
     const row = document.createElement("div");
@@ -1454,6 +1470,29 @@ function renderSide() {
       row.append(b);
     }
     parts.push(row);
+  }
+  if (!designs.length) parts.push(heading("h2", "Views"));
+  parts.push(sideButton("Board", "design options and screenshots on a canvas", closeOverlay, !overlay.design));
+  const agents = [...users.values()].filter(u => u.agent);
+  if (agents.length) {
+    const box = document.createElement("details");
+    box.className = "agents";
+    box.open = agentsOpen;
+    box.addEventListener("toggle", () => { agentsOpen = box.open; });
+    const summary = document.createElement("summary");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = agents[0].color;
+    summary.append(dot, agents.length === 1 ? `${agents[0].name} · ${agents[0].action}` : `${agents.length} agents working`);
+    box.append(summary);
+    for (const u of agents) {
+      const a = document.createElement("div");
+      a.className = "agent";
+      a.textContent = `${u.name} · ${u.action}`;
+      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => show(u.target); }
+      box.append(a);
+    }
+    parts.push(box);
   }
   document.getElementById("side-top").replaceChildren(...parts);
   renderDocList();

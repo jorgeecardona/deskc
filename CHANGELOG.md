@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.68]
+
+- The list on the left is cleaner: Inter type, the search box at the top with a `/` key hint, titles of up to two lines with the time since the change ("2 h ago"), counts at the right of the headings, and the agents folded at the bottom.
+- Ask blocks, data tables and notes use the same sans font as the headings.
+
 ## [0.1.67]
 
 - Documents read like an article: Source Serif 4 for the text, Inter for headings and tables, JetBrains Mono for code, and tables centred with a rule above and below.

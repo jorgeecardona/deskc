@@ -316,7 +316,7 @@ addEventListener("keydown", (e) => {
 MARKDOWN_CSS = """
 .task-list-item{list-style:none} .task-list-item input{margin:0 .5em 0 -1.4em}
 .markdown-alert{border-left:4px solid #2f5bea;background:#f4f6fd;padding:2px 14px;margin:1em 0}
-.markdown-alert-title{font-weight:600;font-family:system-ui;color:#2f5bea}
+.markdown-alert-title{font-weight:600;font-family:var(--sans,system-ui);color:#2f5bea}
 .markdown-alert-tip{border-color:#2e9e5b} .markdown-alert-tip .markdown-alert-title{color:#2e9e5b}
 .markdown-alert-important{border-color:#8e4ec6} .markdown-alert-important .markdown-alert-title{color:#8e4ec6}
 .markdown-alert-warning{border-color:#c47a00} .markdown-alert-warning .markdown-alert-title{color:#c47a00}

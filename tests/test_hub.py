@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -133,3 +134,73 @@ def test_the_per_folder_boards_of_old_versions_are_retired(running_env: Path) ->
         process.kill()
         server.shutdown()
         server.server_close()
+
+
+def test_restart_gives_a_new_hub_and_keeps_the_projects(running_env: Path) -> None:
+    folder = make_project(running_env, "shop")
+    first = hub.register(folder)
+    before = hub.read()
+    assert before is not None
+    after = hub.restart()
+    assert after.pid != before.pid
+    assert hub.register(folder) == first
+
+
+def test_restart_starts_a_hub_when_none_runs(running_env: Path) -> None:
+    assert not hub.stop()
+    assert hub.restart().port == hub.port()
+
+
+def test_the_restart_command_says_which_version_runs(
+    running_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from deskc.cli import main
+
+    main(["--root", str(make_project(running_env, "shop")), "restart"])
+    out = capsys.readouterr().out
+    assert f"restarted the hub, deskc {hub.__version__}" in out
+    assert f"http://localhost:{hub.port()}/" in out
+
+
+@pytest.mark.parametrize(
+    ("installed", "upgraded"),
+    [("99.0.0", True), (hub.__version__, False), ("0.0.1", False), ("0.1.100", True)],
+)
+def test_only_a_newer_install_counts_as_an_upgrade(
+    installed: str,
+    upgraded: bool,  # noqa: FBT001
+) -> None:
+    assert hub.is_upgraded(installed) is upgraded
+
+
+class FakeServer:
+    def __init__(self) -> None:
+        self.stopped = threading.Event()
+
+    def shutdown(self) -> None:
+        self.stopped.set()
+
+
+def test_a_hub_stops_itself_when_a_newer_deskc_is_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from deskc.server import watch_upgrade
+
+    monkeypatch.setattr(hub, "installed_version", lambda: "99.0.0")
+    server, upgraded = FakeServer(), threading.Event()
+    watch_upgrade(server, upgraded, 0.01)  # pyright: ignore[reportArgumentType]
+    assert upgraded.is_set()
+    assert server.stopped.is_set()
+
+
+def test_a_hub_with_the_installed_version_keeps_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    from deskc.server import watch_upgrade
+
+    monkeypatch.setattr(hub, "installed_version", lambda: hub.__version__)
+    server, upgraded = FakeServer(), threading.Event()
+    thread = threading.Thread(target=watch_upgrade, args=(server, upgraded, 0.01), daemon=True)
+    thread.start()
+    time.sleep(0.15)
+    assert not server.stopped.is_set()
+    upgraded.set()  # lets the watcher end
+    thread.join(1)

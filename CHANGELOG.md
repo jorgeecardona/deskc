@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.66]
+
+- `deskc restart` stops the hub and starts it again.
+- After you upgrade deskc, the hub restarts itself within 20 seconds, and open pages reload.
+
 ## [0.1.65]
 
 - The reader's fonts ship with deskc (Source Serif 4, Inter, Newsreader, JetBrains Mono), so a page or a design option can link `/vendor/fonts/fonts.css`. Nothing is fetched from outside.

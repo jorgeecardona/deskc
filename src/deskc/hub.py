@@ -6,6 +6,8 @@ Every project folder is a board on the hub, at ``<name>.localhost:<port>``.
 
 from __future__ import annotations
 
+import importlib
+import importlib.metadata
 import json
 import os
 import signal
@@ -26,6 +28,7 @@ from deskc.log import LOG
 DEFAULT_PORT = 8765
 START_SECONDS = 8.0
 PING_SECONDS = 0.5
+DETACHED = "DESKC_DETACHED"  # set in the environment of a hub that deskc started itself
 STATE_FILES = ("hub.json", "hub.log", "projects.json")
 
 
@@ -149,11 +152,11 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split(".") if part.isdigit())
 
 
-def _spawn(hub_port: int) -> None:
+def spawn(hub_port: int) -> None:
     """Start ``deskc serve`` detached from this process, with its output in the log file."""
     log_path().parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, "-m", "deskc", "serve"]
-    env = {**os.environ, "DESKC_PORT": str(hub_port)}
+    env = {**os.environ, "DESKC_PORT": str(hub_port), DETACHED: "1"}
     with log_path().open("ab") as log:
         if sys.platform == "win32":
             subprocess.Popen(  # noqa: S603
@@ -215,6 +218,29 @@ def stop() -> bool:
     return True
 
 
+def installed_version() -> str:
+    """The version of deskc on disk now. After an upgrade it is newer than ``__version__``."""
+    importlib.invalidate_caches()
+    try:
+        return importlib.metadata.version("deskc")
+    except importlib.metadata.PackageNotFoundError:
+        return __version__
+
+
+def is_upgraded(installed: str) -> bool:
+    """Whether ``installed`` is a newer deskc than the one running."""
+    return _version_key(installed) > _version_key(__version__)
+
+
+def restart() -> Hub:
+    """Stop the hub when one runs, and start it again with the deskc that is installed now.
+
+    The projects stay: the list is a file. Open pages reconnect and reload themselves.
+    """
+    stop()
+    return ensure_hub()
+
+
 def ensure_hub() -> Hub:
     """Return the running hub, starting it detached when none runs.
 
@@ -238,7 +264,7 @@ def ensure_hub() -> Hub:
     if not port_is_free(wanted):
         msg = f"port {wanted} is used by another program. Set DESKC_PORT to another port."
         raise OSError(msg)
-    _spawn(wanted)
+    spawn(wanted)
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
         running = read()

@@ -1560,9 +1560,20 @@ setInterval(() => {
 }, 2000);
 
 // ---------- live connection ----------
+// After the hub restarted with a newer deskc, this page is the old one: it loads again, unless
+// a note is half written.
+let hubVersion = null;
+async function checkVersion() {
+  const ping = await fetch("/api/ping").then(r => r.json()).catch(() => null);
+  if (!ping?.version) return;
+  const changed = hubVersion && ping.version !== hubVersion;
+  hubVersion = ping.version;
+  if (changed && !document.getElementById("ov-text").value) location.reload();
+}
+
 function connect() {
   const es = new EventSource("/events");
-  es.onopen = () => { live.textContent = "live"; live.className = "on"; };
+  es.onopen = () => { live.textContent = "live"; live.className = "on"; checkVersion(); };
   es.onerror = () => { live.textContent = "reconnecting"; live.className = "off"; };
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);

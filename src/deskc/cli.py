@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
     open_ = sub.add_parser("open", help="start the hub, add this project, and open its board")
     open_.add_argument("--no-browser", action="store_true", help="only print the address")
     sub.add_parser("stop", help="stop the hub (every board)")
+    sub.add_parser("restart", help="stop the hub and start it again, with the installed deskc")
     forget = sub.add_parser("forget", help="remove a project from the hub's list")
     forget.add_argument("name", nargs="?", help="default: the project of this folder")
     setup_parser = sub.add_parser("install", help="add deskc to Claude Code, for all projects")
@@ -91,7 +92,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "catalog":
         _catalog_command(root, args)
         return
-    if args.command in ("open", "stop", "forget"):
+    if args.command in ("open", "stop", "restart", "forget"):
         _hub_command(args.command, root, args)
         return
 
@@ -110,12 +111,21 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:
-    """Handle ``deskc open``, ``deskc stop`` and ``deskc forget``."""
+    """Handle ``deskc open``, ``stop``, ``restart`` and ``forget``."""
     from deskc import hub
     from deskc.projects import slugify
 
     if command == "stop":
         sys.stdout.write("stopped the hub\n" if hub.stop() else "no hub is running\n")
+        return
+    if command == "restart":
+        try:
+            running = hub.restart()
+        except (TimeoutError, OSError) as exc:
+            sys.exit(f"deskc: {exc}")
+        sys.stdout.write(
+            f"restarted the hub, deskc {running.version}\n{hub.home_url(running.port)}\n"
+        )
         return
     if command == "forget":
         name = args.name or slugify(root.name)

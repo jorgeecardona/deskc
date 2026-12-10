@@ -1100,6 +1100,19 @@ def make_server(
         return None
 
 
+UPGRADE_SECONDS = 20.0  # how often a hub looks for a newer deskc on disk
+
+
+def watch_upgrade(server: HubServer, upgraded: threading.Event, every: float) -> None:
+    """Stop ``server`` when a newer deskc is installed, and say so in ``upgraded``."""
+    while not upgraded.wait(every):
+        found = hub.installed_version()
+        if hub.is_upgraded(found):
+            LOG.info("deskc %s is installed and this hub is %s: restarting", found, __version__)
+            upgraded.set()
+            server.shutdown()
+
+
 def serve(port: int, state: Path | None = None) -> None:
     """Run the hub in this process until it is stopped.
 
@@ -1123,6 +1136,11 @@ def serve(port: int, state: Path | None = None) -> None:
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")
     signal.signal(signal.SIGTERM, _terminate)
     threading.Thread(target=watch_files, args=(boards,), daemon=True).start()
+    upgraded = threading.Event()
+    if os.environ.get(hub.DETACHED):  # a hub in a terminal is the person's to stop
+        threading.Thread(
+            target=watch_upgrade, args=(server, upgraded, UPGRADE_SECONDS), daemon=True
+        ).start()
     sys.stdout.write(f"{hub.home_url(port)}\n")
     sys.stdout.flush()
     LOG.info("press Ctrl+C to stop")
@@ -1134,3 +1152,5 @@ def serve(port: int, state: Path | None = None) -> None:
         hub.remove(me.pid)
         server.server_close()
         LOG.info("stopped")
+    if upgraded.is_set():
+        hub.spawn(port)  # after the socket is closed, so the new hub can take the port

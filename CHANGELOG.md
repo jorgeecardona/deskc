@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.69]
+
+- A new look that does not copy the Claude.ai paper: a stone-grey page and board, near-black text, one dark red accent instead of blue, and no coloured stripes.
+- The text is Sans (Inter) by default, with serif headings. The Aa button now has Sans, Serif and Editorial.
+- Notes (`> [!NOTE]`) are a small label between two thin lines. Quotes are indented italic with a quote mark. Code blocks, ask blocks and data tables use thin rules, not tinted boxes.
+- The board is flat: square cards, no dot grid, no shadows, plain text badges.
+
 ## [0.1.68]
 
 - The list on the left is cleaner: Inter type, the search box at the top with a `/` key hint, titles of up to two lines with the time since the change ("2 h ago"), counts at the right of the headings, and the agents folded at the bottom.

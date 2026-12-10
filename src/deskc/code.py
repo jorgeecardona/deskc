@@ -48,7 +48,7 @@ CODE_RUNNER = f"""<script src="{HIGHLIGHT_URL}"></script>
 .hljs-emphasis{{font-style:italic}} .hljs-strong{{font-weight:700}}
 [data-deskc-copy]{{display:none;position:absolute;z-index:5;font:12px system-ui;padding:2px 8px;
   border:1px solid #c9ced9;border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}}
-[data-deskc-copy]:hover{{color:#1d2433;border-color:#2f5bea}}
+[data-deskc-copy]:hover{{color:#17191b;border-color:#8c2f1b}}
 html[data-deskc-full] [data-deskc-copy]{{display:block}}
 @media print{{[data-deskc-copy]{{display:none!important}}}}
 </style>

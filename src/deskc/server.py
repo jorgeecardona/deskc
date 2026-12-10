@@ -508,7 +508,7 @@ addEventListener("message", (e) => {
   if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words));
   if (m.deskc === "look") {  // the reader's style, text size and margins
     const style = document.documentElement.style;
-    if (["article", "editorial", "sans"].includes(m.style)) document.documentElement.dataset.style = m.style;
+    if (["sans", "serif", "editorial"].includes(m.style)) document.documentElement.dataset.style = m.style;
     if (m.scale >= 0.5 && m.scale <= 2) style.setProperty("--scale", m.scale); else style.removeProperty("--scale");
     if (/^([0-9]{3,4}px|none)$/.test(m.measure)) style.setProperty("--measure", m.measure); else style.removeProperty("--measure");
     dispatchEvent(new Event("resize"));  // the contents list finds its room
@@ -1118,7 +1118,7 @@ def make_server(
         return None
 
 
-READER_STYLES = ("article", "editorial", "sans")  # the Style row of the Aa button
+READER_STYLES = ("sans", "serif", "editorial")  # the Style row of the Aa button
 
 UPGRADE_SECONDS = 20.0  # how often a hub looks for a newer deskc on disk
 

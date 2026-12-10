@@ -232,21 +232,22 @@ def table_errors(page: str) -> list[str]:
 TABLE_RUNNER = """<style>
 .deskc-table{margin:16px 0;font:14px/1.4 var(--sans,system-ui)}
 .deskc-table input{width:100%;box-sizing:border-box;padding:6px 8px;margin-bottom:6px;font:inherit;
-  border:1px solid #d5d9e2;border-radius:6px}
-.deskc-table-scroll{max-height:70vh;overflow:auto;border:1px solid #d5d9e2;border-radius:6px}
+  border:0;border-bottom:1px solid var(--ink,#17191b);background:none;border-radius:2px}
+.deskc-table-scroll{max-height:70vh;overflow:auto;border:0;border-top:1px solid var(--ink,#17191b);
+  border-bottom:1px solid var(--ink,#17191b);border-radius:0}
 .deskc-table table{display:table;border-collapse:separate;border-spacing:0;width:100%;
   margin:0;font-size:inherit}
-.deskc-table th,.deskc-table td{border:0;border-bottom:1px solid #e8ebf1;padding:5px 10px;
+.deskc-table th,.deskc-table td{border:0;border-bottom:1px solid var(--faint,#dcded8);padding:5px 10px;
   text-align:left;white-space:nowrap}
 .deskc-table .num{text-align:right;font-variant-numeric:tabular-nums}
-.deskc-table th{position:sticky;top:0;background:#f4f6fa;cursor:pointer;user-select:none;z-index:1}
+.deskc-table th{position:sticky;top:0;background:var(--paper,#f3f4f1);border-bottom:1px solid var(--ink,#17191b);cursor:pointer;user-select:none;z-index:1}
 .deskc-table th[aria-sort=ascending]::after{content:" \\25B2";font-size:10px}
 .deskc-table th[aria-sort=descending]::after{content:" \\25BC";font-size:10px}
-.deskc-table tfoot td{position:sticky;bottom:0;background:#f4f6fa;font-weight:600;
-  border-top:1px solid #d5d9e2}
-.deskc-table tbody tr:hover{background:#f8f9fc}
-.deskc-table-note{color:#5b6477;font:13px var(--sans,system-ui)}
-.deskc-table-error{color:#b3261e;background:#fdf1f0;padding:8px 10px;font:13px system-ui}
+.deskc-table tfoot td{position:sticky;bottom:0;background:var(--paper,#f3f4f1);font-weight:600;
+  border-top:1px solid var(--ink,#17191b)}
+.deskc-table tbody tr:hover{background:var(--soft,#e9ebe6)}
+.deskc-table-note{color:var(--mute,#575c5a);font:13px var(--sans,system-ui)}
+.deskc-table-error{color:#9b2c1f;background:none;padding:8px 10px;font:13px system-ui}
 @media print{.deskc-table input{display:none}.deskc-table-scroll{max-height:none;overflow:visible}}
 </style>
 <script>

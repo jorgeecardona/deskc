@@ -200,16 +200,17 @@ def with_answers(page: str, answers: dict[str, list[str]]) -> str:
 
 
 ASK_RUNNER = """<style>
-.deskc-ask{margin:16px 0;padding:12px 16px;border:1px solid #d5d9e2;border-radius:8px;
-  background:#f8f9fc;font:15px/1.4 var(--sans,system-ui);color:#1d2433}
+.deskc-ask{margin:16px 0;padding:12px 0;border:0;border-top:1px solid var(--ink,#17191b);
+  border-bottom:1px solid var(--line,#c8cbc4);border-radius:0;background:none;
+  font:15px/1.4 var(--sans,system-ui);color:var(--ink,#17191b)}
 .deskc-ask-q{margin:0 0 8px;font-weight:600}
 .deskc-ask label{display:block;padding:4px 0;cursor:pointer}
 .deskc-ask input{margin-right:8px}
 .deskc-ask-bar{margin:8px 0 0;display:flex;gap:12px;align-items:center}
-.deskc-ask button{font:inherit;padding:4px 14px;border:1px solid #2f5bea;border-radius:6px;
-  background:#2f5bea;color:#fff;cursor:pointer}
-.deskc-ask button:disabled{background:#e8ebf1;border-color:#d5d9e2;color:#8a92a5;cursor:default}
-.deskc-ask-state{color:#5b6477;font-size:13px}
+.deskc-ask button{font:inherit;padding:4px 14px;border:1px solid var(--ink,#17191b);border-radius:2px;
+  background:var(--ink,#17191b);color:#fff;cursor:pointer}
+.deskc-ask button:disabled{background:none;border-color:var(--line,#c8cbc4);color:#8a8e8b;cursor:default}
+.deskc-ask-state{color:var(--mute,#575c5a);font-size:13px}
 .deskc-ask-error{color:#b42318}
 /* A card on the canvas is for looking: the answer is given in the full-size view. */
 html:not([data-deskc-full]) .deskc-ask{pointer-events:none}

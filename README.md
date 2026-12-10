@@ -183,12 +183,12 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.
 - Click a picture to see it over the whole page: the wheel zooms, a drag moves, Esc closes.
-- Documents have a reading page like an article: a serif text font (Source Serif 4), Inter for
-  headings and tables, a comfortable line length, and tables centred with a rule above and below.
+- Documents have a reading page like an article: Inter for the text, a serif (Source Serif 4) for
+  headings, a comfortable line length, and tables centred with a rule above and below.
   The fonts ship with deskc. In markdown, `---:` under a table heading right-aligns a number column.
 - A paragraph `Table: words` right above a table is its caption, and `Figure: words` right below a
   picture or a diagram is its caption. The page numbers them (Table 1, Figure 1).
-- The **Aa** button in a document sets the style (Article, Editorial, Sans), the text size (S, M, L)
+- The **Aa** button in a document sets the style (Sans, Serif, Editorial), the text size (S, M, L)
   and the margins (Auto, Narrow, Normal, Wide, Full). The choice is kept in the browser, for each
   board. Print uses the style and ignores the size and margins.
 - The agent sets the default margins with `width` (`narrow`, `normal`, `wide` or `full`) in

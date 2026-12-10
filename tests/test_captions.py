@@ -47,7 +47,7 @@ def test_a_page_links_the_fonts_and_has_three_styles(tmp_path: Path) -> None:
     html = page.render_document("plain")
     assert f'href="{FONTS_CSS}"' in html
     assert "html[data-style=editorial]" in html
-    assert "html[data-style=sans]" in html
+    assert "html[data-style=serif]" in html
 
 
 def test_the_reading_widths_are_in_pixels() -> None:

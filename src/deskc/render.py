@@ -77,7 +77,7 @@ window.deskcReady = (async () => {{
 MERMAID_ZOOM = """<style>
 [data-deskc-grow]{display:none;position:absolute;z-index:5;font:12px system-ui;padding:3px 9px;border:1px solid #c9ced9;
   border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}
-[data-deskc-grow]:hover{color:#1d2433;border-color:#2f5bea}
+[data-deskc-grow]:hover{color:#1d2433;border-color:#8c2f1b}
 [data-deskc-grow=close]{position:fixed;top:12px;right:12px;z-index:2147483001}
 /* Only in the full-size view: a card on the canvas is too small, and does not keep the pointer. */
 html[data-deskc-full] [data-deskc-grow]{display:block}
@@ -315,13 +315,13 @@ addEventListener("keydown", (e) => {
 # For the documents and slides deskc lays out itself.
 MARKDOWN_CSS = """
 .task-list-item{list-style:none} .task-list-item input{margin:0 .5em 0 -1.4em}
-.markdown-alert{border-left:4px solid #2f5bea;background:#f4f6fd;padding:2px 14px;margin:1em 0}
-.markdown-alert-title{font-weight:600;font-family:var(--sans,system-ui);color:#2f5bea}
-.markdown-alert-tip{border-color:#2e9e5b} .markdown-alert-tip .markdown-alert-title{color:#2e9e5b}
-.markdown-alert-important{border-color:#8e4ec6} .markdown-alert-important .markdown-alert-title{color:#8e4ec6}
-.markdown-alert-warning{border-color:#c47a00} .markdown-alert-warning .markdown-alert-title{color:#c47a00}
-.markdown-alert-caution{border-color:#d64545} .markdown-alert-caution .markdown-alert-title{color:#d64545}
-.footnotes{font-size:.85em;color:#5b6477}
+.markdown-alert{border:0;border-top:1px solid var(--ink,#17191b);border-bottom:1px solid var(--line,#c8cbc4);
+  background:none;padding:.7em 0;margin:1.6em 0;font-size:.92em}
+.markdown-alert>:first-child{margin-top:0} .markdown-alert>:last-child{margin-bottom:0}
+.markdown-alert-title{display:inline;font:600 .78em var(--sans,system-ui);letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink,#17191b);margin-right:.6em}
+.markdown-alert-caution .markdown-alert-title{color:#9b2c1f}
+.footnotes{font-size:.85em;color:var(--mute,#575c5a)}
 """
 
 

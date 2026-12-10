@@ -49,7 +49,7 @@ img,svg,canvas,video{max-width:100%} img{max-height:540px}
 code{background:#f0f2f6;padding:1px 6px;border-radius:6px;font-size:.85em}
 pre{background:#f0f2f6;padding:16px;overflow:auto;border-radius:8px} pre code{padding:0}
 table{border-collapse:collapse;font-size:.85em} td,th{border:1px solid #d5d9e2;padding:6px 14px}
-blockquote{margin:0;padding-left:20px;border-left:5px solid #d5d9e2;color:#5b6477}
+blockquote{margin:0;padding-left:20px;font-style:italic;color:#5b6477}
 section[data-deskc-slide]{position:fixed!important;left:50%!important;top:calc(50% - 16px)!important;
   width:1280px!important;height:720px!important;margin:0!important;box-sizing:border-box;padding:64px 80px;
   overflow:auto;background:#fff;transform:translate(-50%,-50%) scale(var(--deskc-scale,1))!important}

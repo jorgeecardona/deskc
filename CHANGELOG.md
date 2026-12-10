@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.71]
+
+- A space of `deskc.toml` can read Jupyter notebooks (`include = "*.ipynb"`): text cells, code with colours, and the saved outputs. Nothing runs. An HTML output shows in a frame without scripts.
+- A space can read PDF files (`include = "*.pdf"`): pdf.js ships with deskc, the words can be selected and commented on. A site in the same browser cannot read your PDF files.
+
 ## [0.1.70]
 
 - A `deskc.toml` at the root of a repository shows folders of the repository (such as `docs/adr`) as read-only documents, in a group of the left list. Nothing is copied. The agent cannot change them.

@@ -42,6 +42,7 @@ from deskc.events import Notifier
 from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.log import LOG
+from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
 from deskc.render import (
@@ -78,8 +79,14 @@ VENDORED = {
     HIGHLIGHT_URL: HIGHLIGHT_FILE,
     **KATEX_FILES,
     **FONT_FILES,
+    **PDFJS_FILES,
 }  # served by exact name only
-VENDORED_TYPES = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+VENDORED_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".woff2": "font/woff2",
+}
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
@@ -820,10 +827,17 @@ class Handler(BaseHTTPRequestHandler):
                 path,
                 printing=query.get("print") == ["1"],
                 style=style if style in READER_STYLES else None,
+                token=query.get("t", [""])[0],
             )
 
     def _board_page(
-        self, project: Project, path: str, *, printing: bool, style: str | None = None
+        self,
+        project: Project,
+        path: str,
+        *,
+        printing: bool,
+        style: str | None = None,
+        token: str = "",
     ) -> None:
         """An option or document as a page, a design's stylesheet, or a document's picture."""
         if path.startswith("/docs/assets/"):
@@ -840,6 +854,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
             self._document_page(project, path, printing=printing, style=style)
+        elif path.startswith("/docs/") and path.endswith(".pdf"):
+            self._send_pdf(project, path.removeprefix("/docs/").removesuffix(".pdf"), token)
         else:
             self._not_found()
 
@@ -849,7 +865,9 @@ class Handler(BaseHTTPRequestHandler):
         """A document as the page the board shows, or the page that prints."""
         try:
             slug = path.removeprefix("/docs/").removesuffix(".html")
-            page = project.render_document(slug)
+            page = project.render_document(slug).replace(
+                PDF_MARK, f'data-token="{pdf_token(slug)}"'
+            )
             needs_data = "<script" in page or has_react(page)  # before the board adds its own
             if style:  # before the first paint, so a reader's choice does not flash
                 page += f"<script>document.documentElement.dataset.style = '{style}';</script>"
@@ -877,6 +895,23 @@ class Handler(BaseHTTPRequestHandler):
             headers = PRINTING if printing else SANDBOXED
             bridged = with_page_bridge(page).encode()
             self._send(200, bridged, "text/html; charset=utf-8", headers)
+
+    def _send_pdf(self, project: Project, slug: str, token: str) -> None:
+        """The bytes of a PDF of the repository, to the page that holds the token of this run."""
+        try:
+            file = project.doc_path(slug)
+        except ValueError:
+            self._not_found()
+            return
+        if file.suffix != ".pdf" or not file.is_file() or not token_ok(slug, token):
+            self._not_found()
+            return
+        headers = {
+            "Access-Control-Allow-Origin": "*",  # a page with no origin of its own reads it
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        }
+        self._send(200, file.read_bytes(), "application/pdf", headers)
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name

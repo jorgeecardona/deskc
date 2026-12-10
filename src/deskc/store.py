@@ -29,7 +29,9 @@ import yaml
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.fonts import FONTS_CSS
+from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
+from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
 from deskc.spaces import CONFIG_FILE, Outside, listing
@@ -331,7 +333,11 @@ FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
 
 def split_document(path: Path) -> tuple[dict[str, Any], str]:
     """The settings and the body of a markdown or HTML document file."""
+    if path.suffix == ".pdf":
+        return {}, pdf_fragment()
     text = path.read_text()
+    if path.suffix == ".ipynb":
+        return {}, notebook_html(text)
     if path.suffix != ".html":
         return split_front_matter(text)
     m = HTML_META.match(text)
@@ -350,6 +356,12 @@ def join_document(path: Path, meta: dict[str, Any], body: str) -> str:
 
 
 def load_document(path: Path) -> Document:
+    if path.suffix == ".pdf":
+        title = path.stem.replace("-", " ").replace("_", " ")
+        return Document(path.stem, title, format="pdf", updated=path.stat().st_mtime)
+    if path.suffix == ".ipynb":
+        title = notebook_title(path.read_text()) or path.stem
+        return Document(path.stem, title, format="notebook", updated=path.stat().st_mtime)
     meta, body = split_document(path)
     if path.suffix == ".html":
         found = H1.search(body)
@@ -488,8 +500,8 @@ def _apply_settings(
 def _fragment(path: Path, meta: dict[str, Any], body: str) -> str:
     """The HTML of a document's text, before its table and ask blocks are drawn."""
     if meta.get("slides"):
-        return body if path.suffix == ".html" else markdown_slides(split_slides(body))
-    return body if path.suffix == ".html" else markdown_html(body)
+        return body if path.suffix != ".md" else markdown_slides(split_slides(body))
+    return body if path.suffix != ".md" else markdown_html(body)
 
 
 def document_asks(path: Path) -> list[Ask]:
@@ -508,7 +520,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
-    if path.suffix == ".html":
+    if path.suffix in (".html", ".ipynb", ".pdf"):
         if FULL_PAGE.match(body):
             return draw(body)
         if not H1.search(body):
@@ -836,6 +848,8 @@ class Project:
         path = self.doc_path(rest) if kind == "doc" else self.designs / kind / f"{rest}.html"
         if not pin.quote or not path.exists():
             return None
+        if path.suffix == ".pdf":
+            return None  # its words are drawn by the page, not written in the file
         if path.suffix == ".html" and "<script" in path.read_text().lower():
             return None
         page = render_page(path) if kind == "doc" else path.read_text()

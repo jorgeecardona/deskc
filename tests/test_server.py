@@ -15,6 +15,7 @@ import pytest
 
 from deskc.events import config_path
 from deskc.formulas import KATEX_URL
+from deskc.pdf import pdf_token
 from deskc.projects import Registry
 from deskc.render import MERMAID_URL
 from deskc.server import (
@@ -738,3 +739,48 @@ def test_the_board_page_has_the_fonts_and_the_search_box(hub_client: tuple[Clien
     assert '<link rel="stylesheet" href="/vendor/fonts/fonts.css">' in page
     assert 'id="side-search"' in page
     assert 'id="side-count"' not in page
+
+
+def fetch(client: Client, path: str) -> tuple[int, str | None, bytes]:
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", path, headers={"Host": "shop.localhost"})
+    reply = connection.getresponse()
+    out = (reply.status, reply.getheader("Access-Control-Allow-Origin"), reply.read())
+    connection.close()
+    return out
+
+
+def test_the_pdf_is_sent_only_with_the_token_of_its_page(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    make_spaces_repo(folder)
+    register(client, folder)
+    slug = "papers-flaky-note"
+    assert fetch(client, f"/docs/{slug}.pdf")[0] == 404
+    assert fetch(client, f"/docs/{slug}.pdf?t=wrong")[0] == 404
+    status, cors, data = fetch(client, f"/docs/{slug}.pdf?t={pdf_token(slug)}")
+    assert (status, cors) == (200, "*")
+    assert data.startswith(b"%PDF")
+    # The token of one file does not open another, and a notebook is never sent as a PDF.
+    assert fetch(client, f"/docs/nb-ci-analysis.pdf?t={pdf_token('nb-ci-analysis')}")[0] == 404
+
+
+def test_the_page_of_a_pdf_holds_its_token(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    make_spaces_repo(folder)
+    register(client, folder)
+    page = fetch(client, "/docs/papers-flaky-note.html")[2].decode()
+    assert f'data-token="{pdf_token("papers-flaky-note")}"' in page
+
+
+def make_spaces_repo(root: Path) -> None:
+    """A repository with a PDF and a notebook in two spaces of ``deskc.toml``."""
+    (root / "nb").mkdir()
+    (root / "nb" / "ci-analysis.ipynb").write_text(
+        json.dumps({"nbformat": 4, "metadata": {}, "cells": []})
+    )
+    (root / "papers").mkdir()
+    (root / "papers" / "flaky_note.pdf").write_bytes(b"%PDF-1.4\n%fake\n")
+    (root / "deskc.toml").write_text(
+        '[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n'
+        '[[space]]\nname = "papers"\npath = "papers"\ninclude = "*.pdf"\n'
+    )

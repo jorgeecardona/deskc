@@ -340,11 +340,16 @@ where they are. Nothing is copied.
 [[space]]
 name = "decisions"    # the heading in the list
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # "**/*.md" also reads the folders below
+include = "*.md"      # *.md, *.ipynb or *.pdf. "**/*.md" also reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
-- Only markdown files are read for now. They are shown, searched, and a person can comment on them.
+- Markdown, Jupyter notebooks (`*.ipynb`) and PDF files are read. They are shown, and a person can
+  comment on them. Markdown and notebooks are searched too.
+- A notebook shows its text cells, its code with colours, and the outputs it saved (text, images,
+  tables). Nothing runs. An HTML output is shown in a frame that runs no script.
+- A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
+  comment on them. The text of a PDF is not searched yet.
 - The agent cannot change them: a write, patch or remove answers "read-only".
 - The list on the left has one heading for each space. Its documents are marked read-only.
 - A mistake in the file (a path outside the repository, an unknown setting) refuses the whole

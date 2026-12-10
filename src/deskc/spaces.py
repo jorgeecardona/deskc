@@ -4,11 +4,12 @@
 [[space]]
 name = "decisions"    # the heading in the list; lowercase letters, digits and dashes
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # which files; "**/*.md" also reads the folders below
+include = "*.md"      # which files: *.md, *.ipynb or *.pdf; "**/*.md" reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
-A file of a space is shown and searched, and a person can comment on it. The agent cannot change
+A file of a space is shown and searched, and a person can comment on it. Markdown, Jupyter
+notebooks (``.ipynb``) and PDF files are read. The agent cannot change
 it. The file holds no command: ``on_event`` stays in the user's own file, because a cloned
 repository must not run anything on this computer. Any mistake refuses the whole file.
 """
@@ -26,7 +27,7 @@ from typing import Any, cast
 CONFIG_FILE = "deskc.toml"
 MAX_SPACES = 20
 MAX_FILES = 500  # per space
-MAX_BYTES = 2_000_000  # per file
+SIZES = {".md": 2_000_000, ".ipynb": 5_000_000, ".pdf": 50_000_000}  # largest file of each kind
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 ORDERS = ("name", "updated")
 SPACE_KEYS = ("name", "path", "include", "order")
@@ -87,8 +88,8 @@ def _space(raw: object, index: int) -> Space:
         raise ConfigError(f"space {index}: name must be lowercase letters, digits and dashes")
     folder = _relative(f"space {name}: path", table.get("path"))
     include = _relative(f"space {name}: include", table.get("include", "*.md"))
-    if not include.endswith(".md"):
-        raise ConfigError(f"space {name}: include must end in .md. Only markdown is read for now")
+    if not include.endswith(tuple(SIZES)):
+        raise ConfigError(f"space {name}: include must end in {', '.join(SIZES)}")
     order = table.get("order", "name")
     if order not in ORDERS:
         raise ConfigError(f"space {name}: order is {' or '.join(ORDERS)}")
@@ -161,7 +162,7 @@ def _inside(root: Path, real_root: Path, path: Path) -> bool:
             path.is_file()
             and not _linked(root, path)
             and path.resolve() == real_root / path.relative_to(root)
-            and path.stat().st_size <= MAX_BYTES
+            and path.stat().st_size <= SIZES.get(path.suffix, 0)
         )
     except (OSError, ValueError):
         return False
@@ -170,8 +171,8 @@ def _inside(root: Path, real_root: Path, path: Path) -> bool:
 def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside]:
     """Every file of the spaces, in the order of the file. ``taken`` are ids already in use.
 
-    A symlink, a dot folder, a file over 2 MB and anything past 500 files in a space is left
-    out. A folder that is missing makes an empty space.
+    A symlink, a dot folder, a file over its limit (2 MB for markdown, 5 MB for a notebook, 50 MB
+    for a PDF) and anything past 500 files in a space is left out. A folder that is missing makes an empty space.
     """
     real_root = root.resolve()
     used = set(taken)

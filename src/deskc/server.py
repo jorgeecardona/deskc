@@ -871,9 +871,8 @@ class Handler(BaseHTTPRequestHandler):
         """Save where the person dragged a card."""
         x, y = round(body["x"]), round(body["y"])
         if body.get("kind") == "doc":
-            project.move_document(body["slug"], x, y)
-            LOG.info("[%s] person moved document %s", project.name, body["slug"])
-        elif body.get("kind") == "shot":
+            raise ValueError("documents are not on the canvas, so they have no place to save")
+        if body.get("kind") == "shot":
             project.move_shot(str(body["id"]), x, y)
         else:
             project.move_option(body["design"], body["option"], x, y)

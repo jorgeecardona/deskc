@@ -355,6 +355,13 @@ def test_a_screenshot_is_taken_only_from_a_page_of_the_board(
     assert client.call("GET", "/api/shots", host)[1] == []
 
 
+def test_a_document_has_no_place_on_the_canvas_to_save(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    host = f"{register(client, folder)}.localhost:{client.port}"
+    move = {"kind": "doc", "slug": "plan", "x": 1, "y": 2}
+    assert client.call("POST", "/api/move", host, move)[0] == 400
+
+
 def test_a_post_larger_than_its_limit_is_refused(hub_client: tuple[Client, Path]) -> None:
     client, folder = hub_client
     register(client, folder)

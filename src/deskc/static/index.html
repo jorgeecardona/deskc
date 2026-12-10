@@ -49,6 +49,9 @@
   #side .agent { padding:5px 8px; border-radius:6px; font-size:12px; }
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
+  #board-empty { position:absolute; left:240px; right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
+  body.side-closed #board-empty, body.embed #board-empty { left:0; }
+  body.reading #board-empty { display:none; }
   #viewport { position:absolute; inset:48px 0 0 240px; background:#f5f6f9 radial-gradient(#d5d9e2 1px, transparent 1px) 0 0/24px 24px;
               cursor:grab; touch-action:none; }
   #viewport.panning { cursor:grabbing; }
@@ -66,17 +69,15 @@
   .meta b { font-size:15px; }
   .meta .note { color:var(--mute); flex:1; min-width:0; display:-webkit-box; -webkit-box-orient:vertical;
                 -webkit-line-clamp:2; line-clamp:2; overflow:hidden; line-height:1.3; }
-  .card:not(.doc) .meta { height:58px; }
+  .card .meta { height:58px; }
   .badge { font-size:11px; padding:2px 8px; border-radius:99px; background:#e8eaf0; color:var(--mute); }
   .chosen .badge { background:#dff5e6; color:#17663a; }
   .serves { padding:0 12px 8px; color:var(--mute); font-size:12px; min-height:22px; }
   .frame { height:300px; border-top:1px solid var(--line); border-radius:0 0 10px 10px; overflow:hidden; }
   .frame iframe { border:0; width:100%; height:100%; background:#fff; pointer-events:none; }
   .card.interactive .frame iframe { pointer-events:auto; }
-  .card.doc { width:520px; border-color:#c9ced9; }
-  .card.doc .frame { height:360px; }
-  .card.doc .badge { background:#e8eaf0; }
-  .card.doc .badge.changed { background:#dff5e6; color:#17663a; }
+  /* A page drawn out of sight, so the agent is told what it could not draw. Not display:none: a diagram needs layout. */
+  iframe.check { position:fixed; left:-10000px; top:0; width:1000px; height:800px; border:0; visibility:hidden; pointer-events:none; }
   .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
   .meta .open:hover { background:#eef1f8; color:var(--ink); }
   .frame iframe { transform-origin:0 0; }
@@ -171,6 +172,7 @@
   </div>
 </div>
 <div id="viewport"><div id="world"></div></div>
+<div id="board-empty" hidden>Nothing on the board. Design options and screenshots show here. Documents are in the list.</div>
 <div id="hint">Drag a card by its header. Drag the background to pan. Scroll over a card to scroll its page. Scroll on the background, or hold Ctrl, to zoom. Double-click a card to use its page. Paste or drop a screenshot to show it to the agent.</div>
 <script>
 const viewport = document.getElementById("viewport");
@@ -244,7 +246,6 @@ function shotGeometry(width, height) {
   return { w, h: Math.min(440, Math.round(w * height / width)) };
 }
 function cardSize(c) {
-  if (c.kind === "doc") return { w: 524, h: 440 };
   if (c.kind === "shot") {
     const g = shotGeometry(c.shot.width, c.shot.height);
     return { w: g.w + 4, h: g.h + 62 };
@@ -312,14 +313,6 @@ function sync() {
     c.d = d; c.o = o;
     updateCard(c, i, j);
   }));
-  docs.forEach((doc, k) => {
-    const kk = "doc/" + doc.slug;
-    seen.add(kk);
-    let c = cards.get(kk);
-    if (!c) { c = { el: makeDocCard(doc), doc, kind: "doc", w: 524 }; cards.set(kk, c); world.append(c.el); }
-    c.doc = doc;
-    updateDocCard(c, k);
-  });
   for (const shot of shots) {
     const kk = "shot/" + shot.id;
     seen.add(kk);
@@ -329,6 +322,7 @@ function sync() {
     updateShotCard(c);
   }
   for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
+  document.getElementById("board-empty").hidden = cards.size > 0;
   placeLoose();
   layoutLabels();
   renderSide();
@@ -379,21 +373,6 @@ function updateCard(c, i, j) {
   }
 }
 
-function makeDocCard(doc) {
-  const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge">document</span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button></div>
-    <div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
-  el.querySelector(".open").onclick = () => openOverlay("doc", doc.slug);
-  el.querySelector(".nbadge").onclick = () => openOverlay("doc", doc.slug);
-  el.querySelector("iframe").src = `/docs/${doc.slug}.html?v=${Date.now()}`;
-  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, "doc/" + doc.slug));
-  el.querySelector(".frame").addEventListener("dblclick", () => {
-    document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
-    el.classList.add("interactive");
-  });
-  return el;
-}
-
 function makeShotCard(shot) {
   const el = document.createElement("div");
   el.innerHTML = `<div class="meta"><b>Screenshot</b><span class="note"></span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button></div>
@@ -424,23 +403,6 @@ function updateShotCard(c) {
   }
 }
 
-function updateDocCard(c, k) {
-  const { el, doc } = c;
-  const kk = "doc/" + doc.slug;
-  const keepInteractive = el.classList.contains("interactive");
-  el.className = "card doc" + (keepInteractive ? " interactive" : "") + (drag && drag.key === kk ? " mine" : "");
-  el.querySelector("b").textContent = doc.title;
-  const badge = el.querySelector(".badge");
-  badge.textContent = doc.changed ? "changed" : doc.slides ? "slides" : "document";
-  badge.classList.toggle("changed", doc.changed);
-  updateNoteBadge(c);
-  c.start = { x: 40 + k * 560, y: 70 + designs.length * 470 };
-  if (!(drag && drag.key === kk) && doc.x != null) {
-    c.x = doc.x; c.y = doc.y;
-    el.style.transform = `translate(${doc.x}px, ${doc.y}px)`;
-  }
-}
-
 // A card with no saved position goes to its default spot, or to the nearest free spot when
 // another card is already there. Cards a person placed never move.
 function placeLoose() {
@@ -448,7 +410,7 @@ function placeLoose() {
   const placed = [];
   const loose = [];
   for (const [k, c] of cards) {
-    const saved = c.kind === "shot" || (c.kind === "doc" ? c.doc.x != null : c.o.x != null);
+    const saved = c.kind === "shot" || c.o.x != null;
     if (saved || (drag && drag.key === k)) placed.push({ x: c.x, y: c.y, ...sizeOf(c) });
     else loose.push(c);
   }
@@ -469,14 +431,42 @@ function placeLoose() {
   }
 }
 
-function reloadDoc(slug) {
+// The page of a document that is open is drawn again.
+function reloadOpenDoc(slug) {
   const open = overlay.design === "doc" ? overlay.frames.get(slug) : null;
   if (open) open.src = `/docs/${slug}.html?v=${Date.now()}`;
-  const c = cards.get("doc/" + slug);
-  if (!c) return;
-  c.el.querySelector("iframe").src = `/docs/${slug}.html?v=${Date.now()}`;
-  c.el.classList.add("flash");
-  setTimeout(() => c.el.classList.remove("flash"), 600);
+}
+
+// The agent changed a document. A page that is open reports what it could not draw. When it is
+// not open, a page out of sight draws it, only so that the agent is told. At most 3 at a time.
+const CHECK_LIFE_MS = 10000;   // longer than the 6 seconds a write waits for the report
+const checks = new Map();      // slug -> the frame that is drawing it
+function reloadDoc(slug) {
+  reloadOpenDoc(slug);
+  checkDoc(slug);
+}
+function checkDoc(slug) {
+  if (overlay.design === "doc" && overlay.current === slug) return;
+  dropCheck(slug);
+  while (checks.size >= 3) dropCheck(checks.keys().next().value);
+  const f = document.createElement("iframe");
+  f.className = "check";
+  f.setAttribute("sandbox", "allow-scripts");
+  f.setAttribute("aria-hidden", "true");
+  f.tabIndex = -1;
+  f.src = `/docs/${slug}.html?v=${Date.now()}`;
+  document.body.append(f);
+  checks.set(slug, f);
+  setTimeout(() => { if (checks.get(slug) === f) dropCheck(slug); }, CHECK_LIFE_MS);
+}
+function dropCheck(slug) {
+  checks.get(slug)?.remove();
+  checks.delete(slug);
+}
+// The document of a frame out of sight. Only the report asks: such a frame can do nothing else.
+function checkTarget(source) {
+  for (const [slug, f] of checks) if (f.contentWindow === source) return "doc/" + slug;
+  return null;
 }
 
 function layoutLabels() {
@@ -500,8 +490,7 @@ function layoutLabels() {
 function setCardPos(c, x, y) {
   c.x = x; c.y = y;
   c.el.style.transform = `translate(${x}px, ${y}px)`;
-  if (c.kind === "doc") c.doc = { ...c.doc, x, y };
-  else if (c.kind === "shot") c.shot = { ...c.shot, x, y };
+  if (c.kind === "shot") c.shot = { ...c.shot, x, y };
   else c.o = { ...c.o, x, y };
   layoutLabels();
   placeAgents();
@@ -594,9 +583,8 @@ function endPointer() {
   if (drag) {
     const c = cards.get(drag.key);
     sendPresence(true);
-    post("/api/move", c.kind === "doc"
-      ? { kind: "doc", slug: c.doc.slug, x: c.x, y: c.y }
-      : c.kind === "shot" ? { kind: "shot", id: c.shot.id, x: c.x, y: c.y }
+    post("/api/move", c.kind === "shot"
+      ? { kind: "shot", id: c.shot.id, x: c.x, y: c.y }
       : { design: c.d.slug, option: c.o.id, x: c.x, y: c.y });
     c.el.classList.remove("mine");
     drag = null;
@@ -651,21 +639,27 @@ document.getElementById("fit").onclick = fit;
 const feedbackFor = (target) => notes.filter(n => n.target === target);
 const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n => n.ref));
 
+// What a person said about a card or document: how many notes, and how many ask for changes.
+function noteCount(target) {
+  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer"].includes(n.kind));
+  const done = handledIds();
+  return { all: mine.length, open: mine.filter(n => n.kind === "changes" && !done.has(n.id)).length };
+}
+const noteWords = (n) => n.open ? "changes wanted" : n.all ? `${n.all} note${n.all === 1 ? "" : "s"}` : "";
+
 function updateNoteBadge(c) {
   const badge = c.el.querySelector(".nbadge");
   if (!badge) return;
-  const target = c.kind === "shot" ? "shot/" + c.shot.id : c.kind === "doc" ? "doc/" + c.doc.slug : key(c.d, c.o);
-  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer"].includes(n.kind));
-  const done = handledIds();
-  const open = mine.filter(n => n.kind === "changes" && !done.has(n.id)).length;
-  badge.hidden = mine.length === 0;
-  badge.textContent = open ? "changes wanted" : `${mine.length} note${mine.length === 1 ? "" : "s"}`;
-  badge.className = "nbadge" + (open ? " changes" : "");
+  const n = noteCount(c.kind === "shot" ? "shot/" + c.shot.id : key(c.d, c.o));
+  badge.hidden = n.all === 0;
+  badge.textContent = noteWords(n);
+  badge.className = "nbadge" + (n.open ? " changes" : "");
 }
 
 async function refreshNotes() {
   notes = await fetch("/api/notes").then(r => r.json());
   for (const c of cards.values()) updateNoteBadge(c);
+  renderDocList();
   if (overlay.design) renderThread();
 }
 
@@ -904,7 +898,7 @@ async function markRead(slug) {
   if (!docs.find(d => d.slug === slug)?.changed) return;
   await post("/api/doc/read", { slug });
   await refresh();
-  reloadDoc(slug);
+  reloadOpenDoc(slug);
 }
 
 function closeOverlay(go = true) {
@@ -922,10 +916,12 @@ function closeOverlay(go = true) {
 }
 
 // #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
+// A document is not a card: it is in the list.
+const exists = (k) => k.startsWith("doc/") ? docs.some(d => d.slug === k.slice(4)) : cards.has(k);
 function openFromHash() {
   const k = decodeURIComponent(location.hash.slice(1));
   if (k === "board" || !k) { if (overlay.design) closeOverlay(false); renderSide(); return; }
-  if (cards.has(k)) openOverlay(...k.split("/"));
+  if (exists(k)) openOverlay(...k.split("/"));
 }
 window.addEventListener("hashchange", openFromHash);
 
@@ -935,7 +931,7 @@ function landing() {
   const newest = [...docs].sort((a, b) => b.updated - a.updated);
   const k = newest.find(d => d.changed) ? `doc/${newest.find(d => d.changed).slug}` : recall("last");
   const pick = [k, newest[0] && `doc/${newest[0].slug}`, designs[0] && key(designs[0], designs[0].options[0])]
-    .find(x => x && cards.has(x));
+    .find(x => x && exists(x));
   replaceAddress = true;   // the first page is not a step to go back from
   if (pick) openOverlay(...pick.split("/"));
   replaceAddress = false;
@@ -1153,7 +1149,7 @@ window.addEventListener("message", (e) => {
 
 // ---------- what a card's page could not draw, passed on for the agent ----------
 const reported = new Map();   // target -> the last report sent, so a page cannot flood the server
-// The card of a frame, for pages deskc serves: documents and HTML options.
+// The target of a frame, for pages deskc serves: documents and HTML options.
 function targetOfFrame(source) {
   for (const [id, f] of overlay.frames) {
     if (f.contentWindow !== source) continue;
@@ -1161,13 +1157,13 @@ function targetOfFrame(source) {
     return o?.doc || o?.file ? `${overlay.design}/${id}` : null;
   }
   for (const [k, c] of cards) {
-    if ((c.kind === "doc" || c.o?.file) && c.el.querySelector("iframe")?.contentWindow === source) return k;
+    if (c.o?.file && c.el.querySelector("iframe")?.contentWindow === source) return k;
   }
   return null;
 }
 window.addEventListener("message", (e) => {
   if (e.data?.deskc !== "report") return;
-  const target = targetOfFrame(e.source);   // from the frame, never from what the page says
+  const target = targetOfFrame(e.source) || checkTarget(e.source);   // from the frame, never from what the page says
   if (!target) return;
   const body = { target, version: e.data.version, problems: e.data.problems };
   if (reported.get(target) === JSON.stringify(body)) return;
@@ -1276,6 +1272,12 @@ function focusOn(keys) {
   }
 }
 
+// A document is read in the pane. A design option or screenshot is found on the canvas.
+function show(target) {
+  if (target.startsWith("doc/")) { if (exists(target)) openOverlay("doc", target.slice(4)); }
+  else focusOn([target]);
+}
+
 function sideButton(label, sub, onclick, current = false, unread = false) {
   const b = document.createElement("button");
   b.className = ["item", current && "current", unread && "unread"].filter(Boolean).join(" ");
@@ -1293,7 +1295,7 @@ function when(seconds) {
     : at.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
-// The newest document first. A press reads it; its card is behind, for when it is closed.
+// The newest document first. A press reads it.
 function renderDocList() {
   const find = document.getElementById("side-find");
   find.hidden = docs.length < 4;
@@ -1301,7 +1303,7 @@ function renderDocList() {
   const found = docs.filter(d => `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
     .sort((a, b) => b.updated - a.updated);
   const button = doc => sideButton(doc.title,
-    [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : ""].filter(Boolean).join(" · "),
+    [when(doc.updated), doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
     () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug, doc.changed);
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
@@ -1346,7 +1348,7 @@ function renderSide() {
       a.className = "agent";
       a.innerHTML = `<span class="dot" style="background:${u.color}"></span>`;
       a.append(document.createTextNode(`${u.name} · ${u.action}`));
-      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => focusOn([u.target]); }
+      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => show(u.target); }
       parts.push(a);
     }
   }
@@ -1503,8 +1505,10 @@ document.body.classList.toggle("embed", params.get("embed") === "1");
 refresh().then(() => {
   restoreView();
   if (narrow()) document.body.classList.add("side-closed");
-  if (params.get("focus")) focusOn([params.get("focus")]);
+  if (params.get("focus")) show(params.get("focus"));
   landing();
+  const now = Date.now() / 1000;
+  for (const d of docs) if (now - d.updated < 10) checkDoc(d.slug);   // written while no page was open
   connect();
   sendPresence(true);
 });

@@ -26,7 +26,7 @@ pick is saved in the file.
 
 The list on the left is the library: documents (grouped), designs and screenshots. A press opens
 one in the pane. A visit with no address opens the document the agent changed last, else the one
-you read last. **Board** in the list shows every card on one canvas, to drag, zoom and compare.
+you read last. **Board** in the list shows the design options and screenshots on one canvas, to drag, zoom and compare. Documents are read in the pane, not on the canvas.
 
 The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
 narrow window the list is a drawer: press **Contents**.
@@ -105,7 +105,7 @@ project, share it.
   10 minutes per project. It does nothing over SSH or without a display. Set `DESKC_NO_OPEN=1` in
   your shell profile to turn it off, then run `deskc stop` so the next hub picks it up.
 - `?embed=1` hides the header and the contents list, for a program that shows the board inside its
-  own page. `?focus=<design>/<option>` (or `doc/<slug>`) centers one card.
+  own page. `?focus=<design>/<option>` centers one card. `?focus=doc/<slug>` opens a document.
 - State and the log are in `~/.local/state/deskc/`.
 - `deskc serve` runs the hub in the terminal instead. `deskc mcp --no-board` serves only the
   tools.
@@ -156,7 +156,7 @@ only grows: one JSON event per line.
   your note and marks the event handled.
 - Each tool result ends with "N unhandled feedback event(s)" while something waits, so the agent
   sees feedback without polling.
-- A card with notes shows a badge. It says "changes wanted" until the agent handles the event.
+- A card or a document with notes shows a badge or a line in the list. It says "changes wanted" until the agent handles the event.
 
 ## Documents
 

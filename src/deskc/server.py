@@ -38,6 +38,7 @@ from deskc import __version__, catalog, hub
 from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
+from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.log import LOG
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
@@ -67,7 +68,8 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
 SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
-VENDORED = {MERMAID_URL: MERMAID_FILE, REACT_URL: REACT_FILE}  # served by exact name only
+VENDORED = {MERMAID_URL: MERMAID_FILE, REACT_URL: REACT_FILE, **KATEX_FILES}  # exact name only
+VENDORED_TYPES = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
@@ -506,7 +508,8 @@ def with_page_bridge(page: str) -> str:
     asks = ASK_RUNNER if has_ask(page) else ""
     pictures = IMAGE_ZOOM if "<img" in page else ""
     react = REACT_RUNNER if has_react(page) else ""
-    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react
+    formulas = MATH_RUNNER if has_math(page) else ""
+    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + formulas
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:
@@ -735,8 +738,11 @@ class Handler(BaseHTTPRequestHandler):
             headers = {
                 "Cache-Control": "max-age=31536000, immutable",
                 "X-Content-Type-Options": "nosniff",
+                # A page with no origin of its own reads the fonts, and fonts need this header.
+                "Access-Control-Allow-Origin": "*",
             }
-            self._send(200, VENDORED[path].read_bytes(), "text/javascript; charset=utf-8", headers)
+            kind = VENDORED_TYPES[VENDORED[path].suffix]
+            self._send(200, VENDORED[path].read_bytes(), f"{kind}; charset=utf-8", headers)
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:

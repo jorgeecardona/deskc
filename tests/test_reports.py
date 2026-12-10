@@ -112,3 +112,12 @@ def test_an_option_page_is_checked_too(board: Project, monkeypatch: pytest.Monke
     arguments = {"design": "home", "option_id": "a", "note": "n", "view": "web:/"}
     result = mcp_server.call_tool("propose_option", {**arguments, "html": page})
     assert "- script: nope is not defined" in result["content"][0]["text"]
+
+
+def test_a_formula_that_does_not_parse_is_reported(
+    board: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = "# P\n\n$\\frac{1}{$"
+    report = PageReport(version_of(page), (Problem("math", "KaTeX parse error", 1),))
+    answers(monkeypatch, {"pages": 1, "report": asdict(report)})
+    assert "- math 1: KaTeX parse error" in write(page)

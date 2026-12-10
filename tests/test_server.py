@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from deskc.events import config_path
+from deskc.formulas import KATEX_URL
 from deskc.projects import Registry
 from deskc.render import MERMAID_URL
 from deskc.server import (
@@ -553,6 +554,28 @@ def test_the_shipped_mermaid_is_served(hub_client: tuple[Client, Path]) -> None:
     status, text = client.call("GET", MERMAID_URL, "shop.localhost")
     assert status == 200
     assert "mermaid" in text
+
+
+def test_katex_files_are_served_and_fonts_may_be_read_by_a_page_with_no_origin(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    host = "shop.localhost"
+    for name, kind in (
+        ("katex.min.js", "text/javascript"),
+        ("katex.min.css", "text/css"),
+        ("fonts/KaTeX_Main-Regular.woff2", "font/woff2"),
+    ):
+        connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        connection.request("GET", f"{KATEX_URL}/{name}", headers={"Host": host})
+        reply = connection.getresponse()
+        assert reply.status == 200
+        assert (reply.getheader("Content-Type") or "").startswith(kind)
+        assert reply.getheader("Access-Control-Allow-Origin") == "*"
+        assert reply.read()
+        connection.close()
+    assert client.call("GET", f"{KATEX_URL}/../../index.html", host)[0] != 200
 
 
 def test_a_report_needs_the_boards_origin_and_is_read_back(

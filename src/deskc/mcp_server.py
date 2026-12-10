@@ -49,6 +49,10 @@ A shared board of design options and documents. People watch it live in a browse
   [words](other-slug.md): a large piece of work can be several linked documents. The tools that write a document or an
   option say what the page could not draw (a broken diagram, a script error, a slide that is too
   long): fix it.
+- Math: write `$x^2$` in a line, and `$$` on its own lines for a block (LaTeX, drawn with KaTeX).
+  No space just inside the `$`. Write money as `\\$5`. In a table cell use `\\lvert`, not `|`. In
+  html: <span class="math inline"> or <div class="math block"> holding the LaTeX. A formula that
+  does not parse is reported: fix it.
 - Several documents of one piece of work share a group (write_document group="launch-plan"): the
   board lists them under that name. Link them to each other.
 - For something interactive or a rich chart, write a ```react block in markdown (in html, also in

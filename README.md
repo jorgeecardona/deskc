@@ -165,6 +165,11 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 
 - Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
 - A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
+- Math is LaTeX between dollar signs: `$x^2$` in a line, and `$$` on its own lines for a block. KaTeX
+  ships with deskc, so it works offline. No space just inside the `$`. `$5 and $10` stays text.
+  Write `\$` for a dollar sign next to a formula. In a table cell write `\lvert` for `|`. In HTML
+  use `<span class="math inline">` or `<div class="math block">`. A formula that does not parse
+  is shown in red, and the agent is told.
 - **Zoom** on a diagram shows it over the whole page: the wheel zooms, a drag moves, Esc closes.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.
 - Pictures: the agent copies them in with `add_image`, to `product/docs/assets/`.

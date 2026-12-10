@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from markdown_it import MarkdownIt
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.gfm import gfm_plugin
 
 MERMAID_VERSION = "12.4.1"
@@ -332,7 +333,20 @@ def _highlight(code: str, language: str, attrs: str) -> str:
     return f'<pre class="{language}">{html.escape(code)}</pre>'
 
 
-_MARKDOWN = MarkdownIt("commonmark", {"html": False, "highlight": _highlight}).use(gfm_plugin)
+# Money stays text: "$5 and $10" has a space after the first "$" that closes it, and a digit after
+# the second. Write "\\$" for a "$" that is next to a formula.
+_MARKDOWN = (
+    MarkdownIt("commonmark", {"html": False, "highlight": _highlight})
+    .use(gfm_plugin)
+    .use(
+        dollarmath_plugin,
+        allow_space=False,
+        allow_digits=False,
+        allow_labels=False,
+        allow_blank_lines=False,
+        double_inline=False,
+    )
+)
 
 
 def markdown_html(text: str, part: str = "") -> str:

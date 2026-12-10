@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.60]
+
+- Documents can hold math: `$x^2$` in a line, `$$` for a block. It is drawn offline, and a formula that does not parse is shown in red and reported to the agent.
+
 ## [0.1.59]
 
 - The browser's Back and Forward buttons walk the pages you opened.

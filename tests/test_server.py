@@ -691,3 +691,15 @@ def test_a_document_page_listens_for_the_readers_look(hub_client: tuple[Client, 
     page = client.call("GET", "/docs/plain.html", f"shop.localhost:{client.port}")[1]
     assert 'm.deskc === "look"' in page
     assert "--measure:42em" in page
+
+
+def test_the_print_route_names_the_page_by_the_document(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).write_document("brief", "# The brief")
+    host = f"shop.localhost:{client.port}"
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", "/docs/brief.html?print=1", headers={"Host": host})
+    body = connection.getresponse().read()
+    connection.close()
+    assert b"<title>The brief</title>" in body

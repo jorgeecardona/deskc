@@ -58,6 +58,7 @@ from deskc.store import (
     MAX_SHOT_BYTES,
     SHOT_FILE,
     Project,
+    load_document,
     parse_pin,
     render_page,
 )
@@ -549,6 +550,16 @@ def changes_script(project: Project, slug: str, page: str) -> str:
     return f"<script>window.deskcChanges = {versions};</script>"
 
 
+def with_title(page: str, title: str) -> str:
+    """Return ``page`` with ``title`` as its ``<title>``, unless it has one or has nowhere to put it."""
+    if "<title" in page.lower():
+        return page
+    head = re.search(r"<head[^>]*>|<meta charset=[^>]*>", page, re.IGNORECASE)
+    if not head:
+        return page
+    return f"{page[: head.end()]}<title>{html.escape(title)}</title>{page[head.end() :]}"
+
+
 def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
@@ -820,6 +831,8 @@ class Handler(BaseHTTPRequestHandler):
                 page = project.render_document(slug)
                 needs_data = "<script" in page or has_react(page)  # before the board adds its own
                 if printing:
+                    # The browser prints the title where it would print the address.
+                    page = with_title(page, load_document(project.doc_path(slug)).title)
                     # Diagrams are drawn first.
                     page += (
                         "<script>addEventListener('load', async () => "

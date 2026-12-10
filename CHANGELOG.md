@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.64]
+
+- Print / PDF: a long table splits across pages with its header repeated, a figure or a heading is not left alone at the end of a page, pages are numbered, and the page title replaces the address in the header.
+
 ## [0.1.63]
 
 - Search finds words in the text of all documents, ignoring case and accents. The list shows where, and a press opens the document at the first hit. Press `/` to start.

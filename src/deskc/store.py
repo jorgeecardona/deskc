@@ -371,7 +371,52 @@ def load_document(path: Path) -> Document:
 # The reading width of a document: ``width`` in its settings. A reader's own choice wins.
 WIDTHS = {"narrow": "34em", "normal": "42em", "wide": "58em", "full": "none"}
 
-PAGE_CSS = '\nhtml{\n  --text:17px; --measure:42em; --pad:clamp(16px,5vw,56px);\n  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Liberation Sans",Arial,sans-serif;\n  --mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;\n  --ink:#1d2433; --mute:#5b6477; --line:#d5d9e2; --soft:#f4f6fa; --accent:#2f5bea;\n}\nbody{font:var(--text)/1.65 var(--font);color:var(--ink);background:#fff;margin:0 auto;\n  max-width:var(--measure);padding:40px var(--pad) 72px;text-rendering:optimizeLegibility}\nh1,h2,h3,h4{line-height:1.25;margin:2em 0 .5em;font-weight:650;text-wrap:balance}\nh1{font-size:2.1em;line-height:1.15;letter-spacing:-.02em;margin:0 0 .6em}\nh2{font-size:1.45em;letter-spacing:-.01em;padding-top:.9em;border-top:1px solid var(--line)}\nh3{font-size:1.15em;margin-top:1.6em}\nh4{font-size:1em;color:var(--mute);margin-top:1.4em}\np,ul,ol,dl{margin:0 0 1em}\n:where(h1)+p{font-size:1.1em}\nul,ol{padding-left:1.5em} li{margin:.3em 0} li::marker{color:var(--mute)}\n:where(li)>p{margin:.3em 0}\na{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.15em}\nstrong{font-weight:650}\ncode,pre,kbd{font-family:var(--mono);font-size:.88em}\ncode{background:var(--soft);border:1px solid #e8ebf1;padding:.1em .35em;border-radius:4px}\npre{background:var(--soft);border:1px solid #e8ebf1;border-radius:8px;padding:14px 16px;\n  overflow:auto;line-height:1.5;margin:1.4em 0}\n:where(pre) code{background:none;border:0;padding:0;font-size:inherit}\nblockquote{margin:1.4em 0;padding:.1em 0 .1em 1.1em;border-left:3px solid var(--accent);color:var(--mute)}\nhr{border:0;border-top:1px solid var(--line);margin:2.5em 0}\nimg,svg,canvas,video{max-width:100%} img,video{height:auto}\nfigure{margin:1.8em 0;text-align:center}\nfigcaption{font-size:.88em;color:var(--mute);margin-top:.5em}\ntable{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;\n  margin:1.6em 0;font-size:.92em;line-height:1.45;font-variant-numeric:tabular-nums}\nth,td{border:0;border-bottom:1px solid var(--line);padding:.5em 1em .5em 0;text-align:left;vertical-align:top}\nth{font-weight:650;color:var(--mute);border-bottom:2px solid var(--ink);white-space:nowrap}\n@media print{body{max-width:none;padding:0;font-size:11pt}\n  table{display:table;width:auto;overflow:visible} pre{white-space:pre-wrap}\n  h1,h2,h3,h4{break-after:avoid} table,pre,figure{break-inside:avoid}}\n'
+PAGE_CSS = """
+html{
+  --text:17px; --measure:42em; --pad:clamp(16px,5vw,56px);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Liberation Sans",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;
+  --ink:#1d2433; --mute:#5b6477; --line:#d5d9e2; --soft:#f4f6fa; --accent:#2f5bea;
+}
+body{font:var(--text)/1.65 var(--font);color:var(--ink);background:#fff;margin:0 auto;
+  max-width:var(--measure);padding:40px var(--pad) 72px;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{line-height:1.25;margin:2em 0 .5em;font-weight:650;text-wrap:balance}
+h1{font-size:2.1em;line-height:1.15;letter-spacing:-.02em;margin:0 0 .6em}
+h2{font-size:1.45em;letter-spacing:-.01em;padding-top:.9em;border-top:1px solid var(--line)}
+h3{font-size:1.15em;margin-top:1.6em}
+h4{font-size:1em;color:var(--mute);margin-top:1.4em}
+p,ul,ol,dl{margin:0 0 1em}
+:where(h1)+p{font-size:1.1em}
+ul,ol{padding-left:1.5em} li{margin:.3em 0} li::marker{color:var(--mute)}
+:where(li)>p{margin:.3em 0}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.15em}
+strong{font-weight:650}
+code,pre,kbd{font-family:var(--mono);font-size:.88em}
+code{background:var(--soft);border:1px solid #e8ebf1;padding:.1em .35em;border-radius:4px}
+pre{background:var(--soft);border:1px solid #e8ebf1;border-radius:8px;padding:14px 16px;
+  overflow:auto;line-height:1.5;margin:1.4em 0}
+:where(pre) code{background:none;border:0;padding:0;font-size:inherit}
+blockquote{margin:1.4em 0;padding:.1em 0 .1em 1.1em;border-left:3px solid var(--accent);color:var(--mute)}
+hr{border:0;border-top:1px solid var(--line);margin:2.5em 0}
+img,svg,canvas,video{max-width:100%} img,video{height:auto}
+figure{margin:1.8em 0;text-align:center}
+figcaption{font-size:.88em;color:var(--mute);margin-top:.5em}
+table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;
+  margin:1.6em 0;font-size:.92em;line-height:1.45;font-variant-numeric:tabular-nums}
+th,td{border:0;border-bottom:1px solid var(--line);padding:.5em 1em .5em 0;text-align:left;vertical-align:top}
+th{font-weight:650;color:var(--mute);border-bottom:2px solid var(--ink);white-space:nowrap}
+@page{margin:18mm 16mm 20mm;
+  @bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#5b6477}}
+@media print{
+  body{max-width:none;padding:0;font-size:10.5pt;line-height:1.5}
+  h1{font-size:20pt} h2{font-size:14pt;border-top:0;padding-top:0} h3{font-size:12pt}
+  h1,h2,h3,h4{break-after:avoid} p{orphans:3;widows:3}
+  table{display:table;width:auto;max-width:100%;overflow:visible;font-size:9pt;break-inside:auto}
+  thead{display:table-header-group} tr,li,blockquote{break-inside:avoid}
+  pre{white-space:pre-wrap;break-inside:auto;font-size:8.5pt}
+  figure{break-inside:avoid} img,svg{max-height:110mm}
+}
+"""
 
 PAGE = (
     """<!doctype html><meta charset="utf-8"><style>"""

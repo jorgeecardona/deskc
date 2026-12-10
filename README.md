@@ -202,7 +202,7 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Link one document to another with `[words](other-name.md)`. **Back** returns. An outside address
   is shown at the bottom, and you choose to open it. The agent is told about a link to a document
   or a heading that is not there.
-- **Print / PDF** prints it. **Remove** moves its file to `product/docs/.trash/`.
+- **Print / PDF** prints it on A4 or Letter pages with page numbers. **Remove** moves its file to `product/docs/.trash/`.
 
 ### React
 

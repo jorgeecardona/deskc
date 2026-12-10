@@ -1,0 +1,4 @@
+Source Serif 4, Inter, Newsreader and JetBrains Mono (the woff2 files): variable fonts, latin
+subset, from the Fontsource packages. They are licensed under the SIL Open Font License 1.1,
+https://openfontlicense.org . The licence texts and copyright lines are in LICENSE.txt.
+The files are used unchanged.

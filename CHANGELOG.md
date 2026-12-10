@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.65]
+
+- The reader's fonts ship with deskc (Source Serif 4, Inter, Newsreader, JetBrains Mono), so a page or a design option can link `/vendor/fonts/fonts.css`. Nothing is fetched from outside.
+
 ## [0.1.64]
 
 - Print / PDF: a long table splits across pages with its header repeated, a figure or a heading is not left alone at the end of a page, pages are numbered, and the page title replaces the address in the header.

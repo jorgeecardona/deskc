@@ -597,6 +597,20 @@ def test_katex_files_are_served_and_fonts_may_be_read_by_a_page_with_no_origin(
     assert client.call("GET", f"{KATEX_URL}/../../index.html", host)[0] != 200
 
 
+def test_the_fonts_are_served_to_a_page_with_no_origin(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    for name, kind in (("fonts.css", "text/css"), ("inter-v20-wght.woff2", "font/woff2")):
+        connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+        connection.request("GET", f"/vendor/fonts/{name}", headers={"Host": "shop.localhost"})
+        reply = connection.getresponse()
+        assert reply.status == 200
+        assert (reply.getheader("Content-Type") or "").startswith(kind)
+        assert reply.getheader("Access-Control-Allow-Origin") == "*"
+        assert reply.read()
+        connection.close()
+
+
 def test_a_report_needs_the_boards_origin_and_is_read_back(
     hub_client: tuple[Client, Path],
 ) -> None:

@@ -39,6 +39,7 @@ from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
+from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.log import LOG
 from deskc.projects import Registry
@@ -76,6 +77,7 @@ VENDORED = {
     REACT_URL: REACT_FILE,
     HIGHLIGHT_URL: HIGHLIGHT_FILE,
     **KATEX_FILES,
+    **FONT_FILES,
 }  # served by exact name only
 VENDORED_TYPES = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}

@@ -246,9 +246,6 @@ TABLE_RUNNER = """<style>
 .deskc-table tfoot td{position:sticky;bottom:0;background:var(--paper,#f3f4f1);font-weight:600;
   border-top:1px solid var(--ink,#17191b)}
 .deskc-table tbody tr:hover{background:var(--soft,#e9ebe6)}
-.deskc-table.sheet td{max-width:40ch;overflow:hidden;text-overflow:ellipsis}
-.deskc-table.sheet table{width:auto;min-width:min(100%,32em)}
-.deskc-count{margin-left:10px;color:var(--mute,#575c5a)}
 .deskc-table-note{color:var(--mute,#575c5a);font:13px var(--sans,system-ui)}
 .deskc-table-error{color:#9b2c1f;background:none;padding:8px 10px;font:13px system-ui}
 @media print{.deskc-table input{display:none}.deskc-table-scroll{max-height:none;overflow:visible}}
@@ -256,7 +253,7 @@ TABLE_RUNNER = """<style>
 <script>
 for (const box of document.querySelectorAll(".deskc-table")) {
   const table = box.querySelector("table"), body = table.tBodies[0];
-  const heads = [...table.tHead.rows[0].cells], rows = [...body.rows], first = [...rows];
+  const heads = [...table.tHead.rows[table.tHead.rows.length - 1].cells], rows = [...body.rows], first = [...rows];
   const total = {
     sum: (v) => v.reduce((a, b) => a + b, 0), avg: (v) => v.reduce((a, b) => a + b, 0) / v.length,
     min: (v) => Math.min(...v), max: (v) => Math.max(...v), count: (v) => v.length,
@@ -301,7 +298,8 @@ for (const box of document.querySelectorAll(".deskc-table")) {
   });
   box.querySelector("input").addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();
-    for (const r of rows) r.hidden = !!q && !r.textContent.toLowerCase().includes(q);
+    const skip = box.classList.contains("sheet") ? 1 : 0;  // the row number is not searched
+    for (const r of rows) r.hidden = !!q && ![...r.cells].slice(skip).some((c) => c.textContent.toLowerCase().includes(q));
     totals();
     count();
     changed();
@@ -309,7 +307,7 @@ for (const box of document.querySelectorAll(".deskc-table")) {
   const count = () => {
     const note = box.querySelector(".deskc-count");
     const n = rows.filter((r) => !r.hidden).length;
-    if (note) note.textContent = n === rows.length ? "" : `${n.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} rows`;
+    if (note) note.textContent = n === rows.length ? note.dataset.base || "" : `${n.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} rows`;
   };
 }
 </script>"""

@@ -58,8 +58,9 @@ def test_an_unreadable_file_ends_with_a_note_not_an_error() -> None:
 def test_the_page_says_how_many_rows_are_drawn() -> None:
     text = "n\n" + "\n".join(str(i) for i in range(MAX_ROWS + 50)) + "\n"
     page = sheet_html(text, "n.csv", ".csv")
-    assert re.search(r"2,050 rows, 1 column\. The first 2,000 rows are shown", page)
-    assert page.count("<tr>") == MAX_ROWS + 1
+    assert "2,050 rows, 1 column" in page
+    assert re.search(r"The first 2,000 rows are shown", page)
+    assert page.count("<tr>") == MAX_ROWS  # the letters and the names are rows of their own
 
 
 @pytest.mark.parametrize(
@@ -93,10 +94,10 @@ def test_a_cell_never_becomes_markup() -> None:
     page = sheet_html(
         'a,b\n"<script>alert(1)</script>","<pre class=""table"">data: x</pre>"\n', "<i>.csv", ".csv"
     )
-    assert "<script" not in page
+    assert "<script>alert" not in page
     assert "&lt;script&gt;" in page
     assert '<pre class="table">' not in page
-    assert "<h1>&lt;i&gt;.csv</h1>" in page
+    assert '<h1 class="sheet-name">&lt;i&gt;.csv</h1>' in page
 
 
 def test_an_empty_file_is_a_note() -> None:
@@ -120,9 +121,9 @@ def test_a_space_lists_csv_files_as_read_only_tables(tmp_path: Path) -> None:
     sales = docs["tables-sales"]
     assert (sales.title, sales.format, sales.read_only) == ("sales.csv", "table", True)
     page = project.render_document("tables-sales")
-    assert "<h1>sales.csv</h1>" in page
+    assert '<h1 class="sheet-name">sales.csv</h1>' in page
     assert "2 rows, 2 columns" in page
-    assert "--measure:none" in page  # the page is as wide as the window
+    assert "sheet-root" in page  # the grid fills the window
 
 
 def test_the_agent_reads_the_text_of_the_file(tmp_path: Path) -> None:

@@ -160,7 +160,8 @@ def test_sheets_come_in_workbook_order_and_hidden_ones_are_shown_with_their_stat
     ]
     page = workbook_html(book, "b.xlsx")
     assert "First (veryHidden)" in page
-    assert 'href="#sheet-2"' in page
+    assert page.count("<button") == 2  # a tab for each sheet
+    assert 'class="hidden-sheet">First (veryHidden)' in page
 
 
 def test_an_absolute_target_is_found() -> None:
@@ -282,10 +283,10 @@ def test_a_sheet_name_and_a_cell_never_become_markup() -> None:
         }
     )
     page = workbook_html(read_workbook(raw), "<i>.xlsx")
-    assert "<script" not in page
+    assert "<script>x" not in page
     assert "<b>" not in page
     assert "<img" not in page
-    assert "<h1>&lt;i&gt;.xlsx</h1>" in page
+    assert '<h1 class="sheet-name">&lt;i&gt;.xlsx</h1>' in page
 
 
 def test_a_chart_sheet_and_a_missing_part_are_notes_and_the_other_sheets_stay() -> None:
@@ -421,7 +422,7 @@ def test_a_space_lists_workbooks_as_read_only_pages(tmp_path: Path) -> None:
         True,
     )
     page = project.render_document("books-plan")
-    assert "<h1>plan.xlsx</h1>" in page
+    assert '<h1 class="sheet-name">plan.xlsx</h1>' in page
     assert "Sales" in page
     assert project.read_document("books-plan") == "## Sales\nn\n5"
 

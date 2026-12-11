@@ -23,17 +23,8 @@ from functools import lru_cache
 from pathlib import Path
 from xml.parsers import expat
 
-from deskc.spreadsheet import (
-    MAX_CELL,
-    MAX_COLUMNS,
-    MAX_COUNTED,
-    MAX_ROWS,
-    MAX_SOURCE,
-    Sheet,
-    cut,
-    names,
-    table_block,
-)
+from deskc.grid import MAX_CELL, Panel, Sheet, grid, grid_page
+from deskc.spreadsheet import MAX_COLUMNS, MAX_COUNTED, MAX_ROWS, MAX_SOURCE, cut, names
 
 BOOK = ".xlsx"
 MAX_SHEETS = 20
@@ -326,6 +317,7 @@ class _Cells:
     total: int = 0
     counted_all: bool = True
     problem: str = ""
+    header_row: int = 1
 
 
 @dataclass
@@ -424,6 +416,7 @@ def _row_done(out: _Cells, number: int, row: dict[int, str | _Raw]) -> None:
         return
     if not out.header:
         out.header = row
+        out.header_row = number
         return
     _count_row(out, seen=True)
     if len(out.rows) < MAX_ROWS:
@@ -530,7 +523,17 @@ def _sheet(cells: _Cells, strings: dict[int, str], room: int) -> tuple[Sheet | N
     rows = tuple(tuple(plain(row.get(c)) for c in span) for _, row in cells.rows[:keep])
     numbers = tuple(number for number, _ in cells.rows[:keep])
     problem = f"Only {MAX_COLUMNS} columns are shown." if max(used) - first >= MAX_COLUMNS else ""
-    return Sheet(tuple(columns), rows, cells.total, cells.counted_all, problem, numbers), ""
+    sheet = Sheet(
+        tuple(columns),
+        rows,
+        cells.total,
+        cells.counted_all,
+        problem,
+        numbers,
+        first,
+        cells.header_row,
+    )
+    return sheet, ""
 
 
 def _tabs(archive: zipfile.ZipFile, budget: _Budget) -> tuple[Tab, ...]:
@@ -608,23 +611,17 @@ def read_workbook(raw: bytes) -> Workbook:
 
 
 def workbook_html(book: Workbook, name: str) -> str:
-    """The page body: the file name, links to the sheets, and a heading and table for each."""
-    parts = [f"<h1>{html.escape(name)}</h1>"]
-    if book.problem:
-        parts.append(f'<p class="deskc-table-note">{html.escape(book.problem)}</p>')
-    if len(book.tabs) > 1:
-        links = " · ".join(
-            f'<a href="#sheet-{i}">{html.escape(t.name)}</a>' for i, t in enumerate(book.tabs, 1)
-        )
-        parts.append(f'<p class="deskc-table-note">{links}</p>')
-    for index, tab in enumerate(book.tabs, 1):
-        hidden = "" if tab.state == "visible" else f" ({html.escape(tab.state)})"
-        parts.append(f'<h2 id="sheet-{index}">{html.escape(tab.name)}{hidden}</h2>')
+    """The page body: a grid for each sheet, and the tabs of the sheets under them."""
+    panels: list[Panel] = []
+    for tab in book.tabs:
+        hidden = tab.state != "visible"
+        label = f"{tab.name} ({tab.state})" if hidden else tab.name
         if tab.sheet:
-            parts.append(table_block(tab.sheet))
-        elif tab.note:
-            parts.append(f'<p class="deskc-table-note">{html.escape(tab.note)}</p>')
-    return "".join(parts)
+            body = grid(tab.sheet)
+        else:
+            body = f'<p class="deskc-table-note">{html.escape(tab.note)}</p>' if tab.note else ""
+        panels.append(Panel(label, body, hidden_sheet=hidden))
+    return grid_page(name, panels, book.problem)
 
 
 def workbook_text(book: Workbook) -> str:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.77]
+
+- CSV, TSV and Excel files look like a spreadsheet: the grid fills the page and scrolls in one place, with column letters, row numbers, a bar that shows the text of the cell you click, and the sheets of a workbook as tabs at the bottom. Print gives every sheet.
+
 ## [0.1.76]
 
 - A small table of a CSV, TSV or Excel file is as wide as its columns, not stretched across the page.

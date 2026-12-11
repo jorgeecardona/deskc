@@ -350,12 +350,13 @@ order = "name"        # "name" or "updated"
   tables). Nothing runs. An HTML output is shown in a frame that runs no script.
 - A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
   comment on them. The text of a PDF is not searched yet.
-- A CSV or TSV file is shown as a table with sorting and a filter box. Cells show as written. The
+- A CSV or TSV file is shown as a spreadsheet: column letters, row numbers, a formula bar that shows
+  the whole text of the cell you click, sorting on the first row, and a filter box. Cells show as written. The
   separator (`,` `;` tab or `|`) and the encoding (UTF-8, UTF-16, Windows) are found from the file.
   The page draws the first 2,000 rows (fewer for a wide file) and says how many there are. Sort,
   filter and search use the drawn rows only. A file up to 5 MB is read. The agent reads its text.
-- An Excel workbook (`*.xlsx`) shows each sheet as a table under its own heading, hidden sheets
-  too (marked). Dates, percents and decimals show as Excel shows them. A formula shows the value
+- An Excel workbook (`*.xlsx`) looks the same, with the sheets as tabs at the bottom, hidden sheets
+  too (in italics). Print gives every sheet. Dates, percents and decimals show as Excel shows them. A formula shows the value
   Excel saved: deskc never calculates, so a file written by a script that did not calculate has
   empty cells there. Nothing runs. The file is read with no extra package, and a file that
   unpacks to a very large size, or has a DOCTYPE, is refused. The first sheet row is the header.

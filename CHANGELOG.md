@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.73]
+
+- A printed document has a white page and a narrower column of text (the same line length as the screen), so it reads like the page on screen. The grey background no longer prints.
+
+
 ## [0.1.72]
 
 - Text the agent changed since you last read a document is marked with a pale highlight. The green block with a stripe is gone.

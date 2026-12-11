@@ -440,13 +440,15 @@ caption.numbered::before{counter-increment:table;content:"Table " counter(table)
 th,td{border:0;border-bottom:1px solid var(--faint);padding:.45em 1.4em .45em 0;text-align:left;vertical-align:top}
 thead th{font-weight:600;white-space:nowrap;border-top:1.6px solid var(--ink);border-bottom:1px solid var(--ink)}
 tbody tr:last-child td{border-bottom:1.6px solid var(--ink)}
-@page{margin:18mm 16mm 20mm;
+@page{margin:20mm 27mm 22mm;
   @bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#575c5a}}
 @media print{
-  body{max-width:none;padding:0;font-size:10.5pt;line-height:1.5}
-  h1{font-size:20pt} h2{font-size:14pt;border-top:0;padding-top:0} h3{font-size:12pt}
+  html,body{background:#fff}
+  body{max-width:none;padding:0;font-size:11pt;line-height:1.55}
+  h1{font-size:22pt} h2{font-size:15pt} h3{font-size:12.5pt}
   h1,h2,h3,h4{break-after:avoid} p{orphans:3;widows:3}
-  table{display:table;width:auto;max-width:100%;overflow:visible;font-size:9pt;break-inside:auto}
+  .markdown-alert{break-inside:avoid}
+  table{display:table;width:auto;max-width:100%;overflow:visible;font-size:9.5pt;break-inside:auto}
   thead{display:table-header-group} tr,li,blockquote{break-inside:avoid}
   pre{white-space:pre-wrap;break-inside:auto;font-size:8.5pt}
   figure{break-inside:avoid} img,svg{max-height:110mm}

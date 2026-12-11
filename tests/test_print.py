@@ -47,3 +47,10 @@ def test_the_print_page_gets_the_title_where_there_is_room(page: str, expected: 
 def test_the_doctype_stays_first() -> None:
     page = with_title('<!doctype html><meta charset="utf-8"><h1>A</h1>', "A")
     assert page.startswith("<!doctype html>")
+
+
+def test_the_paper_is_white_and_the_lines_keep_a_reading_width() -> None:
+    css = print_css()
+    assert "html,body{background:#fff}" in css
+    # Margins of 27 mm leave about 85 characters a line at 11 pt.
+    assert "@page{margin:20mm 27mm 22mm" in css

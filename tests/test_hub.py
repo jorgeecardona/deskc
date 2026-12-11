@@ -204,3 +204,38 @@ def test_a_hub_with_the_installed_version_keeps_running(monkeypatch: pytest.Monk
     assert not server.stopped.is_set()
     upgraded.set()  # lets the watcher end
     thread.join(1)
+
+
+def test_the_restart_command_lists_the_projects_and_the_files(
+    running_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from deskc.cli import main
+
+    folder = make_project(running_env, "shop")
+    (folder / "product" / "docs").mkdir()
+    (folder / "product" / "docs" / "plan.md").write_text("# Plan\n")
+    (folder / "deskc.toml").write_text("[[space]]\nname = 'Bad Name'\npath = 'docs'\n")
+    hub.register(folder)
+    main(["--root", str(folder), "restart"])
+    out = capsys.readouterr().out
+    assert "(was " in out
+    assert "1 project\n" in out
+    assert "1 document, 0 designs" in out
+    assert f"http://shop.localhost:{hub.port()}/" in out
+    assert str(folder) in out
+    assert "problem in deskc.toml" in out
+    assert f"log     {hub.log_path()}" in out
+    assert "config  " in out
+
+
+def test_therestart_report_says_when_no_hub_ran_and_when_a_folder_is_gone() -> None:
+    from deskc.cli import restart_report
+
+    after = hub.Hub(42, 8765, "0.1.77")
+    gone = hub.ProjectInfo(
+        "old", "http://old.localhost:8765/", "/nowhere", 0, 0, missing=True, problem=None
+    )
+    text = restart_report(None, after, hub.Roster((gone,), ("empty",)))
+    assert text.startswith("restarted the hub, deskc 0.1.77 (no hub was running), pid 42\n")
+    assert "folder is missing" in text
+    assert "left out, nothing in them: empty" in text

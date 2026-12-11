@@ -42,6 +42,27 @@ class Hub:
 
 
 @dataclass(frozen=True)
+class ProjectInfo:
+    """A project on the hub, with what is in it. ``problem`` is a mistake in its ``deskc.toml``."""
+
+    name: str
+    url: str
+    root: str
+    designs: int
+    documents: int
+    missing: bool
+    problem: str | None
+
+
+@dataclass(frozen=True)
+class Roster:
+    """The projects of a running hub, and the ones it left out when it started."""
+
+    projects: tuple[ProjectInfo, ...] = ()
+    dropped: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Registration:
     """A project on the hub: its name and where to open it."""
 
@@ -230,6 +251,33 @@ def installed_version() -> str:
 def is_upgraded(installed: str) -> bool:
     """Whether ``installed`` is a newer deskc than the one running."""
     return _version_key(installed) > _version_key(__version__)
+
+
+def running() -> Hub | None:
+    """The hub that answers now, or None."""
+    found = read()
+    return found if found is not None and answers(found) else None
+
+
+def roster(running_hub: Hub) -> Roster:
+    """The projects of a running hub. Empty when the hub is too old to say."""
+    try:
+        reply = call(running_hub.port, "/api/status", timeout=10.0)
+        found = tuple(
+            ProjectInfo(
+                str(p["name"]),
+                str(p["url"]),
+                str(p["root"]),
+                int(p["designs"]),
+                int(p["documents"]),
+                bool(p["missing"]),
+                None if p["problem"] is None else str(p["problem"]),
+            )
+            for p in reply["projects"]
+        )
+        return Roster(found, tuple(str(n) for n in reply.get("dropped", [])))
+    except (OSError, ValueError, KeyError, TypeError):
+        return Roster()
 
 
 def restart() -> Hub:

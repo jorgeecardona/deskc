@@ -152,6 +152,7 @@ class Boards:
         self.registry = registry
         self._lock = threading.Lock()
         self._boards: dict[str, ProjectBoard] = {}
+        self.dropped: tuple[str, ...] = ()  # projects left out at start: nothing in them
 
     def get(self, name: str) -> ProjectBoard | None:
         """The board called ``name``, or None when no such project is registered."""
@@ -641,6 +642,33 @@ def home_page(boards: Boards, port: int) -> str:
     )
 
 
+def hub_status(boards: Boards, port: int) -> dict[str, object]:
+    """What ``deskc restart`` reports: the version, and each project with what is in it."""
+    projects: list[dict[str, object]] = []
+    for board in boards.all():
+        p = board.project
+        found = p.root.is_dir()
+        projects.append(
+            {
+                "name": p.name,
+                "root": str(p.root),
+                "url": f"http://{p.name}.localhost:{port}/",
+                "missing": not found,
+                "designs": len(p.load_designs()) if found and p.designs.exists() else 0,
+                "documents": len(p.load_documents())
+                if found and (p.docs.exists() or p.outside())
+                else 0,
+                "problem": p.spaces_problem() if found else None,
+            }
+        )
+    return {
+        "version": __version__,
+        "pid": os.getpid(),
+        "projects": projects,
+        "dropped": list(boards.dropped),
+    }
+
+
 def open_browser(url: str) -> None:
     """Open ``url`` in the person's browser, unless this machine has no screen to open it on.
 
@@ -767,6 +795,8 @@ class Handler(BaseHTTPRequestHandler):
                     for b in self.server.boards.all()
                 ],
             )
+        elif path == "/api/status":
+            self._json(200, hub_status(self.server.boards, self._port()))
         else:
             self._not_found()
 
@@ -1187,6 +1217,7 @@ def serve(port: int, state: Path | None = None) -> None:
     hub.write(me)
     LOG.info("hub %s on %s", __version__, hub.home_url(port))
     dropped = boards.registry.prune()
+    boards.dropped = tuple(dropped)
     if dropped:
         LOG.info("dropped projects with no designs or documents: %s", ", ".join(dropped))
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")

@@ -99,7 +99,9 @@ project, share it.
   board.
 - `deskc restart` stops the hub and starts it again with the installed deskc. After an upgrade you
   do not need it: a hub that deskc started finds the newer deskc within 20 seconds and restarts
-  itself. Open pages reload themselves.
+  itself. Open pages reload themselves. It prints the old and new version, the address, each
+  project with its documents, designs and folder, a mistake in a `deskc.toml`, the projects left
+  out because they were empty, the log file and the settings file.
 - `deskc forget [name]` removes a project from the list. Its files stay.
 - A project gets a board on its first write (`propose_option`, `write_document` and the other
   tools that change the board), or at once if it already has a design or a document. An agent that

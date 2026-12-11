@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from deskc import __version__
 
 if TYPE_CHECKING:
-    from deskc import catalog
+    from deskc import catalog, hub
 
 
 def project_root(given: Path | None) -> Path:
@@ -119,13 +119,12 @@ def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:
         sys.stdout.write("stopped the hub\n" if hub.stop() else "no hub is running\n")
         return
     if command == "restart":
+        before = hub.running()
         try:
-            running = hub.restart()
+            after = hub.restart()
         except (TimeoutError, OSError) as exc:
             sys.exit(f"deskc: {exc}")
-        sys.stdout.write(
-            f"restarted the hub, deskc {running.version}\n{hub.home_url(running.port)}\n"
-        )
+        sys.stdout.write(restart_report(before, after, hub.roster(after)))
         return
     if command == "forget":
         name = args.name or slugify(root.name)
@@ -140,6 +139,41 @@ def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:
     )
     if not args.no_browser:
         webbrowser.open(registration.url)
+
+
+def restart_report(before: hub.Hub | None, after: hub.Hub, roster: hub.Roster) -> str:
+    """The text of ``deskc restart``: the version change, the address, each project, the files."""
+    from deskc import events, hub
+
+    projects = roster.projects
+    was = f" (was {before.version})" if before else " (no hub was running)"
+    lines = [
+        f"restarted the hub, deskc {after.version}{was}, pid {after.pid}",
+        hub.home_url(after.port),
+        "",
+        f"{len(projects)} project{'' if len(projects) == 1 else 's'}",
+    ]
+    width = max((len(p.name) for p in projects), default=0)
+    for p in projects:
+        what = (
+            "folder is missing"
+            if p.missing
+            else f"{p.documents} document{'' if p.documents == 1 else 's'}, "
+            f"{p.designs} design{'' if p.designs == 1 else 's'}"
+        )
+        lines.append(f"  {p.name.ljust(width)}  {what.ljust(22)}  {p.url}")
+        lines.append(f"  {' ' * width}  {p.root}")
+        if p.problem:
+            lines.append(f"  {' ' * width}  problem in deskc.toml: {p.problem}")
+    if roster.dropped:
+        lines += ["", f"left out, nothing in them: {', '.join(roster.dropped)}"]
+    try:
+        command = events.load_command()
+        wake = f"on_event runs {command[0]}" if command else "no on_event command"
+    except ValueError as exc:
+        wake = f"on_event is wrong: {exc}"
+    lines += ["", f"log     {hub.log_path()}", f"config  {events.config_path()} ({wake})"]
+    return "\n".join(lines) + "\n"
 
 
 def _catalog_command(root: Path, args: argparse.Namespace) -> None:

@@ -4,12 +4,12 @@
 [[space]]
 name = "decisions"    # the heading in the list; lowercase letters, digits and dashes
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv or *.tsv; "**/*.md" reads the folders below
+include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv or *.xlsx; "**/*.md" reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
 A file of a space is shown and searched, and a person can comment on it. Markdown, Jupyter
-notebooks (``.ipynb``), PDF files and tables (``.csv``, ``.tsv``) are read. The agent cannot change
+notebooks (``.ipynb``), PDF files and tables (``.csv``, ``.tsv``, ``.xlsx``) are read. The agent cannot change
 it. The file holds no command: ``on_event`` stays in the user's own file, because a cloned
 repository must not run anything on this computer. Any mistake refuses the whole file.
 """
@@ -33,6 +33,7 @@ SIZES = {
     ".pdf": 50_000_000,
     ".csv": 5_000_000,
     ".tsv": 5_000_000,
+    ".xlsx": 5_000_000,
 }  # largest file of each kind
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 ORDERS = ("name", "updated")

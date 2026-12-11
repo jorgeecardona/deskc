@@ -38,6 +38,7 @@ class Sheet:
     total: int
     counted_all: bool
     problem: str = ""
+    numbers: tuple[int, ...] = ()  # the number of each drawn row in its file, when not 1, 2, 3...
 
 
 def decode(raw: bytes) -> str:
@@ -68,7 +69,7 @@ def delimiter(text: str, suffix: str) -> str:
     return best if counts[best] else ","
 
 
-def _names(header: list[str]) -> list[str]:
+def names(header: list[str]) -> list[str]:
     """Column names that are filled in and different: ``col 2``, ``name 2``."""
     out: list[str] = []
     for index, raw in enumerate(header, 1):
@@ -81,7 +82,7 @@ def _names(header: list[str]) -> list[str]:
     return out
 
 
-def _cut(text: str) -> str:
+def cut(text: str) -> str:
     return text if len(text) <= MAX_CELL else text[:MAX_CELL] + "…"
 
 
@@ -99,7 +100,7 @@ def read_sheet(text: str, suffix: str) -> Sheet:
             if not any(c.strip() for c in row):
                 continue
             if not columns:
-                columns = _names(row[:MAX_COLUMNS])
+                columns = names(row[:MAX_COLUMNS])
                 if len(row) > MAX_COLUMNS:
                     problem = f"Only the first {MAX_COLUMNS} columns are shown."
                 continue
@@ -111,8 +112,8 @@ def read_sheet(text: str, suffix: str) -> Sheet:
                 continue
             if len(row) > len(columns) and len(columns) < MAX_COLUMNS:
                 more = min(len(row), MAX_COLUMNS) - len(columns)
-                columns = _names([*columns, *[""] * more])
-            rows.append(tuple(_cut(c) for c in row[: len(columns)]))
+                columns = names([*columns, *[""] * more])
+            rows.append(tuple(cut(c) for c in row[: len(columns)]))
     except csv.Error as error:
         problem = f"The file stops being readable at line {reader.line_num}: {error}."
     return Sheet(tuple(columns), tuple(rows), total, counted_all=True, problem=problem)
@@ -139,11 +140,12 @@ def _head(sheet: Sheet, numeric: list[bool]) -> str:
 
 def _body(sheet: Sheet, numeric: list[bool]) -> str:
     out: list[str] = []
-    for line, row in enumerate(sheet.rows, 1):
+    for index, row in enumerate(sheet.rows):
+        line = sheet.numbers[index] if sheet.numbers else index + 1
         cells = [f'<td class="num" data-v="{line}">{line}</td>']
-        for index in range(len(sheet.columns)):
-            text = row[index] if index < len(row) else ""
-            value = number(text) if numeric[index] else None
+        for column in range(len(sheet.columns)):
+            text = row[column] if column < len(row) else ""
+            value = number(text) if numeric[column] else None
             data = f' class="num" data-v="{value!r}"' if value is not None else ""
             cells.append(f'<td{data} title="{html.escape(text)}">{html.escape(text)}</td>')
         out.append(f"<tr>{''.join(cells)}</tr>")
@@ -163,28 +165,31 @@ def _count(n: int, *, all_counted: bool) -> str:
     return f"{n:,}" if all_counted else f"more than {n:,}"
 
 
-def sheet_html(text: str, name: str, suffix: str) -> str:
-    """The page body for a table file: a title, one line of counts, and the table."""
-    title = f"<h1>{html.escape(name)}</h1>"
-    sheet = read_sheet(text, suffix)
+def table_block(sheet: Sheet) -> str:
+    """One line of counts and the table of a sheet, or a note when it has no columns."""
     if not sheet.columns:
-        return f'{title}<p class="deskc-table-note">The file is empty.</p>'
+        return '<p class="deskc-table-note">The file is empty.</p>'
     drawn = len(sheet.rows)
-    line = (
-        f"{_count(sheet.total, all_counted=sheet.counted_all)} rows, {len(sheet.columns)} columns."
-    )
+    rows = "row" if sheet.total == 1 and sheet.counted_all else "rows"
+    columns = "column" if len(sheet.columns) == 1 else "columns"
+    line = f"{_count(sheet.total, all_counted=sheet.counted_all)} {rows}, {len(sheet.columns)} {columns}."
     if drawn < sheet.total:
         line += f" The first {drawn:,} rows are shown. Sort and filter use these rows only."
     if sheet.problem:
         line += f" {sheet.problem}"
     numeric = _numeric(sheet)
     return (
-        f'{title}<p class="deskc-table-note">{html.escape(line)}</p>'
+        f'<p class="deskc-table-note">{html.escape(line)}</p>'
         '<div class="deskc-table sheet"><input type="search" placeholder="Filter rows" '
         'aria-label="Filter rows"><span class="deskc-count" aria-live="polite"></span>'
         f'<div class="deskc-table-scroll"><table>{_head(sheet, numeric)}{_body(sheet, numeric)}'
         "</table></div></div>"
     )
+
+
+def sheet_html(text: str, name: str, suffix: str) -> str:
+    """The page body for a table file: a title, one line of counts, and the table."""
+    return f"<h1>{html.escape(name)}</h1>{table_block(read_sheet(text, suffix))}"
 
 
 @lru_cache(maxsize=8)

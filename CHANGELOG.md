@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.75]
+
+- A space of `deskc.toml` can read Excel workbooks (`include = "*.xlsx"`): every sheet as a sortable table with a filter box, with the Excel row numbers. Dates, percents and decimals show as in Excel. The file is read safely: nothing runs, and a file that unpacks to a very large size is refused. No new package is needed.
+
 ## [0.1.74]
 
 - A space of `deskc.toml` can read tables (`include = "*.csv"` or `"*.tsv"`): sorting, a filter box with a count, row numbers, and the cells as written. The separator and the encoding are found from the file, so a file from Excel opens as it is. A page draws the first 2,000 rows and says how many the file has.

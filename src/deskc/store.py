@@ -37,6 +37,7 @@ from deskc.slides import SECTION, deck_page, split_slides
 from deskc.spaces import CONFIG_FILE, Outside, listing
 from deskc.spreadsheet import SHEETS, sheet_page, sheet_source
 from deskc.tables import draw_tables
+from deskc.xlsx import BOOK, book_page, book_source
 
 MIN_WIDTH = 320
 MAX_WIDTH = 2560
@@ -338,6 +339,8 @@ def split_document(path: Path) -> tuple[dict[str, Any], str]:
         return {}, pdf_fragment()
     if path.suffix in SHEETS:
         return {"width": "full"}, sheet_page(path)
+    if path.suffix == BOOK:
+        return {"width": "full"}, book_page(path)
     text = path.read_text()
     if path.suffix == ".ipynb":
         return {}, notebook_html(text)
@@ -362,7 +365,7 @@ def load_document(path: Path) -> Document:
     if path.suffix == ".pdf":
         title = path.stem.replace("-", " ").replace("_", " ")
         return Document(path.stem, title, format="pdf", updated=path.stat().st_mtime)
-    if path.suffix in SHEETS:
+    if path.suffix in (*SHEETS, BOOK):
         return Document(path.stem, path.name, format="table", updated=path.stat().st_mtime)
     if path.suffix == ".ipynb":
         title = notebook_title(path.read_text()) or path.stem
@@ -527,7 +530,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
-    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS):
+    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS, BOOK):
         if FULL_PAGE.match(body):
             return draw(body)
         if not H1.search(body):
@@ -1155,6 +1158,8 @@ class Project:
     def read_document(self, slug: str) -> str:
         """Return the body of a document, as markdown or HTML. A table file gives its own text."""
         path = self.doc_path(slug)
+        if path.suffix == BOOK:
+            return book_source(path)
         return sheet_source(path) if path.suffix in SHEETS else split_document(path)[1]
 
     def write_document(  # noqa: PLR0913 (the document's settings)

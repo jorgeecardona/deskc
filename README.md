@@ -340,11 +340,11 @@ where they are. Nothing is copied.
 [[space]]
 name = "decisions"    # the heading in the list
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv or *.tsv. "**/*.md" also reads the folders below
+include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv, *.tsv or *.xlsx. "**/*.md" also reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
-- Markdown, Jupyter notebooks (`*.ipynb`), PDF files and tables (`*.csv`, `*.tsv`) are read. They are shown, and a person can
+- Markdown, Jupyter notebooks (`*.ipynb`), PDF files and tables (`*.csv`, `*.tsv`, `*.xlsx`) are read. They are shown, and a person can
   comment on them. Markdown and notebooks are searched too.
 - A notebook shows its text cells, its code with colours, and the outputs it saved (text, images,
   tables). Nothing runs. An HTML output is shown in a frame that runs no script.
@@ -354,6 +354,13 @@ order = "name"        # "name" or "updated"
   separator (`,` `;` tab or `|`) and the encoding (UTF-8, UTF-16, Windows) are found from the file.
   The page draws the first 2,000 rows (fewer for a wide file) and says how many there are. Sort,
   filter and search use the drawn rows only. A file up to 5 MB is read. The agent reads its text.
+- An Excel workbook (`*.xlsx`) shows each sheet as a table under its own heading, hidden sheets
+  too (marked). Dates, percents and decimals show as Excel shows them. A formula shows the value
+  Excel saved: deskc never calculates, so a file written by a script that did not calculate has
+  empty cells there. Nothing runs. The file is read with no extra package, and a file that
+  unpacks to a very large size, or has a DOCTYPE, is refused. The first sheet row is the header.
+  Pictures, charts and merged cells are not shown. Old `.xls` files and files with a password
+  are not read.
 - The agent cannot change them: a write, patch or remove answers "read-only".
 - The list on the left has one heading for each space. Its documents are marked read-only.
 - A mistake in the file (a path outside the repository, an unknown setting) refuses the whole

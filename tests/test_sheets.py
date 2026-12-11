@@ -58,7 +58,7 @@ def test_an_unreadable_file_ends_with_a_note_not_an_error() -> None:
 def test_the_page_says_how_many_rows_are_drawn() -> None:
     text = "n\n" + "\n".join(str(i) for i in range(MAX_ROWS + 50)) + "\n"
     page = sheet_html(text, "n.csv", ".csv")
-    assert re.search(r"2,050 rows, 1 columns\. The first 2,000 rows are shown", page)
+    assert re.search(r"2,050 rows, 1 column\. The first 2,000 rows are shown", page)
     assert page.count("<tr>") == MAX_ROWS + 1
 
 

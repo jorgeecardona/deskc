@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.74]
+
+- A space of `deskc.toml` can read tables (`include = "*.csv"` or `"*.tsv"`): sorting, a filter box with a count, row numbers, and the cells as written. The separator and the encoding are found from the file, so a file from Excel opens as it is. A page draws the first 2,000 rows and says how many the file has.
+- Text columns sort `item 2` before `item 10`.
+
 ## [0.1.73]
 
 - A printed document has a white page and a narrower column of text (the same line length as the screen), so it reads like the page on screen. The grey background no longer prints.

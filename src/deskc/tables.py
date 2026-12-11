@@ -221,7 +221,7 @@ def draw_tables(page: str, folder: Path) -> str:
 
 def has_table(page: str) -> bool:
     """Whether a page has a drawn table, for the script that sorts it."""
-    return 'class="deskc-table"' in page
+    return 'class="deskc-table"' in page or 'class="deskc-table sheet"' in page
 
 
 def table_errors(page: str) -> list[str]:
@@ -246,6 +246,8 @@ TABLE_RUNNER = """<style>
 .deskc-table tfoot td{position:sticky;bottom:0;background:var(--paper,#f3f4f1);font-weight:600;
   border-top:1px solid var(--ink,#17191b)}
 .deskc-table tbody tr:hover{background:var(--soft,#e9ebe6)}
+.deskc-table.sheet td{max-width:40ch;overflow:hidden;text-overflow:ellipsis}
+.deskc-count{margin-left:10px;color:var(--mute,#575c5a)}
 .deskc-table-note{color:var(--mute,#575c5a);font:13px var(--sans,system-ui)}
 .deskc-table-error{color:#9b2c1f;background:none;padding:8px 10px;font:13px system-ui}
 @media print{.deskc-table input{display:none}.deskc-table-scroll{max-height:none;overflow:visible}}
@@ -286,7 +288,7 @@ for (const box of document.querySelectorAll(".deskc-table")) {
       const x = cell(a), y = cell(b);
       const gone = (v) => v === undefined || v === "";
       if (gone(x) || gone(y)) return gone(x) === gone(y) ? 0 : gone(x) ? 1 : -1;
-      const c = numeric ? Number(x) - Number(y) : String(x).localeCompare(String(y));
+      const c = numeric ? Number(x) - Number(y) : String(x).localeCompare(String(y), undefined, { numeric: true });
       return dir === "ascending" ? c : -c;
     }) : first;
     body.append(...order);
@@ -300,7 +302,13 @@ for (const box of document.querySelectorAll(".deskc-table")) {
     const q = e.target.value.trim().toLowerCase();
     for (const r of rows) r.hidden = !!q && !r.textContent.toLowerCase().includes(q);
     totals();
+    count();
     changed();
   });
+  const count = () => {
+    const note = box.querySelector(".deskc-count");
+    const n = rows.filter((r) => !r.hidden).length;
+    if (note) note.textContent = n === rows.length ? "" : `${n.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} rows`;
+  };
 }
 </script>"""

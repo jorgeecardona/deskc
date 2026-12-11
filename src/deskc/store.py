@@ -35,6 +35,7 @@ from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
 from deskc.spaces import CONFIG_FILE, Outside, listing
+from deskc.spreadsheet import SHEETS, sheet_page, sheet_source
 from deskc.tables import draw_tables
 
 MIN_WIDTH = 320
@@ -243,7 +244,7 @@ def image_extension(data: bytes) -> str:
 
 @dataclass(frozen=True)
 class Document:
-    """A page to read. ``format`` is ``markdown`` or ``html``.
+    """A page to read. ``format`` is ``markdown``, ``html``, ``notebook``, ``pdf`` or ``table``.
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
     shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
@@ -335,6 +336,8 @@ def split_document(path: Path) -> tuple[dict[str, Any], str]:
     """The settings and the body of a markdown or HTML document file."""
     if path.suffix == ".pdf":
         return {}, pdf_fragment()
+    if path.suffix in SHEETS:
+        return {"width": "full"}, sheet_page(path)
     text = path.read_text()
     if path.suffix == ".ipynb":
         return {}, notebook_html(text)
@@ -359,6 +362,8 @@ def load_document(path: Path) -> Document:
     if path.suffix == ".pdf":
         title = path.stem.replace("-", " ").replace("_", " ")
         return Document(path.stem, title, format="pdf", updated=path.stat().st_mtime)
+    if path.suffix in SHEETS:
+        return Document(path.stem, path.name, format="table", updated=path.stat().st_mtime)
     if path.suffix == ".ipynb":
         title = notebook_title(path.read_text()) or path.stem
         return Document(path.stem, title, format="notebook", updated=path.stat().st_mtime)
@@ -522,7 +527,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
-    if path.suffix in (".html", ".ipynb", ".pdf"):
+    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS):
         if FULL_PAGE.match(body):
             return draw(body)
         if not H1.search(body):
@@ -1148,8 +1153,9 @@ class Project:
         write_atomic(folder / old.name, old.read_text())
 
     def read_document(self, slug: str) -> str:
-        """Return the body of a document, as markdown or HTML."""
-        return split_document(self.doc_path(slug))[1]
+        """Return the body of a document, as markdown or HTML. A table file gives its own text."""
+        path = self.doc_path(slug)
+        return sheet_source(path) if path.suffix in SHEETS else split_document(path)[1]
 
     def write_document(  # noqa: PLR0913 (the document's settings)
         self,

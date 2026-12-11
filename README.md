@@ -340,21 +340,25 @@ where they are. Nothing is copied.
 [[space]]
 name = "decisions"    # the heading in the list
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # *.md, *.ipynb or *.pdf. "**/*.md" also reads the folders below
+include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv or *.tsv. "**/*.md" also reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
-- Markdown, Jupyter notebooks (`*.ipynb`) and PDF files are read. They are shown, and a person can
+- Markdown, Jupyter notebooks (`*.ipynb`), PDF files and tables (`*.csv`, `*.tsv`) are read. They are shown, and a person can
   comment on them. Markdown and notebooks are searched too.
 - A notebook shows its text cells, its code with colours, and the outputs it saved (text, images,
   tables). Nothing runs. An HTML output is shown in a frame that runs no script.
 - A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
   comment on them. The text of a PDF is not searched yet.
+- A CSV or TSV file is shown as a table with sorting and a filter box. Cells show as written. The
+  separator (`,` `;` tab or `|`) and the encoding (UTF-8, UTF-16, Windows) are found from the file.
+  The page draws the first 2,000 rows (fewer for a wide file) and says how many there are. Sort,
+  filter and search use the drawn rows only. A file up to 5 MB is read. The agent reads its text.
 - The agent cannot change them: a write, patch or remove answers "read-only".
 - The list on the left has one heading for each space. Its documents are marked read-only.
 - A mistake in the file (a path outside the repository, an unknown setting) refuses the whole
   file, and the list shows the message.
-- Paths are relative. A symlink, a dot folder, a file over 2 MB and anything past 500 files in a
+- Paths are relative. A symlink, a dot folder, a file over its limit (2 MB for markdown, 5 MB for a notebook or table, 50 MB for a PDF) and anything past 500 files in a
   space is left out.
 - The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
 - Images with a relative path in these documents are not shown yet.

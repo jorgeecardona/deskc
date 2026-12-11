@@ -247,6 +247,7 @@ TABLE_RUNNER = """<style>
   border-top:1px solid var(--ink,#17191b)}
 .deskc-table tbody tr:hover{background:var(--soft,#e9ebe6)}
 .deskc-table.sheet td{max-width:40ch;overflow:hidden;text-overflow:ellipsis}
+.deskc-table.sheet table{width:auto;min-width:min(100%,32em)}
 .deskc-count{margin-left:10px;color:var(--mute,#575c5a)}
 .deskc-table-note{color:var(--mute,#575c5a);font:13px var(--sans,system-ui)}
 .deskc-table-error{color:#9b2c1f;background:none;padding:8px 10px;font:13px system-ui}

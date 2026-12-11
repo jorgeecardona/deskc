@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.76]
+
+- A small table of a CSV, TSV or Excel file is as wide as its columns, not stretched across the page.
+
 ## [0.1.75]
 
 - A space of `deskc.toml` can read Excel workbooks (`include = "*.xlsx"`): every sheet as a sortable table with a filter box, with the Excel row numbers. Dates, percents and decimals show as in Excel. The file is read safely: nothing runs, and a file that unpacks to a very large size is refused. No new package is needed.

@@ -53,10 +53,14 @@ window.deskcReady = (async () => {{
   if (!window.mermaid) return;
   // Chart colours: mermaid's own bars and slices are very pale on a white page.
   const colours = "{",".join(CHART_COLOURS)}";
+  // A sans-serif font (the <pre> around a diagram is monospace) and a quiet grey outline, so a diagram reads as part of the page.
   const themeVariables = {{ xyChart: {{ plotColorPalette: colours }}, pieOpacity: "1",
-    pieStrokeColor: "#fff", pieOuterStrokeColor: "#fff" }};
+    pieStrokeColor: "#fff", pieOuterStrokeColor: "#fff", fontFamily: "system-ui, 'Segoe UI', Arial, sans-serif", fontSize: "15px",
+    primaryColor: "#f3f5f9", primaryBorderColor: "#9aa3b5", primaryTextColor: "#1d2433",
+    lineColor: "#6b7385", secondaryColor: "#eaf1fb", tertiaryColor: "#fff" }};
   colours.split(",").forEach((colour, i) => {{ themeVariables[`pie${{i + 1}}`] = colour; }});
   mermaid.initialize({{ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
+    theme: "base", flowchart: {{ wrappingWidth: 280, padding: 14, nodeSpacing: 40, rankSpacing: 44 }},
     themeVariables,  // a halo keeps a slice's number readable on a dark colour
     themeCSS: "text.slice{{paint-order:stroke;stroke:#fff;stroke-width:4px}}" }});
   let n = 0;

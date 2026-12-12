@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.82]
+
+- Diagrams (flowcharts, sequences and the rest) use a sans-serif font, a lighter grey outline and wider boxes, so labels take fewer lines and read at the size of the page text.
+
 ## [0.1.81]
 
 - `.tex` files are not read any more. Formulas in markdown documents stay (see 0.1.80).

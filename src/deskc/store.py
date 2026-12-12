@@ -29,6 +29,8 @@ import yaml
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.fonts import FONTS_CSS
+from deskc.latex import SUFFIX as TEX
+from deskc.latex import tex_fragment, title_of
 from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
 from deskc.pdf import pdf_fragment
@@ -245,7 +247,7 @@ def image_extension(data: bytes) -> str:
 
 @dataclass(frozen=True)
 class Document:
-    """A page to read. ``format`` is ``markdown``, ``html``, ``notebook``, ``pdf`` or ``table``.
+    """A page to read. ``format`` is ``markdown``, ``html``, ``notebook``, ``pdf``, ``table`` or ``latex``.
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
     shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
@@ -333,7 +335,7 @@ H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
 FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
 
 
-def split_document(path: Path) -> tuple[dict[str, Any], str]:
+def split_document(path: Path) -> tuple[dict[str, Any], str]:  # noqa: PLR0911 (one branch for each kind of file)
     """The settings and the body of a markdown or HTML document file."""
     if path.suffix == ".pdf":
         return {}, pdf_fragment()
@@ -341,6 +343,8 @@ def split_document(path: Path) -> tuple[dict[str, Any], str]:
         return {"width": "full"}, sheet_page(path)
     if path.suffix == BOOK:
         return {"width": "full"}, book_page(path)
+    if path.suffix == TEX:
+        return {}, tex_fragment(path.read_text(errors="replace"))
     text = path.read_text()
     if path.suffix == ".ipynb":
         return {}, notebook_html(text)
@@ -365,6 +369,9 @@ def load_document(path: Path) -> Document:
     if path.suffix == ".pdf":
         title = path.stem.replace("-", " ").replace("_", " ")
         return Document(path.stem, title, format="pdf", updated=path.stat().st_mtime)
+    if path.suffix == TEX:
+        title = title_of(path.read_text(errors="replace")) or path.name
+        return Document(path.stem, title, format="latex", updated=path.stat().st_mtime)
     if path.suffix in (*SHEETS, BOOK):
         return Document(path.stem, path.name, format="table", updated=path.stat().st_mtime)
     if path.suffix == ".ipynb":
@@ -530,7 +537,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
-    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS, BOOK):
+    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS, BOOK, TEX):
         if FULL_PAGE.match(body):
             return draw(body)
         if not H1.search(body):
@@ -723,7 +730,7 @@ class Project:
                 return
         raise KeyError(option_id)
 
-    def propose_option(  # noqa: PLR0913, PLR0917 (mirrors the tool's arguments)
+    def propose_option(  # noqa: PLR0913 (mirrors the tool's arguments)
         self,
         slug: str,
         option_id: str,
@@ -747,7 +754,7 @@ class Project:
         self._upsert(slug, {"id": option_id, "file": file}, note, serves, view, title, width)
         write_atomic(self.designs / file, page)
 
-    def propose_story_option(  # noqa: PLR0913, PLR0917 (mirrors the tool's arguments)
+    def propose_story_option(  # noqa: PLR0913 (mirrors the tool's arguments)
         self,
         slug: str,
         option_id: str,
@@ -768,7 +775,7 @@ class Project:
             raise ValueError(f"not a story id: {story!r}")
         self._upsert(slug, {"id": option_id, "story": story}, note, serves, view, title, width)
 
-    def propose_url_option(  # noqa: PLR0913, PLR0917 (mirrors the tool's arguments)
+    def propose_url_option(  # noqa: PLR0913 (mirrors the tool's arguments)
         self,
         slug: str,
         option_id: str,
@@ -789,7 +796,7 @@ class Project:
             slug, {"id": option_id, "url": check_page_url(url)}, note, serves, view, title, width
         )
 
-    def _upsert(  # noqa: PLR0913, PLR0917 (the shared part of the proposals)
+    def _upsert(  # noqa: PLR0913 (the shared part of the proposals)
         self,
         slug: str,
         entry: dict[str, Any],
@@ -1160,6 +1167,8 @@ class Project:
         path = self.doc_path(slug)
         if path.suffix == BOOK:
             return book_source(path)
+        if path.suffix == TEX:
+            return path.read_text(errors="replace")[:200_000]
         return sheet_source(path) if path.suffix in SHEETS else split_document(path)[1]
 
     def write_document(  # noqa: PLR0913 (the document's settings)

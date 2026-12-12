@@ -55,57 +55,64 @@ html{--measure:980px}
 @media print{.pdf-page{break-inside:avoid;box-shadow:none;margin:0}}
 </style>"""
 
+PDF_DRAW = """
+async function deskcDrawPdf(box, source) {
+  const pdfjs = await import("__URL__/pdf.min.mjs");
+  // A page with no origin of its own cannot start a worker, so pdf.js reads the pages in the page.
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("__URL__/pdf.worker.min.mjs", location.href).href;
+  const doc = await pdfjs.getDocument({ url: source }).promise;
+  const printing = /[?&]print=1/.test(location.search);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const holders = [];
+  const draw = async (holder) => {
+    if (holder.dataset.drawn) return;
+    holder.dataset.drawn = "1";
+    const page = await doc.getPage(Number(holder.dataset.n));
+    const scale = box.clientWidth / page.getViewport({ scale: 1 }).width;
+    const viewport = page.getViewport({ scale });
+    holder.style.aspectRatio = viewport.width + " / " + viewport.height;
+    holder.style.setProperty("--scale-factor", scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width * ratio);
+    canvas.height = Math.floor(viewport.height * ratio);
+    holder.append(canvas);
+    await page.render({ canvas, viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] }).promise;
+    const layer = document.createElement("div");
+    layer.className = "textLayer";
+    holder.append(layer);
+    await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport }).render();
+  };
+  const first = await doc.getPage(1);
+  const size = first.getViewport({ scale: 1 });
+  box.textContent = "";
+  for (let n = 1; n <= doc.numPages; n++) {
+    const holder = document.createElement("div");
+    holder.className = "pdf-page";
+    holder.dataset.n = n;
+    holder.style.aspectRatio = size.width + " / " + size.height;
+    box.append(holder);
+    holders.push(holder);
+  }
+  if (printing) {
+    for (const holder of holders) await draw(holder);
+  } else {
+    const seen = new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) { seen.unobserve(entry.target); draw(entry.target); }
+    }, { rootMargin: "800px 0px" });
+    holders.forEach((h) => seen.observe(h));
+    await draw(holders[0]);
+  }
+  dispatchEvent(new Event("deskc-drawn"));
+}
+"""
+
 PDF_RUNNER = """<script>
+__DRAW__
 window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {
   const box = document.getElementById("deskc-pdf");
   const note = (text) => { box.textContent = ""; const p = document.createElement("p"); p.className = "pdf-note"; p.textContent = text; box.append(p); };
   try {
-    const pdfjs = await import("__URL__/pdf.min.mjs");
-    // A page with no origin of its own cannot start a worker, so pdf.js reads the pages in the page.
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("__URL__/pdf.worker.min.mjs", location.href).href;
-    const source = location.pathname.replace(/\\.html$/, ".pdf") + "?t=" + box.dataset.token;
-    const doc = await pdfjs.getDocument({ url: source }).promise;
-    const printing = /[?&]print=1/.test(location.search);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const holders = [];
-    const draw = async (holder) => {
-      if (holder.dataset.drawn) return;
-      holder.dataset.drawn = "1";
-      const page = await doc.getPage(Number(holder.dataset.n));
-      const scale = box.clientWidth / page.getViewport({ scale: 1 }).width;
-      const viewport = page.getViewport({ scale });
-      holder.style.aspectRatio = viewport.width + " / " + viewport.height;
-      holder.style.setProperty("--scale-factor", scale);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.floor(viewport.width * ratio);
-      canvas.height = Math.floor(viewport.height * ratio);
-      holder.append(canvas);
-      await page.render({ canvas, viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] }).promise;
-      const layer = document.createElement("div");
-      layer.className = "textLayer";
-      holder.append(layer);
-      await new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport }).render();
-    };
-    const first = await doc.getPage(1);
-    const size = first.getViewport({ scale: 1 });
-    for (let n = 1; n <= doc.numPages; n++) {
-      const holder = document.createElement("div");
-      holder.className = "pdf-page";
-      holder.dataset.n = n;
-      holder.style.aspectRatio = size.width + " / " + size.height;
-      box.append(holder);
-      holders.push(holder);
-    }
-    if (printing) {
-      for (const holder of holders) await draw(holder);
-    } else {
-      const seen = new IntersectionObserver((entries) => {
-        for (const entry of entries) if (entry.isIntersecting) { seen.unobserve(entry.target); draw(entry.target); }
-      }, { rootMargin: "800px 0px" });
-      holders.forEach((h) => seen.observe(h));
-      await draw(holders[0]);
-    }
-    dispatchEvent(new Event("deskc-drawn"));
+    await deskcDrawPdf(box, location.pathname.replace(/\\.html$/, ".pdf") + "?t=" + box.dataset.token);
   } catch (err) {
     note("This PDF could not be shown: " + (err && err.message ? err.message : err));
     throw err;
@@ -117,4 +124,6 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {
 def pdf_fragment() -> str:
     """The body of a PDF's page: the place for its sheets, and the script that draws them."""
     holder = f'<div id="deskc-pdf" {PDF_MARK}></div>'
-    return PDF_STYLE + holder + PDF_RUNNER.replace("__URL__", PDFJS_URL)
+    return (
+        PDF_STYLE + holder + PDF_RUNNER.replace("__DRAW__", PDF_DRAW).replace("__URL__", PDFJS_URL)
+    )

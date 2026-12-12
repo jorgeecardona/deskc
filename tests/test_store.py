@@ -163,7 +163,7 @@ def test_a_reply_alone_keeps_the_event_open(project: Project) -> None:
         ("person", "note", "home/a", "x" * 2001, "longer than"),
     ],
 )
-def test_a_bad_note_is_refused(  # noqa: PLR0913, PLR0917
+def test_a_bad_note_is_refused(  # noqa: PLR0913
     project: Project, author: str, kind: str, target: str, text: str, reason: str
 ) -> None:
     project.propose_option("home", "a", PAGE, "first", view="web:/")

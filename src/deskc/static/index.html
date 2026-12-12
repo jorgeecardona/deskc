@@ -173,7 +173,7 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Text size and margins">Aa</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Text size and margins">Aa</button><button id="ov-compile" hidden title="Run LaTeX on this folder and show the PDF. It runs your TeX installation on files of this repository.">Compile</button><button id="ov-print" hidden>Print / PDF</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
   <div id="ov-body"></div>
@@ -982,6 +982,7 @@ function buildOverlay() {
   document.getElementById("ov-choose").hidden = !isDesign;
   document.getElementById("ov-remove").hidden = isDesign || !!docs.find(x => x.slug === overlay.current && x.read_only);
   document.getElementById("ov-print").hidden = d.slug !== "doc";
+  document.getElementById("ov-compile").hidden = !docs.find(x => x.slug === overlay.current && x.format === "latex");
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
   document.getElementById("ov-compare").hidden = !isDesign;
@@ -1087,6 +1088,12 @@ document.getElementById("ov-look").onclick = () => {
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest("#ov-looks, #ov-look")) document.getElementById("ov-looks").hidden = true;
 }, true);
+document.getElementById("ov-compile").onclick = async () => {
+  const button = document.getElementById("ov-compile");
+  button.disabled = true;
+  await post("/api/tex/compile", { slug: overlay.current, force: true });
+  button.disabled = false;
+};
 document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1&style=${STYLES[look.style]}`, "_blank");
 document.getElementById("ov-remove").onclick = async () => {
   const id = overlay.current, isDoc = overlay.design === "doc";

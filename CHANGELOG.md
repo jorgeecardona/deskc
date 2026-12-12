@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.79]
+
+- A space of `deskc.toml` can read LaTeX files (`include = "*.tex"`): the file shows as the PDF your own TeX installation makes. Nothing compiles until you press Compile once for the repository. The compile runs on a copy, with shell escape off and limits on time and memory, and in a sandbox on Linux with bubblewrap. A change in the folder compiles again by itself.
+
 ## [0.1.78]
 
 - `deskc restart` prints more: the old and the new version, each project with its documents, designs and folder, a mistake in its `deskc.toml`, the projects left out because they were empty, and the paths of the log and the settings file.

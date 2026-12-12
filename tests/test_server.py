@@ -784,3 +784,56 @@ def make_spaces_repo(root: Path) -> None:
         '[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n'
         '[[space]]\nname = "papers"\npath = "papers"\ninclude = "*.pdf"\n'
     )
+
+
+def make_tex_repo(root: Path) -> None:
+    (root / "docs").mkdir()
+    (root / "docs" / "report.tex").write_text(
+        "\\documentclass{article}\\begin{document}Hello\\end{document}\n"
+    )
+    (root / "deskc.toml").write_text('[[space]]\nname = "tex"\npath = "docs"\ninclude = "*.tex"\n')
+
+
+def test_the_state_of_a_latex_file_is_sent_only_with_the_token(
+    hub_client: tuple[Client, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DESKC_STATE", str(tmp_path / "hubstate"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    client, folder = hub_client
+    make_tex_repo(folder)
+    register(client, folder)
+    slug = "tex-report"
+    assert fetch(client, f"/docs/{slug}.tex-status")[0] == 404
+    assert fetch(client, f"/docs/{slug}.tex-status?t=wrong")[0] == 404
+    status, _, data = fetch(client, f"/docs/{slug}.tex-status?t={pdf_token(slug)}")
+    assert status == 200
+    assert json.loads(data)["status"] in ("needs-consent", "missing-engine")
+    assert fetch(client, f"/docs/{slug}.pdf?t={pdf_token(slug)}")[0] == 404  # nothing compiled yet
+    # The state of a markdown file or a PDF is not a thing.
+    assert fetch(client, f"/docs/nope.tex-status?t={pdf_token('nope')}")[0] == 404
+
+
+def test_only_a_page_of_the_board_can_press_compile(
+    hub_client: tuple[Client, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DESKC_STATE", str(tmp_path / "hubstate"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    client, folder = hub_client
+    make_tex_repo(folder)
+    register(client, folder)
+    host = f"shop.localhost:{client.port}"
+    body = {"slug": "tex-report"}
+    assert client.call("POST", "/api/tex/compile", host, body)[0] == 400  # no Origin
+    assert (
+        client.call("POST", "/api/tex/compile", host, body, origin="http://evil.example")[0] == 403
+    )
+    assert not (tmp_path / "hubstate" / "tex-consent.json").exists()
+    status, data = client.call("POST", "/api/tex/compile", host, body, origin=f"http://{host}")
+    assert status == 200
+    assert data["status"] in ("compiling", "missing-engine", "failed", "ready")
+    assert str(folder.resolve()) in (tmp_path / "hubstate" / "tex-consent.json").read_text()
+    # A file that is not LaTeX cannot be compiled.
+    assert (
+        client.call("POST", "/api/tex/compile", host, {"slug": "nope"}, origin=f"http://{host}")[0]
+        == 400
+    )

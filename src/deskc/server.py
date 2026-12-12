@@ -41,6 +41,9 @@ from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
 from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
+from deskc.latex import SUFFIX as TEX_SUFFIX
+from deskc.latex import Compiler, prune_cache
+from deskc.latex import grant as grant_compile
 from deskc.log import LOG
 from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
 from deskc.projects import Registry
@@ -87,6 +90,7 @@ VENDORED_TYPES = {
     ".css": "text/css",
     ".woff2": "font/woff2",
 }
+COMPILER = Compiler()  # the LaTeX compiles of this hub
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
@@ -886,6 +890,10 @@ class Handler(BaseHTTPRequestHandler):
             self._document_page(project, path, printing=printing, style=style)
         elif path.startswith("/docs/") and path.endswith(".pdf"):
             self._send_pdf(project, path.removeprefix("/docs/").removesuffix(".pdf"), token)
+        elif path.startswith("/docs/") and path.endswith(".tex-status"):
+            self._send_tex_status(
+                project, path.removeprefix("/docs/").removesuffix(".tex-status"), token
+            )
         else:
             self._not_found()
 
@@ -933,7 +941,11 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._not_found()
             return
-        if file.suffix != ".pdf" or not file.is_file() or not token_ok(slug, token):
+        if file.suffix == TEX_SUFFIX:  # the PDF a compile made, not the file
+            file = COMPILER.pdf_path(file)
+        elif file.suffix != ".pdf":
+            file = Path()
+        if not file.is_file() or not token_ok(slug, token):
             self._not_found()
             return
         headers = {
@@ -942,6 +954,40 @@ class Handler(BaseHTTPRequestHandler):
             "X-Content-Type-Options": "nosniff",
         }
         self._send(200, file.read_bytes(), "application/pdf", headers)
+
+    def _send_tex_status(self, project: Project, slug: str, token: str) -> None:
+        """The state of the PDF of a LaTeX file, to the page that holds the token of this run."""
+        try:
+            file = project.doc_path(slug)
+        except ValueError:
+            self._not_found()
+            return
+        if file.suffix != TEX_SUFFIX or not file.is_file() or not token_ok(slug, token):
+            self._not_found()
+            return
+        build = COMPILER.state(file, project.root)
+        body = {
+            "status": build.status,
+            "log": build.log,
+            "signature": build.signature,
+            "hasPdf": build.has_pdf,
+            "sandboxed": build.sandboxed,
+        }
+        # A page with no origin of its own reads it, and the token is what lets it.
+        headers = {"Access-Control-Allow-Origin": "*"}
+        self._send(200, json.dumps(body).encode(), "application/json", headers)
+
+    def _tex_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any]:
+        """Compile a LaTeX file: the person pressed Compile. This also agrees for the repository."""
+        project = board.project
+        if self.headers.get("Origin") is None:
+            raise ValueError("not a compile from this board")
+        file = project.doc_path(str(body["slug"]))
+        if file.suffix != TEX_SUFFIX or not file.is_file():
+            raise ValueError("not a LaTeX file")
+        grant_compile(project.root)
+        LOG.info("[%s] person pressed Compile on %s", project.name, file.name)
+        return {"status": COMPILER.state(file, project.root, force=bool(body.get("force"))).status}
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name
@@ -1135,6 +1181,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True, "id": note.id}
         elif self.path == "/api/answer":
             return self._answer_post(board, body)
+        elif self.path == "/api/tex/compile":
+            return self._tex_post(board, body)
         elif self.path == "/api/report":
             self._report_post(board, body)
         elif self.path == "/api/agent":
@@ -1218,6 +1266,7 @@ def serve(port: int, state: Path | None = None) -> None:
     LOG.info("hub %s on %s", __version__, hub.home_url(port))
     dropped = boards.registry.prune()
     boards.dropped = tuple(dropped)
+    prune_cache()
     if dropped:
         LOG.info("dropped projects with no designs or documents: %s", ", ".join(dropped))
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")

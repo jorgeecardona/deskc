@@ -369,7 +369,7 @@ def remove_data(document: str, name: str) -> str:
     return f"removed {name}{_data_check(document)}"
 
 
-def propose_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
+def propose_option(  # noqa: PLR0913 (the tool's arguments)
     design: str,
     option_id: str,
     html: str,
@@ -437,7 +437,7 @@ def list_stories(query: str | None = None) -> dict[str, Any]:
     }
 
 
-def propose_story_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
+def propose_story_option(  # noqa: PLR0913 (the tool's arguments)
     design: str,
     option_id: str,
     story: str,
@@ -463,7 +463,7 @@ def propose_story_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
     return f"wrote option {option_id} of design {design} (story {story})"
 
 
-def propose_url_option(  # noqa: PLR0913, PLR0917 (the tool's arguments)
+def propose_url_option(  # noqa: PLR0913 (the tool's arguments)
     design: str,
     option_id: str,
     url: str,

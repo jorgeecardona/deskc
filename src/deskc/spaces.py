@@ -4,12 +4,12 @@
 [[space]]
 name = "decisions"    # the heading in the list; lowercase letters, digits and dashes
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv or *.xlsx; "**/*.md" reads the folders below
+include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx or *.tex; "**/*.md" reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
 A file of a space is shown and searched, and a person can comment on it. Markdown, Jupyter
-notebooks (``.ipynb``), PDF files and tables (``.csv``, ``.tsv``, ``.xlsx``) are read. The agent cannot change
+notebooks (``.ipynb``), PDF files, tables (``.csv``, ``.tsv``, ``.xlsx``) and LaTeX files (``.tex``) are read. The agent cannot change
 it. The file holds no command: ``on_event`` stays in the user's own file, because a cloned
 repository must not run anything on this computer. Any mistake refuses the whole file.
 """
@@ -24,6 +24,8 @@ from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
+from deskc.latex import is_main
+
 CONFIG_FILE = "deskc.toml"
 MAX_SPACES = 20
 MAX_FILES = 500  # per space
@@ -34,6 +36,7 @@ SIZES = {
     ".csv": 5_000_000,
     ".tsv": 5_000_000,
     ".xlsx": 5_000_000,
+    ".tex": 2_000_000,
 }  # largest file of each kind
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 ORDERS = ("name", "updated")
@@ -193,6 +196,7 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
             for p in islice(folder.glob(space.include), LOOKED_AT)
             if not any(part.startswith(".") for part in p.relative_to(folder).parts)
             and _inside(root, real_root, p)
+            and (p.suffix != ".tex" or is_main(p))  # a chapter is not a document
         ]
         if space.order == "updated":
             files.sort(key=_mtime, reverse=True)

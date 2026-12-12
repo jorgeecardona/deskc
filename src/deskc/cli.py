@@ -75,6 +75,13 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="write .mcp.json in the project folder instead (Claude Code asks before using it)",
     )
+    export = sub.add_parser(
+        "export", help="save a document as a PDF file (needs Chrome, Chromium or Edge)"
+    )
+    export.add_argument("document", help="the slug of the document, or the path of its file")
+    export.add_argument("-o", "--output", help="the PDF file, or a folder (default: <slug>.pdf)")
+    export.add_argument("--paper", choices=("a4", "letter"), default="a4")
+    export.add_argument("--style", choices=("sans", "serif", "editorial"), help="the reading style")
     cat = sub.add_parser(
         "catalog", help="show or set the project's component catalog (a running Storybook)"
     )
@@ -91,6 +98,9 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.command == "catalog":
         _catalog_command(root, args)
+        return
+    if args.command == "export":
+        _export_command(root, args)
         return
     if args.command in ("open", "stop", "restart", "forget"):
         _hub_command(args.command, root, args)
@@ -174,6 +184,23 @@ def restart_report(before: hub.Hub | None, after: hub.Hub, roster: hub.Roster) -
         wake = f"on_event is wrong: {exc}"
     lines += ["", f"log     {hub.log_path()}", f"config  {events.config_path()} ({wake})"]
     return "\n".join(lines) + "\n"
+
+
+def _export_command(root: Path, args: argparse.Namespace) -> None:
+    """Handle ``deskc export``: ask the hub for the PDF and write the file."""
+    from deskc import hub
+    from deskc.export import ExportError, export_path, export_slug
+    from deskc.store import Project
+
+    try:
+        registration = hub.register(root)
+        slug = export_slug(Project(registration.name, root), args.document)
+        data = hub.export_pdf(registration.name, slug, paper=args.paper, style=args.style)
+        target = export_path(slug, args.output)
+        target.write_bytes(data)
+    except (ExportError, ValueError, OSError, TimeoutError) as exc:
+        sys.exit(f"deskc: {exc}")
+    sys.stdout.write(f"{target} ({len(data) // 1024} KB)\n")
 
 
 def _catalog_command(root: Path, args: argparse.Namespace) -> None:

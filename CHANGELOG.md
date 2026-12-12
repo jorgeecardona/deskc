@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.83]
+
+- A document saves as a PDF file: the **Save PDF** button on the board, or `deskc export <document>` in a terminal (`-o` for the file, `--paper a4|letter`, `--style`). It uses the Chrome, Chromium or Edge on the computer, with no window, so it needs nothing new. The file has page numbers, formulas, diagrams and tables as in Print. Spreadsheets give every sheet and a slide deck gives one slide per page. The old **Print / PDF** button is now **Print** and still opens the dialog of your browser.
+
 ## [0.1.82]
 
 - Diagrams (flowcharts, sequences and the rest) use a sans-serif font, a lighter grey outline and wider boxes, so labels take fewer lines and read at the size of the page text.

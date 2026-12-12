@@ -18,7 +18,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -28,6 +28,7 @@ from deskc.log import LOG
 DEFAULT_PORT = 8765
 START_SECONDS = 8.0
 PING_SECONDS = 0.5
+EXPORT_SECONDS = 90.0  # a PDF with a big diagram takes a while
 DETACHED = "DESKC_DETACHED"  # set in the environment of a hub that deskc started itself
 STATE_FILES = ("hub.json", "hub.log", "projects.json")
 
@@ -143,6 +144,32 @@ def call(
     try:
         with urlopen(request, timeout=timeout) as reply:  # noqa: S310
             return json.loads(reply.read())
+    except URLError as exc:
+        raise OSError(str(exc)) from exc
+
+
+def export_pdf(name: str, slug: str, *, paper: str = "a4", style: str | None = None) -> bytes:
+    """Ask the hub for the PDF file of a document of project ``name``.
+
+    Raises ``ValueError`` with the hub's reason, or ``OSError`` if the hub cannot be reached.
+    """
+    running = ensure_hub()
+    host = f"{name}.localhost:{running.port}"
+    body = json.dumps({"slug": slug, "paper": paper, "style": style}).encode()
+    request = Request(
+        f"http://127.0.0.1:{running.port}/api/export",
+        data=body,
+        headers={"Host": host, "Origin": f"http://{host}", "Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=EXPORT_SECONDS) as reply:  # noqa: S310
+            return cast("bytes", reply.read())
+    except HTTPError as exc:
+        try:
+            reason = json.loads(exc.read()).get("error")
+        except ValueError:
+            reason = None
+        raise ValueError(reason or f"the hub answered {exc.code}") from exc
     except URLError as exc:
         raise OSError(str(exc)) from exc
 

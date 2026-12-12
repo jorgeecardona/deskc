@@ -7,13 +7,14 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from deskc.events import config_path
+from deskc.export import find_browser
 from deskc.formulas import KATEX_URL
 from deskc.pdf import pdf_token
 from deskc.projects import Registry
@@ -784,3 +785,129 @@ def make_spaces_repo(root: Path) -> None:
         '[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n'
         '[[space]]\nname = "papers"\npath = "papers"\ninclude = "*.pdf"\n'
     )
+
+
+def post_export(
+    client: Client, body: dict[str, object], *, origin: bool = True
+) -> http.client.HTTPResponse:
+    host = f"shop.localhost:{client.port}"
+    headers = {"Host": host, "Content-Type": "application/json"}
+    if origin:
+        headers["Origin"] = f"http://{host}"
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=10)
+    connection.request("POST", "/api/export", json.dumps(body), headers)
+    return connection.getresponse()
+
+
+def test_the_route_sends_the_file_to_a_page_of_the_board(
+    hub_client: tuple[Client, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_browser: Callable[[str], Path],
+) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text("# Brief\n")
+    register(client, folder)
+    seen = tmp_path / "seen.txt"
+    body = f"open(out, 'wb').write(b'%PDF-1.4 ok'); open({str(seen)!r}, 'w').write(sys.argv[-1])"
+    monkeypatch.setenv("DESKC_BROWSER", str(fake_browser(body)))
+    reply = post_export(client, {"slug": "brief", "paper": "letter", "style": "serif"})
+    assert reply.status == 200
+    assert reply.getheader("Content-Type") == "application/pdf"
+    assert reply.getheader("Content-Disposition") == 'attachment; filename="brief.pdf"'
+    assert reply.read() == b"%PDF-1.4 ok"
+    assert seen.read_text().endswith("/docs/brief.html?print=1&export=1&paper=letter&style=serif")
+
+
+@pytest.mark.parametrize(
+    ("body", "origin", "words"),
+    [
+        ({"slug": "brief"}, False, "not an export from this board"),
+        ({"slug": "nope"}, True, "unknown document"),
+        ({"slug": "../x"}, True, "unknown document"),
+        ({"slug": "brief", "paper": "a0"}, True, "paper must be one of"),
+    ],
+)
+def test_the_route_refuses_what_it_cannot_export(
+    hub_client: tuple[Client, Path],
+    body: dict[str, object],
+    origin: bool,  # noqa: FBT001 (a parametrized value)
+    words: str,
+) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text("# Brief\n")
+    register(client, folder)
+    reply = post_export(client, body, origin=origin)
+    assert reply.status == 400
+    assert words in json.loads(reply.read())["error"]
+
+
+def test_a_pdf_file_is_not_exported_again(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    make_spaces_repo(folder)
+    register(client, folder)
+    reply = post_export(client, {"slug": "papers-flaky-note"})
+    assert reply.status == 400
+    assert "PDF file already" in json.loads(reply.read())["error"]
+
+
+def test_a_failed_export_says_why(
+    hub_client: tuple[Client, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text("# Brief\n")
+    register(client, folder)
+    monkeypatch.setenv("DESKC_BROWSER", str(tmp_path / "missing"))
+    reply = post_export(client, {"slug": "brief"})
+    assert reply.status == 503
+    assert "DESKC_BROWSER" in json.loads(reply.read())["error"]
+
+
+def print_page(client: Client, query: str) -> str:
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
+    connection.request("GET", f"/docs/brief.html?{query}", headers={"Host": "shop.localhost"})
+    return connection.getresponse().read().decode()
+
+
+def test_the_page_that_the_browser_prints_does_not_open_a_dialog(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text("# Brief\n")
+    register(client, folder)
+    exported = print_page(client, "print=1&export=1&paper=letter")
+    assert "@page{size:letter}" in exported
+    assert "print();" not in exported
+    assert "print();" in print_page(client, "print=1")  # the Print button still opens the dialog
+    assert "size:letter" not in print_page(client, "print=1&paper=letter")
+
+
+def test_a_slide_deck_keeps_the_size_of_its_slides(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text(
+        "---\nslides: true\n---\n# One\n\n---\n\n# Two\n"
+    )
+    register(client, folder)
+    deck = print_page(client, "print=1&export=1&paper=a4")
+    assert "@page{size:1280px 720px" in deck
+    assert "@page{size:a4}" not in deck
+
+
+@pytest.mark.skipif(find_browser() is None, reason="no Chrome, Chromium or Edge here")
+def test_a_real_browser_makes_a_pdf_of_a_document(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    (folder / "product" / "docs").mkdir(parents=True)
+    (folder / "product" / "docs" / "brief.md").write_text("# Brief\n\nPrice $x^2 + 1$ today.\n")
+    register(client, folder)
+    reply = post_export(client, {"slug": "brief"})
+    data = reply.read()
+    assert reply.status == 200
+    assert data.startswith(b"%PDF")
+    assert b"/Type /Page" in data

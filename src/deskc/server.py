@@ -15,6 +15,7 @@ Run: ``deskc serve``. The hub listens on ``127.0.0.1:8765``. Each project has it
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import os
@@ -39,6 +40,7 @@ from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
+from deskc.export import PAPERS, ExportError, page_url, to_pdf
 from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.log import LOG
@@ -88,6 +90,7 @@ VENDORED_TYPES = {
     ".woff2": "font/woff2",
 }
 PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
+SLIDE_PAGE = "@page{size:1280px 720px"  # a slide deck prints at the size of its slides
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
@@ -858,9 +861,10 @@ class Handler(BaseHTTPRequestHandler):
                 printing=query.get("print") == ["1"],
                 style=style if style in READER_STYLES else None,
                 token=query.get("t", [""])[0],
+                paper=query.get("paper", [""])[0] if query.get("export") == ["1"] else None,
             )
 
-    def _board_page(
+    def _board_page(  # noqa: PLR0913 (the page and how it is shown)
         self,
         project: Project,
         path: str,
@@ -868,8 +872,12 @@ class Handler(BaseHTTPRequestHandler):
         printing: bool,
         style: str | None = None,
         token: str = "",
+        paper: str | None = None,
     ) -> None:
-        """An option or document as a page, a design's stylesheet, or a document's picture."""
+        """An option or document as a page, a design's stylesheet, or a document's picture.
+
+        ``paper`` is set when a browser makes the PDF file: the page prints at once, on that paper.
+        """
         if path.startswith("/docs/assets/"):
             self._send_asset(project, path.removeprefix("/docs/assets/"))
         elif path.startswith("/files/"):
@@ -883,14 +891,20 @@ class Handler(BaseHTTPRequestHandler):
                 page = with_page_bridge(with_report(source, version_of(source)))
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
-            self._document_page(project, path, printing=printing, style=style)
+            self._document_page(project, path, printing=printing, style=style, paper=paper)
         elif path.startswith("/docs/") and path.endswith(".pdf"):
             self._send_pdf(project, path.removeprefix("/docs/").removesuffix(".pdf"), token)
         else:
             self._not_found()
 
     def _document_page(
-        self, project: Project, path: str, *, printing: bool, style: str | None
+        self,
+        project: Project,
+        path: str,
+        *,
+        printing: bool,
+        style: str | None,
+        paper: str | None = None,
     ) -> None:
         """A document as the page the board shows, or the page that prints."""
         try:
@@ -904,11 +918,14 @@ class Handler(BaseHTTPRequestHandler):
             if printing:
                 # The browser prints the title where it would print the address.
                 page = with_title(page, load_document(project.doc_path(slug)).title)
-                # Diagrams are drawn first.
-                page += (
-                    "<script>addEventListener('load', async () => "
-                    "{ await window.deskcReady; print(); });</script>"
-                )
+                if paper is None:
+                    # Diagrams are drawn first.
+                    page += (
+                        "<script>addEventListener('load', async () => "
+                        "{ await window.deskcReady; print(); });</script>"
+                    )
+                elif paper in PAPERS and SLIDE_PAGE not in page:  # a slide deck sets its own size
+                    page += f"<style>@page{{size:{paper}}}</style>"
             else:
                 page += changes_script(project, slug, page)
                 page += "<script>window.deskcDocument = true;</script>"
@@ -1053,6 +1070,9 @@ class Handler(BaseHTTPRequestHandler):
         if board is not None and urlsplit(self.path).path == "/api/shot":
             self._shot_post(board)
             return
+        if board is not None and urlsplit(self.path).path == "/api/export":
+            self._export_post(board)
+            return
         data = self._json_body()
         if data is None:
             return
@@ -1066,6 +1086,41 @@ class Handler(BaseHTTPRequestHandler):
             self._not_found()
         else:
             self._json(200, result)
+
+    def _export_post(self, board: ProjectBoard) -> None:
+        """Answer with the PDF file of a document. Only a page of this board may ask."""
+        body = self._json_body()
+        if body is None:
+            return
+        project = board.project
+        slug, style, paper = body.get("slug"), body.get("style"), body.get("paper", "a4")
+        file = None
+        if isinstance(slug, str):
+            with contextlib.suppress(ValueError):
+                file = project.doc_path(slug)
+        problem = None
+        if self.headers.get("Origin") is None:
+            problem = "not an export from this board"
+        elif not isinstance(slug, str) or file is None or not file.is_file():
+            problem = "unknown document"
+        elif paper not in PAPERS:
+            problem = f"paper must be one of {', '.join(PAPERS)}"
+        elif file.suffix == ".pdf":
+            problem = "this document is a PDF file already"
+        if problem or not isinstance(slug, str) or not isinstance(paper, str):
+            self._json(400, {"error": problem})
+            return
+        base = f"http://{self.headers.get('Host')}"
+        reader = style if isinstance(style, str) and style in READER_STYLES else None
+        try:
+            data = to_pdf(page_url(base, slug, paper=paper, style=reader))
+        except ExportError as exc:
+            LOG.warning("[%s] export of %s failed: %s", project.name, slug, exc)
+            self._json(503, {"error": str(exc)})
+            return
+        LOG.info("[%s] saved %s as a PDF (%d KB)", project.name, slug, len(data) // 1024)
+        disposition = f'attachment; filename="{slug}.pdf"'
+        self._send(200, data, "application/pdf", {"Content-Disposition": disposition})
 
     def _hub_post(self, body: dict[str, Any]) -> dict[str, Any] | None:
         boards = self.server.boards

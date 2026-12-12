@@ -57,3 +57,58 @@ def test_katex_ships_with_its_fonts() -> None:
 
 def test_the_agent_is_told_how_to_write_math() -> None:
     assert "$x^2$" in mcp_server.INSTRUCTIONS
+
+
+def test_a_formula_written_with_backslash_brackets_is_drawn_like_one_with_dollars() -> None:
+    page = markdown_html("Inline \\(x_i^2\\) and \\(\\alpha\\).\n\n\\[\n\\sum_i i\n\\]\n")
+    assert page.count('<span class="math inline">') == 2
+    assert 'class="math inline">x_i^2<' in page
+    assert '<div class="math block">\n\\sum_i i\n</div>' in page
+
+
+def test_a_formula_with_brackets_on_one_line_is_a_block_and_inside_a_line_stays_in_it() -> None:
+    assert '<div class="math block">' in markdown_html("\\[ a = b \\]\n")
+    inside = markdown_html("See \\[ a = b \\] here.\n")
+    assert '<span class="math inline display">a = b</span>' in inside
+
+
+def test_dollars_twice_inside_a_line_is_a_formula_in_the_line_with_the_big_forms() -> None:
+    page = markdown_html("Here $$\\sum_{i} i$$ is the sum.\n")
+    assert '<span class="math inline display">\\sum_{i} i</span>' in page
+    assert "<div" not in page  # a block inside a paragraph would split it
+
+
+def test_an_environment_of_amsmath_is_a_block_with_no_dollars() -> None:
+    page = markdown_html("Before.\n\n\\begin{align}\na &= b \\\\\nc &= d\n\\end{align}\n\nAfter.\n")
+    assert '<div class="math amsmath">' in page
+    assert "a &amp;= b" in page
+    assert has_math(page)
+
+
+def test_code_keeps_its_backslash_brackets() -> None:
+    page = markdown_html("Use `\\(x\\)` in text.\n\n```latex\n\\[ y \\]\n\\(z\\)\n```\n")
+    assert "<code>\\(x\\)</code>" in page
+    assert "\\[ y \\]" in page
+    assert 'class="math' not in page
+
+
+def test_money_and_escaped_brackets_stay_text() -> None:
+    page = markdown_html("It costs $5 and $10, and \\\\(text\\\\).\n")
+    assert 'class="math' not in page
+
+
+def test_no_line_is_added_or_lost_by_the_brackets() -> None:
+    from deskc.render import markdown_headings
+
+    text = "# One\n\n\\[\nx\n\\]\n\n## Two\n"
+    assert [(level, words, line) for level, words, line in markdown_headings(text)] == [
+        (1, "One", 0),
+        (2, "Two", 6),
+    ]
+    assert markdown_html(text).count("<h") == 2
+
+
+def test_the_script_draws_a_formula_in_a_line_with_the_big_forms() -> None:
+    from deskc.formulas import MATH_RUNNER
+
+    assert '"\\\\displaystyle "' in MATH_RUNNER  # one backslash in the script's text

@@ -173,8 +173,10 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 
 - Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
 - A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
-- Math is LaTeX between dollar signs: `$x^2$` in a line, and `$$` on its own lines for a block. KaTeX
-  ships with deskc, so it works offline. No space just inside the `$`. `$5 and $10` stays text.
+- Math is LaTeX: `$x^2$` or `\(x^2\)` in a line, and `$$` or `\[` `\]` on their own lines for a
+  block. A `\begin{align}` environment on its own lines is a block too. `$$x$$` inside a line stays
+  in the line and uses the big forms (sums with limits above and below). Code is never read as
+  math. KaTeX ships with deskc, so it works offline. No space just inside the `$`. `$5 and $10` stays text.
   Write `\$` for a dollar sign next to a formula. In a table cell write `\lvert` for `|`. In HTML
   use `<span class="math inline">` or `<div class="math block">`. A formula that does not parse
   is shown in red, and the agent is told.

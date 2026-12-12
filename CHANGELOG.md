@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.80]
+
+- Math reads the other ways LaTeX writers put it: `\(x\)` in a line, `\[ ... \]` as a block, `\begin{align}` environments on their own lines, and `$$x$$` inside a line. Code is left alone.
+- The lint step no longer fails on the new ruff rule for functions with many positional arguments.
+
 ## [0.1.79]
 
 - A space of `deskc.toml` can read LaTeX files (`include = "*.tex"`): the file shows as the PDF your own TeX installation makes. Nothing compiles until you press Compile once for the repository. The compile runs on a copy, with shell escape off and limits on time and memory, and in a sandbox on Linux with bubblewrap. A change in the folder compiles again by itself.

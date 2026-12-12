@@ -14,6 +14,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
+from mdit_py_plugins.amsmath import amsmath_plugin
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.gfm import gfm_plugin
 
@@ -344,9 +346,19 @@ _MARKDOWN = (
         allow_digits=False,
         allow_labels=False,
         allow_blank_lines=False,
-        double_inline=False,
+        double_inline=True,  # "$$x$$" inside a line is a formula, not two dollar signs
     )
+    .use(amsmath_plugin)
 )
+
+
+def _double_inline(self: object, tokens: Sequence[Token], idx: int, *rest: object) -> str:
+    """``$$x$$`` inside a line: a formula that stays in the line, drawn in its big form."""
+    del self, rest
+    return f'<span class="math inline display">{html.escape(tokens[idx].content.strip())}</span>'
+
+
+_MARKDOWN.add_render_rule("math_inline_double", _double_inline)
 
 
 # A paragraph "Table: words" right above a table is its caption. A paragraph "Figure: words"
@@ -369,10 +381,36 @@ def captions(page: str) -> str:
     return _FIGURE_CAPTION.sub(figure, page)
 
 
+_CODE = re.compile(
+    r"(?ms)^ {0,3}(?P<fence>`{3,}|~{3,}).*?^ {0,3}(?P=fence)[ \t]*$|(?P<tick>`+)(?!`)[^\n]+?(?<!`)(?P=tick)(?!`)"
+)
+_BRACKET_BLOCK = re.compile(r"(?ms)^[ \t]*\\\[(?P<body>(?:(?!\n[ \t]*\n).)*?)\\\][ \t]*$")
+_BRACKET_INLINE = re.compile(r"(?s)(?<!\\)\\\[(?P<body>(?:(?!\n[ \t]*\n).)+?)(?<!\\)\\\]")
+_PAREN = re.compile(r"(?s)(?<!\\)\\\((?P<body>(?:(?!\n[ \t]*\n).)+?)(?<!\\)\\\)")
+
+
+def _latex_delimiters(text: str) -> str:
+    r"""``\(x\)`` and ``\[x\]`` as ``$x$`` and ``$$x$$``, outside code. No line is added or lost."""
+
+    def convert(piece: str) -> str:
+        piece = _BRACKET_BLOCK.sub(lambda m: f"$${m['body']}$$", piece)
+        piece = _BRACKET_INLINE.sub(lambda m: f"$${m['body'].strip()}$$", piece)
+        return _PAREN.sub(lambda m: m[0] if "$" in m["body"] else f"${m['body'].strip()}$", piece)
+
+    out: list[str] = []
+    last = 0
+    for found in _CODE.finditer(text):
+        out.append(convert(text[last : found.start()]))
+        out.append(found.group())
+        last = found.end()
+    out.append(convert(text[last:]))
+    return "".join(out)
+
+
 def markdown_html(text: str, part: str = "") -> str:
     """Markdown as HTML. ``part`` keeps footnote ids apart when a page is rendered in pieces."""
     env: dict[str, str] = {"docId": part} if part else {}
-    return captions(_MARKDOWN.render(text, env))
+    return captions(_MARKDOWN.render(_latex_delimiters(text), env))
 
 
 def markdown_headings(text: str) -> list[tuple[int, str, int]]:

@@ -96,6 +96,9 @@ ignore = [
     "TC001",
     "TC002",
     "TC003",
+    # Ruff 0.17 made it stable. Functions that take many arguments already say so with a PLR0913
+    # noqa, and call them by keyword.
+    "PLR0917",
 ]
 
 [tool.ruff.lint.pydocstyle]

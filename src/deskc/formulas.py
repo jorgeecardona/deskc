@@ -29,14 +29,14 @@ KATEX_FILES = {
 MATH_RUNNER = f"""<link rel="stylesheet" href="{KATEX_URL}/katex.min.css">
 <script src="{KATEX_URL}/katex.min.js"></script>
 <style>
-.math.block{{display:block;margin:1em 0;overflow-x:auto;overflow-y:hidden;max-width:100%}}
-.math.block .katex-display{{margin:0}}
+.math.block,.math.amsmath{{display:block;margin:1em 0;overflow-x:auto;overflow-y:hidden;max-width:100%}}
+.math.block .katex-display,.math.amsmath .katex-display{{margin:0}}
 .math[data-deskc-broken]{{font:13px/1.4 ui-monospace,monospace;color:#b3261e;background:#fdf1f0;
   white-space:pre-wrap;text-align:left}}
 .math.block[data-deskc-broken]{{padding:10px}}
 .math.block[data-deskc-broken]::before{{content:"Math error: " attr(data-deskc-broken);display:block;
   font:13px/1.4 system-ui;margin-bottom:6px}}
-@media print{{.math.block{{overflow:visible}}}}
+@media print{{.math.block,.math.amsmath{{overflow:visible}}}}
 </style>
 <script>
 window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
@@ -44,8 +44,11 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
   for (const el of document.querySelectorAll(".math")) {{
     if (el.querySelector(".katex")) continue;
     const source = el.textContent.trim();
+    // A block and an amsmath environment are on lines of their own. "$$x$$" inside a line stays in
+    // the line, with the big forms of a block (sums with limits above and below).
+    const display = el.classList.contains("block") || el.classList.contains("amsmath");
     try {{
-      katex.render(source, el, {{ displayMode: el.classList.contains("block"), throwOnError: true,
+      katex.render(el.classList.contains("display") ? "\\\\displaystyle " + source : source, el, {{ displayMode: display, throwOnError: true,
         trust: false, maxSize: 50, maxExpand: 1000, output: "htmlAndMathml" }});
     }} catch (error) {{
       el.textContent = source;

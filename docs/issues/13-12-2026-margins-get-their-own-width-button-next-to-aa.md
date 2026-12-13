@@ -21,6 +21,12 @@ button name says nothing about margins, and "Auto" does not say what it does. Th
 - Obsidian has one setting, "Readable line length" ([Settings](https://obsidian.md/help/settings)).
   People ask for a slider, and community plugins add one, so one on/off switch is not enough for some.
 
+## Decided (2026-12-13, Jorge)
+
+Option A of the board design `width-menu`: a separate Width button. Two options were rejected: B
+(a Full width switch inside the `Aa` box, Notion style) has no Narrow or Wide, and C (a slider)
+costs more to build and test for little gain.
+
 ## Done
 
 1. A new button `Width` next to `Aa`, before `Save PDF`. Its label shows the current value, for

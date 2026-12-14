@@ -1,6 +1,6 @@
 ---
 title: "Add a help tool to the MCP so an agent can read the docs"
-status: open
+status: done
 area: core
 filed: 2026-12-13
 scope: S
@@ -49,3 +49,19 @@ Verified by a test that calls the tool through the MCP `tools/call` path, and ch
 
 - No search over the docs. A topic list is enough for the size of the docs.
 - No second copy of the docs as a Python string.
+
+## Result (2026-12-14)
+
+Done: `src/deskc/help.py` and the `help` tool in `src/deskc/mcp_server.py`. Tests are in
+`tests/test_help.py` (they call the tool over the MCP `tools/call` path).
+
+- The only copy of the docs is `README.md` (`docs/index.md` pulls it in). A topic is a heading of
+  the README and its sections below. `TOPICS` in `help.py` maps a topic name to a heading, and a
+  test fails if a heading is renamed in the README.
+- The Math paragraph was a bullet under Documents. It is now the section `### Math`, so it has a
+  topic of its own.
+- Open question 1: the wheel did not carry the README. `pyproject.toml` now force-includes it as
+  `deskc/README.md`. Checked: a wheel built here, installed in a new virtualenv, lists the topics
+  and `spaces` mentions `*.ipynb`. In a repository checkout the tool reads `README.md` at the root.
+- Open question 2: the server `instructions` start with a line that tells the agent to call `help`
+  first and names `spaces`.

@@ -22,6 +22,7 @@ from typing import Any, TextIO, cast
 from deskc import __version__, catalog, hub, pages
 from deskc.asks import ask_errors
 from deskc.data import data_files, data_stamp
+from deskc.help import topic_list, topic_text
 from deskc.links import broken_links
 from deskc.log import LOG
 from deskc.projects import slugify
@@ -32,6 +33,9 @@ from deskc.tables import table_errors
 
 INSTRUCTIONS = """\
 A shared board of design options and documents. People watch it live in a browser.
+- Call help first to see what deskc can do: documents, math, tables, react, slides, and the
+  notebooks, PDF files and tables of a deskc.toml space. help("spaces") says how a folder of the
+  repository shows on the board.
 - Propose design options as complete HTML pages (inline CSS, no external files). Give each
   option a short note that says what is different from the others.
 - Something to read or look at, with nothing to choose (a report, a chart, an explanation), is a
@@ -214,6 +218,11 @@ def get_choices() -> list[dict[str, Any]]:
         {"design": d.slug, "chosen": d.chosen, "states": {o.id: o.state for o in d.options}}
         for d in SESSION.project.load_designs()
     ]
+
+
+def help_text(topic: str | None = None) -> str:
+    """The docs of deskc: the list of topics, or the text of one topic."""
+    return topic_text(topic) if topic else topic_list()
 
 
 def read_document(slug: str, section: str | None = None) -> str:
@@ -555,6 +564,17 @@ def point_at(target: str, note: str) -> str:
 TOOLS: dict[str, Tool] = {
     t.name: t
     for t in (
+        Tool(
+            "help",
+            "What deskc can do, from its README. With no topic: the list of topics, one line "
+            "each. With a topic (documents, math, react, tables, slides, spaces, feedback, ...): "
+            "its text. Read it before you write a document, or when a person asks for a kind of "
+            "file (a notebook, a PDF, a table) that deskc may already show.",
+            {"topic": _STR},
+            (),
+            help_text,
+            read_only=True,
+        ),
         Tool(
             "list_artifacts",
             "The designs (with their options) and the documents on the board.",

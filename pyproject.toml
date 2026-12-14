@@ -52,6 +52,10 @@ path = "src/deskc/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/deskc"]
 
+[tool.hatch.build.targets.wheel.force-include]
+# The help tool reads the README, so the wheel carries a copy of it inside the package.
+"README.md" = "deskc/README.md"
+
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
 

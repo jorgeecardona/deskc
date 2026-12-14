@@ -173,13 +173,6 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 
 - Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
 - A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
-- Math is LaTeX: `$x^2$` or `\(x^2\)` in a line, and `$$` or `\[` `\]` on their own lines for a
-  block. A `\begin{align}` environment on its own lines is a block too. `$$x$$` inside a line stays
-  in the line and uses the big forms (sums with limits above and below). Code is never read as
-  math. KaTeX ships with deskc, so it works offline. No space just inside the `$`. `$5 and $10` stays text.
-  Write `\$` for a dollar sign next to a formula. In a table cell write `\lvert` for `|`. In HTML
-  use `<span class="math inline">` or `<div class="math block">`. A formula that does not parse
-  is shown in red, and the agent is told.
 - A code block with a language (```python) is coloured and has a **Copy** button in the full-size
   view. highlight.js ships with deskc, so it works offline. In HTML use
   `<pre><code class="language-python">`.
@@ -215,6 +208,16 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   is shown at the bottom, and you choose to open it. The agent is told about a link to a document
   or a heading that is not there.
 - **Save PDF** makes a PDF file of it on A4 (Letter in a US browser) with page numbers, and downloads it. It needs Chrome, Chromium or Edge on this computer. **Print** opens the print dialog of your browser instead. **Remove** moves its file to `product/docs/.trash/`.
+
+### Math
+
+Write math as LaTeX: `$x^2$` or `\(x^2\)` in a line, and `$$` or `\[` `\]` on their own lines for a
+block. A `\begin{align}` environment on its own lines is a block too. `$$x$$` inside a line stays
+in the line and uses the big forms (sums with limits above and below). Code is never read as
+math. KaTeX ships with deskc, so it works offline. No space just inside the `$`. `$5 and $10` stays text.
+Write `\$` for a dollar sign next to a formula. In a table cell write `\lvert` for `|`. In HTML
+use `<span class="math inline">` or `<div class="math block">`. A formula that does not parse
+is shown in red, and the agent is told.
 
 ### Save a document as a PDF file
 
@@ -420,6 +423,9 @@ The command gets one event as JSON on stdin:
 
 ## Agent tools
 
+- `help`: what deskc can do. With no topic it lists the topics. With a topic (`documents`, `math`,
+  `react`, `tables`, `slides`, `spaces`, `feedback`, ...) it returns that section of this README.
+  Call it first.
 - `list_artifacts`: the designs, their options and the documents.
 - `get_choices`: what a person chose, and the state of every option.
 - `propose_option`: add or replace one option as a full HTML page. Pass `width` (320 to 2560, for

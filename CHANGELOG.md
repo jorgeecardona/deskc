@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The MCP has a `help` tool. An agent calls it to read what deskc can do: with no topic it lists the topics, with a topic (`documents`, `math`, `react`, `tables`, `slides`, `spaces`, `feedback`, ...) it returns that section of the README. `spaces` says how notebooks, PDF files and tables of a `deskc.toml` show on the board. The wheel carries a copy of the README for it, and the server instructions tell the agent to call `help` first.
 - A document has a **Width** button next to **Aa**. It shows the current page width (`Width: Wide`) and opens a menu: Document, Narrow, Normal, Wide, Full, each with a small drawing of the page. Document is the width the author set (it was called Auto). **Aa** keeps only Style and Text. The menu works with the keyboard (arrows, Enter, Escape). On a narrow screen it says which widths have no effect. The choice already made is kept.
 - Each notebook cell is its own card, so cells are clearly apart. In a code cell the code is on a grey band and the result is below it, behind a line. A text cell shows its rendered markdown, with a **Markdown** button that switches to the source and back. A table output (pandas) is a clean grid with a grey header row.
 - A notebook looks like JupyterLab, read only. Code is in a box with an `In [n]:` prompt and a result has an `Out [n]:` prompt. An error has a pale red background. A table output (pandas) is drawn at the height of its content, with right-aligned numbers and thin row lines.

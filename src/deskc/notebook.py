@@ -1,7 +1,8 @@
 """A Jupyter notebook (``.ipynb``) as a page to read.
 
 The page shows the text cells, the code with its colours, and what each cell printed or drew,
-as it was saved. Nothing runs. An HTML output is shown in a frame that runs no script.
+as it was saved, laid out as in JupyterLab. Nothing runs. An HTML output is shown in a frame
+that runs no script.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import secrets
 from typing import Any, cast
 
 from deskc.render import markdown_html
@@ -20,19 +22,56 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 IMAGES = ("image/png", "image/jpeg", "image/svg+xml")
 
 NOTEBOOK_STYLE = """<style>
+html{--nb-in:#307fc1; --nb-out:#d84315; --nb-box:#f5f5f5; --nb-edge:#cfcfcf; --nb-err:#fdecea;
+  --nb-gutter:6.4em}
 .nb-cell{margin:1.4em 0}
-.nb-in{display:grid;grid-template-columns:3.6em 1fr;column-gap:.6em;align-items:start}
-.nb-in pre{margin:0}
-.nb-label{font:.72em/1.9 var(--sans);color:var(--mute);text-align:right;letter-spacing:.04em;
-  text-transform:uppercase;white-space:nowrap}
-.nb-out{margin:.5em 0 0 4.2em}
-.nb-out pre{border:0;padding:0;margin:0;font-size:.8em;white-space:pre-wrap;overflow-wrap:anywhere}
-.nb-out pre.err{color:#9b2c1f}
-.nb-out img{max-width:100%;height:auto}
-.nb-out iframe{width:100%;height:200px;border:1px solid var(--line);background:#fff;resize:vertical}
+.nb-row{display:grid;grid-template-columns:var(--nb-gutter) minmax(0,1fr);column-gap:.5em;
+  align-items:start}
+.nb-prompt{font:.72em/2.1 var(--mono);text-align:right;white-space:nowrap;color:var(--nb-in)}
+.nb-prompt.out{color:var(--nb-out)}
+.nb-box{background:var(--nb-box);border:1px solid var(--nb-edge);border-radius:2px;
+  padding:.35em .7em;overflow:auto}
+.nb-box pre{margin:0;padding:0;border:0;background:none;min-height:30px}
+.nb-row.out{margin-top:.5em}
+.nb-body{min-width:0;overflow:auto}
+.nb-body pre{border:0;padding:0;margin:0;font-size:.8em;white-space:pre-wrap;
+  overflow-wrap:anywhere}
+.nb-body pre.err{background:var(--nb-err);padding:.5em .7em;color:#000}
+.nb-body img{max-width:100%;height:auto}
+.nb-body iframe{display:block;width:100%;height:3em;border:0;background:none}
 .nb-md{margin:1.2em 0}
-@media (max-width:640px){.nb-in{grid-template-columns:1fr}.nb-label{text-align:left}.nb-out{margin-left:0}}
-</style>"""
+@media (max-width:640px){
+  .nb-row{grid-template-columns:minmax(0,1fr);row-gap:.1em}
+  .nb-prompt{text-align:left;line-height:1.6}
+}
+</style>
+<script>
+addEventListener("message",function(e){
+  var h=e.data&&e.data.nbHeight;
+  if(typeof h!=="number")return;
+  document.querySelectorAll("iframe.nb-frame").forEach(function(f){
+    if(f.contentWindow===e.source)f.style.height=Math.min(Math.ceil(h),4000)+"px";
+  });
+});
+</script>"""
+
+# The base style of an HTML output: a pandas table as JupyterLab draws it.
+FRAME_STYLE = (
+    "<style>body{margin:0;font:13px/1.4 Inter,system-ui,sans-serif;color:#000;overflow:auto}"
+    "table{border:none;border-collapse:collapse;border-spacing:0;font-size:13px;table-layout:fixed}"
+    "thead{border-bottom:1px solid #000;vertical-align:bottom}"
+    "tr,th,td{text-align:right;vertical-align:middle;padding:.5em;line-height:normal;"
+    "white-space:normal;max-width:none;border:none}"
+    "th{font-weight:bold}tbody tr:nth-child(odd){background:#f5f5f5}"
+    "tbody tr:hover{background:rgba(66,165,245,.2)}</style>"
+)
+
+# Runs in the frame, and only this script: the frame's policy allows one script, by its nonce.
+FRAME_SCRIPT = (
+    "<script nonce=\"{nonce}\">"
+    "function s(){{parent.postMessage({{nbHeight:document.documentElement.scrollHeight}},\"*\")}}"
+    "addEventListener(\"load\",s);new ResizeObserver(s).observe(document.body)</script>"
+)
 
 
 def _text(value: object) -> str:
@@ -64,27 +103,39 @@ def _drawn(bundle: dict[str, Any]) -> str:
         if mime in bundle and (shown := _image(mime, bundle[mime])):
             return shown
     if "text/html" in bundle:
-        # A frame with no permissions: a table of a data frame shows, a script does not run.
-        page = html.escape(_cut(_text(bundle["text/html"])), quote=True)
-        return f'<iframe sandbox="" loading="lazy" srcdoc="{page}"></iframe>'
+        # A table of a data frame shows, a script of the notebook does not run: the frame has no
+        # origin, and its policy allows only the one script that sends the page its height.
+        nonce = secrets.token_hex(16)
+        policy = (
+            f"<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'nonce-{nonce}';"
+            " object-src 'none'; base-uri 'none'; form-action 'none'\">"
+        )
+        body = _cut(_text(bundle["text/html"]))
+        page = html.escape(
+            policy + FRAME_STYLE + body + FRAME_SCRIPT.format(nonce=nonce), quote=True
+        )
+        return f'<iframe class="nb-frame" sandbox="allow-scripts" srcdoc="{page}"></iframe>'
     if "text/markdown" in bundle:
         return markdown_html(_text(bundle["text/markdown"]))
     return _pre(_text(bundle["text/plain"])) if "text/plain" in bundle else ""
 
 
-def _output(raw: object) -> str:
-    """The HTML of one output of a code cell."""
+def _output(raw: object) -> tuple[str, str]:
+    """The HTML of one output of a code cell, and its ``Out [n]:`` prompt ("" if it has none)."""
     if not isinstance(raw, dict):
-        return ""
+        return "", ""
     out = cast("dict[str, Any]", raw)
     kind = out.get("output_type")
     if kind == "stream":
-        return _pre(_text(out.get("text")), "err" if out.get("name") == "stderr" else "")
+        return _pre(_text(out.get("text")), "err" if out.get("name") == "stderr" else ""), ""
     if kind == "error":
         trace = "\n".join(str(line) for line in cast("list[Any]", out.get("traceback") or []))
-        return _pre(trace or f"{out.get('ename', '')}: {out.get('evalue', '')}", "err")
+        return _pre(trace or f"{out.get('ename', '')}: {out.get('evalue', '')}", "err"), ""
     data = out.get("data")
-    return _drawn(cast("dict[str, Any]", data)) if isinstance(data, dict) else ""
+    body = _drawn(cast("dict[str, Any]", data)) if isinstance(data, dict) else ""
+    count = out.get("execution_count")
+    prompt = f"Out [{count}]:" if kind == "execute_result" and isinstance(count, int) else ""
+    return body, prompt
 
 
 def _language(book: dict[str, Any]) -> str:
@@ -107,19 +158,21 @@ def _cell(raw: object, language: str) -> str:
     if cell.get("cell_type") != "code":
         return ""
     count = cell.get("execution_count")
-    label = f"In [{count}]" if isinstance(count, int) else "In"
-    code = (
-        f'<div class="nb-in"><span class="nb-label">{label}</span>'
-        f'<pre><code class="language-{language}">{html.escape(source)}</code></pre></div>'
+    prompt = f"In [{count if isinstance(count, int) else ' '}]:"
+    rows = (
+        f'<div class="nb-row"><span class="nb-prompt">{prompt}</span><div class="nb-box">'
+        f'<pre><code class="language-{language}">{html.escape(source)}</code></pre></div></div>'
         if source.strip()
         else ""
     )
-    outputs = "".join(_output(o) for o in cast("list[object]", cell.get("outputs") or []))
-    return (
-        f'<div class="nb-cell">{code}<div class="nb-out">{outputs}</div></div>'
-        if outputs
-        else (f'<div class="nb-cell">{code}</div>' if code else "")
-    )
+    for raw_out in cast("list[object]", cell.get("outputs") or []):
+        body, out_prompt = _output(raw_out)
+        if body:
+            rows += (
+                f'<div class="nb-row out"><span class="nb-prompt out">{out_prompt}</span>'
+                f'<div class="nb-body">{body}</div></div>'
+            )
+    return f'<div class="nb-cell">{rows}</div>' if rows else ""
 
 
 def load_notebook(text: str) -> dict[str, Any]:

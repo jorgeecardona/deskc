@@ -1,6 +1,6 @@
 ---
 title: "Notebook page should look like a Jupyter notebook (read only)"
-status: open
+status: done
 area: core
 filed: 2026-12-13
 scope: S
@@ -52,3 +52,17 @@ is at `/tmp/claude-1000/s/938585713367/scratchpad/nbdemo/notebooks/sales.ipynb` 
 - No kernel, no run button, no editing, no widgets. Read only.
 - No change to what a notebook shows. Scripts in an HTML output stay blocked.
 - No setting to choose a look. One look for all notebooks.
+
+## Result (2026-12-14)
+
+Done in `src/deskc/notebook.py`. Screenshots of `tests/demo_notebook/` are in `product/shots/`:
+`notebook-before-*` (1280 px and 390 px, sans) and `notebook-after-*` (each at 1280 px and 390 px,
+in sans, serif and editorial).
+
+- The HTML frame fits its content. A page without an origin cannot read the height of a frame
+  from the same origin, so the frame has `sandbox="allow-scripts"` and a Content-Security-Policy
+  that allows one script, found by its nonce. That script only sends the height to the page. A
+  script of the notebook has no nonce and does not run.
+- Dark mode (point 7): deskc has no dark mode yet, so there is nothing to keep. The notebook
+  colors are CSS variables on `html` (`--nb-in`, `--nb-out`, `--nb-box`, `--nb-edge`, `--nb-err`),
+  so a dark theme sets them in one place.

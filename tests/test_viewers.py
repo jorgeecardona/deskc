@@ -47,6 +47,34 @@ def test_a_notebook_shows_text_code_and_outputs() -> None:
     assert "done" in page
 
 
+def test_a_result_has_an_out_prompt_and_printed_text_has_none() -> None:
+    result = {"output_type": "execute_result", "execution_count": 3, "data": {"text/plain": "45"}}
+    printed = {"output_type": "stream", "name": "stdout", "text": "hi\n"}
+    page = notebook_html(book(code("a", result), code("b", printed)))
+    assert page.count("Out [3]:") == 1
+    assert page.count('<span class="nb-prompt out"></span>') == 1
+
+
+def test_a_cell_that_never_ran_has_an_empty_prompt() -> None:
+    cell = {**code("x = 1"), "execution_count": None}
+    assert "In [ ]:" in notebook_html(book(cell))
+
+
+def test_an_error_and_stderr_share_the_pale_red_box() -> None:
+    err = {"output_type": "error", "ename": "E", "evalue": "v", "traceback": []}
+    warn = {"output_type": "stream", "name": "stderr", "text": "careful"}
+    assert notebook_html(book(code("a", err, warn))).count('<pre class="err">') == 2
+
+
+def test_the_demo_notebook_has_one_cell_of_each_kind() -> None:
+    raw = (Path(__file__).parent / "demo_notebook/notebooks/sales.ipynb").read_text()
+    page = notebook_html(raw)
+    assert "Out [1]:" in page
+    assert page.count('<iframe class="nb-frame"') == 1
+    assert page.count('<img alt="output"') == 1
+    assert 'class="err"' in page
+
+
 def test_the_title_of_a_notebook_is_its_first_heading() -> None:
     assert notebook_title(book(text("intro"), text("# The title\n"))) == "The title"
     assert notebook_title(book(code("1"))) is None
@@ -59,9 +87,12 @@ def test_an_html_output_never_runs_a_script() -> None:
         "data": {"text/html": "<table></table><script>alert(1)</script>"},
     }
     page = notebook_html(book(code("df", out)))
-    assert '<iframe sandbox="" loading="lazy" srcdoc="' in page
+    assert '<iframe class="nb-frame" sandbox="allow-scripts" srcdoc="' in page
     assert "<script>alert" not in page
     assert "&lt;script&gt;alert(1)" in page
+    assert "Content-Security-Policy" in page
+    assert "script-src &#x27;nonce-" in page
+    assert "script-src &#x27;none" not in page  # the frame's own script must run
 
 
 def test_the_words_of_a_notebook_are_escaped() -> None:

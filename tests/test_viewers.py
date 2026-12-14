@@ -60,10 +60,17 @@ def test_a_cell_that_never_ran_has_an_empty_prompt() -> None:
     assert "In [ ]:" in notebook_html(book(cell))
 
 
-def test_an_error_and_stderr_share_the_pale_red_box() -> None:
-    err = {"output_type": "error", "ename": "E", "evalue": "v", "traceback": []}
+def test_an_error_has_a_red_box_and_stderr_a_pale_orange_one() -> None:
+    err: dict[str, Any] = {"output_type": "error", "ename": "E", "evalue": "v", "traceback": []}
     warn = {"output_type": "stream", "name": "stderr", "text": "careful"}
-    assert notebook_html(book(code("a", err, warn))).count('<pre class="err">') == 2
+    page = notebook_html(book(code("a", err, warn)))
+    assert page.count('<pre class="err">') == 1
+    assert page.count('<pre class="warn">') == 1
+
+
+def test_the_rule_of_dashes_of_a_traceback_is_left_out() -> None:
+    out = {"output_type": "error", "ename": "E", "evalue": "v", "traceback": ["-" * 75, "E: v"]}
+    assert "-----" not in notebook_html(book(code("1/0", out)))
 
 
 def test_the_demo_notebook_has_one_cell_of_each_kind() -> None:
@@ -73,6 +80,21 @@ def test_the_demo_notebook_has_one_cell_of_each_kind() -> None:
     assert page.count('<iframe class="nb-frame"') == 1
     assert page.count('<img alt="output"') == 1
     assert 'class="err"' in page
+
+
+def test_a_text_cell_has_a_toggle_between_its_preview_and_its_markdown() -> None:
+    page = notebook_html(book(text("# Plan\n\n**bold** <b>x</b>")))
+    assert 'class="nb-tog"' in page
+    assert '<div class="nb-view"><h1>Plan</h1>' in page
+    assert 'class="language-markdown"># Plan' in page
+    assert "<b>x</b>" not in page
+
+
+def test_each_cell_is_one_card_with_the_code_apart_from_its_result() -> None:
+    result = {"output_type": "execute_result", "execution_count": 3, "data": {"text/plain": "1"}}
+    page = notebook_html(book(code("a", result), code("b")))
+    assert page.count('<div class="nb-cell">') == 2
+    assert page.index('class="nb-row in"') < page.index('class="nb-row out"')
 
 
 def test_the_title_of_a_notebook_is_its_first_heading() -> None:

@@ -18,31 +18,50 @@ from deskc.render import markdown_html
 MAX_TEXT = 20_000  # characters of one output; the rest is cut
 MAX_IMAGE = 3_000_000  # characters of one image, as base64
 BASE64 = re.compile(r"^[A-Za-z0-9+/=\s]+$")
+RULE = re.compile(r"^-{10,}\s*$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 IMAGES = ("image/png", "image/jpeg", "image/svg+xml")
 
 NOTEBOOK_STYLE = """<style>
-html{--nb-in:#307fc1; --nb-out:#d84315; --nb-box:#f5f5f5; --nb-edge:#cfcfcf; --nb-err:#fdecea;
-  --nb-gutter:6.4em}
-.nb-cell{margin:1.4em 0}
-.nb-row{display:grid;grid-template-columns:var(--nb-gutter) minmax(0,1fr);column-gap:.5em;
-  align-items:start}
-.nb-prompt{font:.72em/2.1 var(--mono);text-align:right;white-space:nowrap;color:var(--nb-in)}
+html{--nb-in:#1f6fb5; --nb-out:#c2410c; --nb-box:#eceef2; --nb-edge:#c9ccd2; --nb-err:#fdecea;
+  --nb-warn:#fff6ed; --nb-card:#fff; --nb-gutter:4.8em}
+.nb-cell,.nb-md{position:relative;background:var(--nb-card);border:1px solid var(--nb-edge);
+  border-radius:6px;margin:1.3em 0;overflow:hidden}
+.nb-md{border-color:var(--faint);padding:1em 1.4em}
+.nb-row{display:grid;grid-template-columns:var(--nb-gutter) minmax(0,1fr);column-gap:.6em;
+  align-items:start;padding:.75em 1em}
+.nb-row.in{background:var(--nb-box);box-shadow:inset 3px 0 0 var(--nb-in)}
+.nb-row.out{border-top:1px solid var(--nb-edge)}
+.nb-row.out+.nb-row.out{border-top:0;padding-top:0}
+.nb-prompt{font:600 .78em/2 var(--mono);text-align:right;white-space:nowrap;color:var(--nb-in)}
 .nb-prompt.out{color:var(--nb-out)}
-.nb-box{background:var(--nb-box);border:1px solid var(--nb-edge);border-radius:2px;
-  padding:.35em .7em;overflow:auto}
-.nb-box pre{margin:0;padding:0;border:0;background:none;min-height:30px}
-.nb-row.out{margin-top:.5em}
+.nb-box{min-width:0;overflow:auto}
+.nb-box pre,.nb-body pre{margin:0;padding:0;border:0;background:none;font-size:.84em;
+  white-space:pre-wrap;overflow-wrap:anywhere}
+.nb-box pre{min-height:1.5em;padding-right:4.2em}
 .nb-body{min-width:0;overflow:auto}
-.nb-body pre{border:0;padding:0;margin:0;font-size:.8em;white-space:pre-wrap;
-  overflow-wrap:anywhere}
-.nb-body pre.err{background:var(--nb-err);padding:.5em .7em;color:#000}
+.nb-body pre.err{background:var(--nb-err);padding:.6em .8em;color:#000;border-radius:0 3px 3px 0;
+  border-left:3px solid #d92d20}
+.nb-body pre.warn{background:var(--nb-warn);padding:.6em .8em;color:#000;border-radius:0 3px 3px 0;
+  border-left:3px solid #f79009}
 .nb-body img{max-width:100%;height:auto}
 .nb-body iframe{display:block;width:100%;height:3em;border:0;background:none}
-.nb-md{margin:1.2em 0}
+.nb-view>:first-child{margin-top:0;padding-right:5.5em}
+.nb-view>:last-child{margin-bottom:0}
+.nb-md .nb-src{display:none;margin:2.2em 0 0;border:0;padding:0 4.2em 0 0;white-space:pre-wrap}
+.nb-tog{appearance:none;position:absolute;top:.5em;right:.6em;margin:0;cursor:pointer;
+  font:12px/1.6 var(--sans);color:var(--mute);border:1px solid var(--nb-edge);border-radius:4px;
+  padding:0 .7em;background:var(--nb-card)}
+.nb-tog::before{content:"Markdown"}
+.nb-tog:checked::before{content:"Preview"}
+.nb-tog:hover{color:var(--ink)}
+.nb-tog:checked~.nb-view{display:none}
+.nb-tog:checked~.nb-src{display:block}
 @media (max-width:640px){
-  .nb-row{grid-template-columns:minmax(0,1fr);row-gap:.1em}
+  .nb-row{grid-template-columns:minmax(0,1fr);row-gap:.2em;padding:.6em .8em}
   .nb-prompt{text-align:left;line-height:1.6}
+  .nb-box pre{font-size:.76em;padding-right:3.6em}
+  .nb-md{padding:.9em 1em}
 }
 </style>
 <script>
@@ -55,22 +74,25 @@ addEventListener("message",function(e){
 });
 </script>"""
 
-# The base style of an HTML output: a pandas table as JupyterLab draws it.
+# The base style of an HTML output: a data frame as a clean table, numbers right-aligned.
 FRAME_STYLE = (
-    "<style>body{margin:0;font:13px/1.4 Inter,system-ui,sans-serif;color:#000;overflow:auto}"
-    "table{border:none;border-collapse:collapse;border-spacing:0;font-size:13px;table-layout:fixed}"
-    "thead{border-bottom:1px solid #000;vertical-align:bottom}"
-    "tr,th,td{text-align:right;vertical-align:middle;padding:.5em;line-height:normal;"
-    "white-space:normal;max-width:none;border:none}"
-    "th{font-weight:bold}tbody tr:nth-child(odd){background:#f5f5f5}"
-    "tbody tr:hover{background:rgba(66,165,245,.2)}</style>"
+    "<style>body{margin:0;background:#fff;color:#1f2328;font:14px/1.45 Inter,system-ui,sans-serif;"
+    "overflow:auto;font-variant-numeric:tabular-nums}"
+    "table{border-collapse:separate;border-spacing:0;border:1px solid #d0d5dd;border-radius:6px;"
+    "table-layout:auto}"
+    "th,td{padding:.45em .9em;text-align:right;vertical-align:middle;border:0;"
+    "border-bottom:1px solid #e6e8ec;white-space:nowrap}"
+    "thead th{background:#f1f3f5;color:#344054;font-weight:600;border-bottom:1px solid #d0d5dd}"
+    "tbody th{background:#f7f8fa;color:#667085;font-weight:600}"
+    "tbody tr:last-child>*{border-bottom:0}"
+    "tbody tr:hover>td{background:#eef5ff}</style>"
 )
 
 # Runs in the frame, and only this script: the frame's policy allows one script, by its nonce.
 FRAME_SCRIPT = (
-    "<script nonce=\"{nonce}\">"
-    "function s(){{parent.postMessage({{nbHeight:document.documentElement.scrollHeight}},\"*\")}}"
-    "addEventListener(\"load\",s);new ResizeObserver(s).observe(document.body)</script>"
+    '<script nonce="{nonce}">'
+    'function s(){{parent.postMessage({{nbHeight:document.documentElement.scrollHeight}},"*")}}'
+    'addEventListener("load",s);new ResizeObserver(s).observe(document.body)</script>'
 )
 
 
@@ -107,7 +129,7 @@ def _drawn(bundle: dict[str, Any]) -> str:
         # origin, and its policy allows only the one script that sends the page its height.
         nonce = secrets.token_hex(16)
         policy = (
-            f"<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'nonce-{nonce}';"
+            f'<meta http-equiv="Content-Security-Policy" content="script-src \'nonce-{nonce}\';'
             " object-src 'none'; base-uri 'none'; form-action 'none'\">"
         )
         body = _cut(_text(bundle["text/html"]))
@@ -127,9 +149,10 @@ def _output(raw: object) -> tuple[str, str]:
     out = cast("dict[str, Any]", raw)
     kind = out.get("output_type")
     if kind == "stream":
-        return _pre(_text(out.get("text")), "err" if out.get("name") == "stderr" else ""), ""
+        return _pre(_text(out.get("text")), "warn" if out.get("name") == "stderr" else ""), ""
     if kind == "error":
-        trace = "\n".join(str(line) for line in cast("list[Any]", out.get("traceback") or []))
+        lines = (str(line) for line in cast("list[Any]", out.get("traceback") or []))
+        trace = "\n".join(line for line in lines if not RULE.match(ANSI.sub("", line)))
         return _pre(trace or f"{out.get('ename', '')}: {out.get('evalue', '')}", "err"), ""
     data = out.get("data")
     body = _drawn(cast("dict[str, Any]", data)) if isinstance(data, dict) else ""
@@ -154,13 +177,21 @@ def _cell(raw: object, language: str) -> str:
     cell = cast("dict[str, Any]", raw)
     source = _text(cell.get("source"))
     if cell.get("cell_type") == "markdown":
-        return f'<div class="nb-md">{markdown_html(source)}</div>' if source.strip() else ""
+        if not source.strip():
+            return ""
+        return (
+            '<div class="nb-md"><input type="checkbox" class="nb-tog" '
+            'aria-label="Show the markdown text">'
+            f'<div class="nb-view">{markdown_html(source)}</div>'
+            f'<pre class="nb-src"><code class="language-markdown">{html.escape(source)}</code></pre>'
+            "</div>"
+        )
     if cell.get("cell_type") != "code":
         return ""
     count = cell.get("execution_count")
     prompt = f"In [{count if isinstance(count, int) else ' '}]:"
     rows = (
-        f'<div class="nb-row"><span class="nb-prompt">{prompt}</span><div class="nb-box">'
+        f'<div class="nb-row in"><span class="nb-prompt">{prompt}</span><div class="nb-box">'
         f'<pre><code class="language-{language}">{html.escape(source)}</code></pre></div></div>'
         if source.strip()
         else ""

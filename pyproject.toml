@@ -75,6 +75,8 @@ addopts = "-q"
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+# The demo notebook is data for a test, not code to lint.
+extend-exclude = ["tests/demo_notebook"]
 
 [tool.ruff.lint]
 select = ["ALL"]

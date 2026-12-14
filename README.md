@@ -366,10 +366,11 @@ order = "name"        # "name" or "updated"
 
 - Markdown, Jupyter notebooks (`*.ipynb`), PDF files, and tables (`*.csv`, `*.tsv`, `*.xlsx`) are read. They are shown, and a person can
   comment on them. Markdown and notebooks are searched too.
-- A notebook looks like JupyterLab, read only: each code cell is a box with an `In [n]:` prompt, a
-  result has an `Out [n]:` prompt, and an error or `stderr` text has a pale red background. Nothing
-  runs. An HTML output (a pandas table) is shown in a frame that fits its content and runs no
-  script of the notebook.
+- A notebook looks like JupyterLab, read only. Each cell is a card. In a code cell the code has an
+  `In [n]:` prompt on a grey band, and below it a line, then the result with an `Out [n]:` prompt.
+  An error has a pale red box and `stderr` text a pale orange one. A text cell shows its rendered
+  markdown, and its **Markdown** button shows the source. Nothing runs. An HTML output (a pandas
+  table) is shown in a frame that fits its content and runs no script of the notebook.
 - A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
   comment on them. The text of a PDF is not searched yet.
 - A CSV or TSV file is shown as a spreadsheet: column letters, row numbers, a formula bar that shows

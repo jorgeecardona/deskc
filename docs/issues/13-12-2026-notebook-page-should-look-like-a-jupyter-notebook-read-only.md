@@ -66,3 +66,15 @@ in sans, serif and editorial).
 - Dark mode (point 7): deskc has no dark mode yet, so there is nothing to keep. The notebook
   colors are CSS variables on `html` (`--nb-in`, `--nb-out`, `--nb-box`, `--nb-edge`, `--nb-err`),
   so a dark theme sets them in one place.
+
+## Follow-up (2026-12-14)
+
+Jorge's review of the first version: the cells were hard to tell apart, the code and its result ran
+together, and a data frame looked like a LaTeX table. Changed, with new `notebook-after-*` shots:
+
+- Each cell is a card with a border and a gap. In a code cell the code is on a grey band, and a
+  line separates it from the result.
+- A text cell shows its rendered markdown. Its **Markdown** button shows the source, and
+  **Preview** goes back. It is a CSS-only checkbox: no script.
+- A data frame has a border, a grey header row, a grey index column and thin row lines.
+- Code wraps in the box, so nothing is cut at 390 px.

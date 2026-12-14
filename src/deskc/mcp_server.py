@@ -76,7 +76,7 @@ A shared board of design options and documents. People watch it live in a browse
   total (sum, avg, min, max or count). Compute derived columns in the file. The table is drawn
   by the board, so it is also read in print. At most 2,000 rows are drawn.
 - In a markdown table, `---:` under a heading right-aligns a number column. `width` on write_document
-  (narrow, normal, wide, full) sets the margins; the reader can change them with the Aa button.
+  (narrow, normal, wide, full) sets the margins; the reader can change them with the Width button.
 - To ask the person something inside a document, write an ```ask block: `question: ...`,
   `options: [A, B, C]` (2 to 12 short texts; quote yes, no and numbers) and optionally `type:
   multi` (any number of options; default is choice, exactly one) and `id: name` (default: a hash

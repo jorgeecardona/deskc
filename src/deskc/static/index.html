@@ -122,8 +122,21 @@
   #ov-looks b { width:60px; font-weight:600; flex:none; }
   #ov-looks button { padding:2px 9px; }
   #ov-looks button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
+  #ov-widths { position:absolute; right:14px; top:46px; z-index:20; width:260px; background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:6px; font-size:13px; }
+  #ov-widths[hidden] { display:none; }
+  #ov-widths button.item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:6px 8px; border:0; border-radius:2px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
+  #ov-widths button.item:hover, #ov-widths button.item:focus-visible { background:var(--soft); outline:0; }
+  #ov-widths button.item[aria-checked=true] { background:var(--soft); }
+  #ov-widths .page { width:42px; height:30px; flex:none; box-sizing:border-box; border:1px solid var(--mute); background:#fff; display:flex; justify-content:center; }
+  #ov-widths .page i { display:block; margin:4px 0; background:repeating-linear-gradient(var(--mute) 0 2px, #fff 2px 5px); }
+  #ov-widths .item b { display:block; font-weight:600; }
+  #ov-widths .item small { color:var(--mute); font-size:12px; }
+  #ov-widths .item.off b { color:var(--mute); font-weight:500; }
+  #ov-widths .check { margin-left:auto; font-weight:700; }
+  #ov-widths .hint { margin:4px 0 0; padding:6px 8px 2px; border-top:1px solid var(--line); color:var(--mute); font-size:12px; }
   #ov-head { display:flex; gap:10px; align-items:center; padding:8px 14px; background:var(--paper); border-bottom:1px solid var(--line); }
-  #ov-title { font-weight:600; }
+  #ov-title { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #ov-head button { white-space:nowrap; flex:none; }
   #ov-tabs { display:flex; gap:6px; }
   #ov-tabs button { min-width:34px; border-color:var(--line); color:var(--ink); }
   #ov-tabs button.current { background:var(--ink); border-color:var(--ink); color:var(--paper); }
@@ -173,9 +186,10 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Text size and margins">Aa</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
+  <div id="ov-widths" role="menu" aria-label="Page width" hidden></div>
   <div id="ov-body"></div>
   <div id="ov-link" hidden><span></span><a target="_blank" rel="noopener noreferrer">Open in a new tab</a><button>Dismiss</button></div>
   <div id="ov-foot">
@@ -985,6 +999,9 @@ function buildOverlay() {
   document.getElementById("ov-save").hidden = d.slug !== "doc" || !!docs.find(x => x.slug === overlay.current && x.format === "pdf");
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
+  document.getElementById("ov-width").hidden = d.slug !== "doc" || isDeck();
+  document.getElementById("ov-widths").hidden = true;
+  drawWidthLabel();
   document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
   setAddress(`#${d.slug}/${overlay.current}`);
@@ -1053,11 +1070,16 @@ document.getElementById("ov-close").onclick = closeOverlay;
 // ---------- how a document reads: text size and margins, the reader's own choice ----------
 const STYLES = { Sans: "sans", Serif: "serif", Editorial: "editorial" };   // sans is the page's own
 const TEXT_SIZES = { S: 0.88, M: 1, L: 1.12 };
-const MARGINS = { Auto: null, Narrow: "580px", Normal: "700px", Wide: "980px", Full: "none" };
-const look = { style: "Sans", text: "M", margins: "Auto", ...recall("look") };
+// Page widths. "Document" is the width the author set with ``width`` in ``write_document``.
+// ``lines`` is the width of the line drawing in the menu, out of 40.
+const MARGINS = { Document: null, Narrow: "580px", Normal: "700px", Wide: "980px", Full: "none" };
+const WIDTH_NOTES = { Document: "the width set by the author", Narrow: "580 px", Normal: "700 px", Wide: "980 px", Full: "the whole window" };
+const WIDTH_LINES = { Document: 30, Narrow: 18, Normal: 24, Wide: 32, Full: 40 };
+const look = { style: "Sans", text: "M", margins: "Document", ...recall("look") };
+if (look.margins === "Auto") look.margins = "Document";   // the old name of Document
 if (!(look.style in STYLES)) look.style = "Sans";
 if (!(look.text in TEXT_SIZES)) look.text = "M";
-if (!(look.margins in MARGINS)) look.margins = "Auto";
+if (!(look.margins in MARGINS)) look.margins = "Document";
 function sendLook() {
   if (overlay.design !== "doc" || isDeck()) return;
   currentFrame()?.contentWindow?.postMessage(
@@ -1078,7 +1100,7 @@ function drawLooks() {
     }));
     return div;
   };
-  box.replaceChildren(row("Style", STYLES, "style"), row("Text", TEXT_SIZES, "text"), row("Margins", MARGINS, "margins"));
+  box.replaceChildren(row("Style", STYLES, "style"), row("Text", TEXT_SIZES, "text"));
 }
 document.getElementById("ov-look").onclick = () => {
   const box = document.getElementById("ov-looks");
@@ -1087,7 +1109,75 @@ document.getElementById("ov-look").onclick = () => {
 };
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest("#ov-looks, #ov-look")) document.getElementById("ov-looks").hidden = true;
+  if (!e.target.closest("#ov-widths, #ov-width")) closeWidths(false);
 }, true);
+
+// The Width button and its menu. The choice is ``look.margins``, kept as before.
+const widthMenu = () => document.getElementById("ov-widths");
+function drawWidthLabel() {
+  const button = document.getElementById("ov-width");
+  // The header has no room for the value on a narrow screen: the label is "Width" and the title has the value.
+  button.textContent = narrow() ? "Width ▾" : `Width: ${look.margins} ▾`;
+  button.title = `Page width: ${look.margins}`;
+}
+// A width of this many px or more cannot show in a frame this wide: the page is already full.
+function widthHasNoEffect(name) {
+  const px = parseInt(MARGINS[name] ?? "", 10);
+  const room = currentFrame()?.clientWidth || innerWidth;
+  return Number.isFinite(px) && px >= room;
+}
+function chooseWidth(name) {
+  look.margins = name; remember("look", look); sendLook(); drawWidthLabel(); closeWidths(true);
+}
+function drawWidths() {
+  const items = Object.keys(MARGINS).map((name) => {
+    const b = document.createElement("button");
+    const off = widthHasNoEffect(name);
+    b.className = off ? "item off" : "item"; b.type = "button"; b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(look.margins === name)); b.tabIndex = -1; b.dataset.name = name;
+    const page = document.createElement("span"), lines = document.createElement("i");
+    page.className = "page"; lines.style.width = `${WIDTH_LINES[name]}px`; page.append(lines);
+    const text = document.createElement("span"), title = document.createElement("b"), note = document.createElement("small");
+    title.textContent = name;
+    note.textContent = off ? `${WIDTH_NOTES[name]}. No effect on this screen.` : WIDTH_NOTES[name];
+    text.append(title, note);
+    const mark = document.createElement("span");
+    mark.className = "check"; mark.textContent = look.margins === name ? "✓" : "";
+    b.append(page, text, mark);
+    b.onclick = () => chooseWidth(name);
+    return b;
+  });
+  const hint = document.createElement("p");
+  hint.className = "hint"; hint.textContent = "Page width, only for you.";
+  widthMenu().replaceChildren(...items, hint);
+  return items;
+}
+function openWidths() {
+  document.getElementById("ov-looks").hidden = true;
+  const items = drawWidths();
+  widthMenu().hidden = false;
+  document.getElementById("ov-width").setAttribute("aria-expanded", "true");
+  (items.find((b) => b.dataset.name === look.margins) ?? items[0]).focus();
+}
+function closeWidths(refocus) {
+  if (widthMenu().hidden) return;
+  widthMenu().hidden = true;
+  const button = document.getElementById("ov-width");
+  button.setAttribute("aria-expanded", "false");
+  if (refocus) button.focus();
+}
+document.getElementById("ov-width").onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true));
+document.getElementById("ov-look").addEventListener("click", () => closeWidths(false));
+// Arrows move, Home and End jump, Escape closes. The board's own keys (arrows flip options) stay out.
+widthMenu().addEventListener("keydown", (e) => {
+  const items = [...widthMenu().querySelectorAll("button.item")];
+  const at = items.indexOf(document.activeElement);
+  const to = { ArrowDown: (at + 1) % items.length, ArrowUp: (at + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
+  if (to !== undefined) { items[to].focus(); e.preventDefault(); }
+  else if (e.key === "Escape") { closeWidths(true); e.preventDefault(); }
+  else if (e.key !== "Enter" && e.key !== " " && e.key !== "Tab") return;   // Enter and Space click the entry
+  e.stopPropagation();
+});
 document.getElementById("ov-save").onclick = async () => {
   const button = document.getElementById("ov-save"), slug = overlay.current;
   const paper = /^en-(US|CA)\b/.test(navigator.language) ? "letter" : "a4";
@@ -1147,7 +1237,7 @@ window.addEventListener("drop", (e) => {
   const file = imageIn(e.dataTransfer);
   if (file) addShot(file, overlay.design ? undefined : toWorld(e.clientX, e.clientY));
 });
-window.addEventListener("resize", () => { if (overlay.design) layoutOverlay(); });
+window.addEventListener("resize", () => { if (overlay.design) { layoutOverlay(); drawWidthLabel(); } });
 window.addEventListener("keydown", (e) => {
   if (!overlay.design || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;

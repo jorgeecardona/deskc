@@ -1,3 +1,3 @@
 """Top-level package."""
 
-__version__ = "0.1.84"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.1.85"  # the single source of truth; pyproject reads it via [tool.hatch.version]

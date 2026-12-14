@@ -192,9 +192,10 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   The fonts ship with deskc. In markdown, `---:` under a table heading right-aligns a number column.
 - A paragraph `Table: words` right above a table is its caption, and `Figure: words` right below a
   picture or a diagram is its caption. The page numbers them (Table 1, Figure 1).
-- The **Aa** button in a document sets the style (Sans, Serif, Editorial), the text size (S, M, L)
-  and the margins (Auto, Narrow, Normal, Wide, Full). The choice is kept in the browser, for each
-  board. Print uses the style and ignores the size and margins.
+- The **Aa** button in a document sets the style (Sans, Serif, Editorial) and the text size (S, M, L).
+  The **Width** button next to it sets the page width: Document (the width the author set),
+  Narrow, Normal, Wide or Full. Both choices are kept in the browser, for each board. Print uses the
+  style and ignores the size and the width.
 - The agent sets the default margins with `width` (`narrow`, `normal`, `wide` or `full`) in
   `write_document`, or `width: wide` in the file's settings. The reader's choice wins.
 - The list has the newest document first. Press one to read it. Notes and pins work on it. With

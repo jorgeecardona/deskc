@@ -186,36 +186,39 @@ class Boards:
         return [b for b in boards if b is not None]
 
 
+def publish_file_changes(board: ProjectBoard) -> None:
+    """Run one pass of the watcher for ``board``: send a ``file`` message per changed file.
+
+    With no open page it sends nothing and clears ``board.seen``, so the first page that opens
+    starts from a fresh snapshot. The first pass after that only takes the snapshot.
+    """
+    if board.feed.count() == 0:
+        board.seen = None
+        return
+    now = board.project.snapshot()
+    before = board.seen
+    board.seen = now
+    if before is None:
+        return
+    for name in sorted(now.keys() | before.keys()):
+        if now.get(name) != before.get(name):
+            what = "added" if name not in before else "removed" if name not in now else "changed"
+            LOG.info(
+                "[%s] file %s: %s (%d pages open)",
+                board.project.name,
+                what,
+                name,
+                board.feed.count(),
+            )
+            board.feed.publish({"type": "file", "path": name, "what": what})
+
+
 def watch_files(boards: Boards) -> None:
     """Publish a ``file`` message each time a watched file of a project with open pages changes."""
     while True:
         time.sleep(POLL_SECONDS)
         for board in boards.all():
-            if board.feed.count() == 0:
-                board.seen = None
-                continue
-            now = board.project.snapshot()
-            before = board.seen
-            board.seen = now
-            if before is None:
-                continue
-            for name in sorted(now.keys() | before.keys()):
-                if now.get(name) != before.get(name):
-                    what = (
-                        "added"
-                        if name not in before
-                        else "removed"
-                        if name not in now
-                        else "changed"
-                    )
-                    LOG.info(
-                        "[%s] file %s: %s (%d pages open)",
-                        board.project.name,
-                        what,
-                        name,
-                        board.feed.count(),
-                    )
-                    board.feed.publish({"type": "file", "path": name})
+            publish_file_changes(board)
 
 
 # Added to every option and document page. The board cannot reach into a sandboxed frame, so the

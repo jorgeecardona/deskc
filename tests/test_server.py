@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import re
 import sys
 import threading
@@ -28,6 +29,7 @@ from deskc.server import (
     open_browser,
     origin_ok,
     parse_host,
+    publish_file_changes,
 )
 from deskc.store import Project
 
@@ -41,6 +43,65 @@ def test_feed_sends_each_message_to_every_subscriber() -> None:
     assert (
         first.get_nowait() == second.get_nowait() == {"type": "file", "path": "designs/home.yaml"}
     )
+
+
+def drain(subscriber: Any) -> list[dict[str, Any]]:
+    """Every message waiting for ``subscriber``."""
+    out: list[dict[str, Any]] = []
+    while not subscriber.empty():
+        out.append(subscriber.get_nowait())
+    return out
+
+
+def touch(path: Path, mtime: float) -> None:
+    """Set the modification time, so the test does not depend on the clock's resolution."""
+    os.utime(path, (mtime, mtime))
+
+
+def test_a_changed_file_is_seen_by_the_watcher(tmp_path: Path) -> None:
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "shop"
+    (folder / "product").mkdir(parents=True)
+    board = boards.add(folder)
+    board.project.write_document("kept", "# Kept\n\ntext")
+    board.project.write_document("edited", "# Edited\n\ntext")
+    board.project.write_document("gone", "# Gone\n\ntext")
+    docs = board.project.docs
+    for path in docs.iterdir():
+        touch(path, 1_000_000)
+    page = board.feed.subscribe()
+
+    publish_file_changes(board)  # the first pass only takes the snapshot
+    assert drain(page) == []
+
+    board.project.write_document("added", "# Added\n\ntext")
+    touch(next(docs.glob("edited*")), 2_000_000)
+    next(docs.glob("gone*")).unlink()
+    publish_file_changes(board)
+
+    messages = drain(page)
+    assert {m["type"] for m in messages} == {"file"}
+    sent = [(Path(m["path"]).stem, m["what"]) for m in messages]
+    assert sorted(sent) == [("added", "added"), ("edited", "changed"), ("gone", "removed")]
+
+    publish_file_changes(board)  # nothing changed since
+    assert drain(page) == []
+
+
+def test_the_watcher_sends_nothing_while_no_page_is_open(tmp_path: Path) -> None:
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "shop"
+    (folder / "product").mkdir(parents=True)
+    board = boards.add(folder)
+    board.project.write_document("brief", "# Brief\n\ntext")
+    page = board.feed.subscribe()
+    publish_file_changes(board)
+    assert board.seen is not None
+    board.feed.unsubscribe(page)
+
+    board.project.write_document("late", "# Late\n\ntext")
+    publish_file_changes(board)
+    assert board.seen is None  # the next page that opens starts from a new snapshot
 
 
 def test_feed_stops_sending_to_a_page_that_left() -> None:

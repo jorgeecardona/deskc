@@ -1,6 +1,6 @@
 ---
 title: "No test proves a file changed on disk reaches the open board"
-status: open
+status: done
 area: core
 filed: 2026-12-15
 scope: S
@@ -38,3 +38,15 @@ Then tell the `product` role the test name, so it re-points DK-1 in `product/nee
 
 - No real thread and no wait on a timer in the test.
 - No change to what the board shows or to `POLL_SECONDS`.
+
+## Result (2026-12-15)
+
+- The loop body is `publish_file_changes(board)` in `src/deskc/server.py`. `watch_files` calls it.
+  The `file` message now also carries `what`: `added`, `changed` or `removed`.
+- `tests/test_server.py::test_a_changed_file_is_seen_by_the_watcher`: one subscriber, one added, one
+  changed and one removed document, one `file` message each. The first pass sends nothing, a second
+  pass with no change sends nothing.
+- `tests/test_server.py::test_the_watcher_sends_nothing_while_no_page_is_open`: with no subscriber
+  nothing is sent and `board.seen` is cleared.
+- The first test has the name the DK-1 proof already points to, so DK-1 needs no edit in
+  `product/needs/designer.yaml`.

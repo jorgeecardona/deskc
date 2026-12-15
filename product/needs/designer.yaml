@@ -14,7 +14,8 @@ needs:
         locator: conversation 2026-12-03
     proofs:
       - "test:tests/test_server.py::test_a_changed_file_is_seen_by_the_watcher"
-      - "test:tests/test_server.py::test_hub_sends_each_message_to_every_subscriber"
+      - "test:tests/test_server.py::test_feed_sends_each_message_to_every_subscriber"
+      - "test:tests/test_server.py::test_an_agent_update_reaches_the_feed_of_that_project"
 
   - id: DK-2
     text: >

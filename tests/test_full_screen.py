@@ -26,7 +26,7 @@ def test_the_button_shows_only_for_a_document_in_a_browser_with_full_screen() ->
     assert "!document.fullscreenEnabled" in line
 
 
-def test_full_screen_takes_the_page_area_full_screen_where_the_frame_and_board_button_live() -> None:
+def test_full_screen_takes_the_page_area_where_the_frame_and_board_button_live() -> None:
     body = script_of("fullScreen")
     assert "ovBody.requestFullscreen()" in body
     assert 'overlay.design === "doc"' in body
@@ -43,7 +43,9 @@ def test_p_pins_in_every_page_including_a_document() -> None:
 
 
 def test_the_f_key_does_nothing_while_an_input_has_focus() -> None:
-    handler = PAGE[PAGE.index('window.addEventListener("keydown", (e) => {\n  if (!overlay.design'):]
+    handler = PAGE[
+        PAGE.index('window.addEventListener("keydown", (e) => {\n  if (!overlay.design') :
+    ]
     guard = handler.index('e.target.closest("input, textarea") && e.key !== "Escape") return;')
     assert guard < handler.index('"f"')
 

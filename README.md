@@ -153,7 +153,7 @@ only grows: one JSON event per line.
 - **Select words** in a document or HTML option, then write: the note is on those words. The agent
   gets them, and they stay highlighted until it handles the note. If a rewrite removes the words,
   the agent is told.
-- **Pin** (or `P`, except in a document, where `P` presents it), then click a spot, makes the note point at it. `Esc` drops the pin.
+- **Pin** (or `P`), then click a spot, makes the note point at it. `Esc` drops the pin.
   - HTML option: the agent gets the element's text and CSS selector. A numbered marker stays on the
     element until the agent handles the note. It is hidden when the element or its text changes.
   - Story or app page: the agent gets the position in the visible frame, which is wrong if the page
@@ -207,7 +207,7 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Link one document to another with `[words](other-name.md)`. **Back** returns. An outside address
   is shown at the bottom, and you choose to open it. The agent is told about a link to a document
   or a heading that is not there.
-- **Present** (or `P`) shows the document full screen, to show it to other people. `Esc`, or the **Board** button in the top right corner, comes back. A document with slides keeps its arrow keys. The button is hidden in a browser that cannot show full screen.
+- **Full screen** (or `F`) shows the document full screen, to show it to other people. `Esc`, or the **Board** button in the top right corner, comes back. A document with slides keeps its arrow keys. The button is hidden in a browser that cannot show full screen.
 - **Save PDF** makes a PDF file of it on A4 (Letter in a US browser) with page numbers, and downloads it. It needs Chrome, Chromium or Edge on this computer. **Print** opens the print dialog of your browser instead. **Remove** moves its file to `product/docs/.trash/`.
 
 ### Math

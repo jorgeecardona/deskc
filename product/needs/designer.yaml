@@ -60,13 +60,18 @@ needs:
 
   - id: DK-5
     text: >
-      When the person wants to show a document to other people, they can open it full screen as a
-      presentation, and go back to the board in one step.
+      When the person wants to read or show a document without the board around it, they can open it
+      in full screen mode and go back to the board in one step.
     sources:
       - kind: primary
         who: Jorge
         date: '2026-12-15'
         quote: "I would love to have the option to show a docment in full screen as a presentation"
+        locator: conversation 2026-12-15
+      - kind: primary
+        who: Jorge
+        date: '2026-12-15'
+        quote: "I just want a a fullscreen mode I guess"
         locator: conversation 2026-12-15
     proofs:
       - "test:tests/test_present.py::test_the_button_and_the_p_key_call_present"

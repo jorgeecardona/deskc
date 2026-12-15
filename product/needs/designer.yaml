@@ -57,3 +57,14 @@ needs:
     proofs:
       - "test:tests/test_store.py::test_document_keeps_position_when_rewritten"
       - "test:tests/test_store.py::test_document_html_is_escaped"
+
+  - id: DK-5
+    text: >
+      When the person wants to show a document to other people, they can open it full screen as a
+      presentation, and go back to the board in one step.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-15'
+        quote: "I would love to have the option to show a docment in full screen as a presentation"
+        locator: conversation 2026-12-15

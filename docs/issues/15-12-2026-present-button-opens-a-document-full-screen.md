@@ -1,6 +1,6 @@
 ---
 title: "A Present button opens a document full screen, and Esc returns to the board"
-status: open
+status: done
 area: core
 filed: 2026-12-15
 scope: S
@@ -32,3 +32,21 @@ a docment in full screen as a presentation".
 - No change to a document that is not slides. Cutting it into slides at each `##` heading is step 2
   and waits for Jorge's answer.
 - No change to the stored document, to Print or to Save PDF.
+
+## Result
+
+Done, 15-12-2026. **Present** is in the reader toolbar. It calls `requestFullscreen` on the page
+area (`#ov-body`), not on the bare frame: a frame has no children, so a Board button could not show
+inside it. The page area holds the frame and a **Board** button in the top right corner.
+
+- `P` presents a document. It was already the key of **Pin**, so in a document `P` now presents and
+  **Pin** keeps its button. In a design or a screenshot `P` still pins.
+- A `P` typed inside the document page is sent to the board, like `Esc` already is.
+- The button follows `fullscreenchange`, so it is not stale after `Esc`. Closing the reader leaves
+  full screen. `document.fullscreenEnabled` false hides the button.
+- Slides keep their arrow keys in full screen (checked by hand).
+
+Proof: `tests/test_present.py`. The repo has no browser test runner, so these tests read the page
+source for each rule. They do not run the page. The behaviour was checked by hand in Chrome on an
+isolated hub: button, `P`, Board button, `Esc`, and a slides document. Screenshot:
+`product/shots/present-full-screen.png`.

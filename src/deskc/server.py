@@ -539,6 +539,10 @@ addEventListener("message", (e) => {
 })();
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") parent.postMessage({ deskc: "key", key: "Escape" }, "*");
+  // P presents the document, also when the keyboard is inside the page.
+  else if ((e.key === "p" || e.key === "P") && !e.ctrlKey && !e.metaKey && !e.altKey
+    && !e.target.closest?.("input, textarea, select, [contenteditable]"))
+    parent.postMessage({ deskc: "key", key: "p" }, "*");
 });
 addEventListener("message", (e) => {
   const m = e.data;

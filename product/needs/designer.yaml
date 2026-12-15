@@ -68,3 +68,7 @@ needs:
         date: '2026-12-15'
         quote: "I would love to have the option to show a docment in full screen as a presentation"
         locator: conversation 2026-12-15
+    proofs:
+      - "test:tests/test_present.py::test_the_button_and_the_p_key_call_present"
+      - "test:tests/test_present.py::test_there_is_a_way_back"
+      - "test:tests/test_present.py::test_the_button_does_not_keep_a_stale_state_after_the_browser_leaves_full_screen"

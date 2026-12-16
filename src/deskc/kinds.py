@@ -42,17 +42,22 @@ class DocumentSpec:
     suffixes: tuple[str, ...]
     max_bytes: int  # the largest file read from a space; 0 when a space does not read the kind
     keeps: tuple[Keep, ...]
+    label: str  # the filter chip of the list that shows the kind
     can_save_pdf: bool = True
 
 
 SPECS: Mapping[DocumentKind, DocumentSpec] = MappingProxyType(
     {
-        DocumentKind.MARKDOWN: DocumentSpec((".md",), 2_000_000, (Keep.SCROLL, Keep.SLIDE)),
-        DocumentKind.HTML: DocumentSpec((".html",), 0, (Keep.SCROLL, Keep.SLIDE)),
-        DocumentKind.NOTEBOOK: DocumentSpec((".ipynb",), 5_000_000, (Keep.SCROLL,)),
-        DocumentKind.PDF: DocumentSpec((".pdf",), 50_000_000, (Keep.SCROLL,), can_save_pdf=False),
+        DocumentKind.MARKDOWN: DocumentSpec(
+            (".md",), 2_000_000, (Keep.SCROLL, Keep.SLIDE), "Notes"
+        ),
+        DocumentKind.HTML: DocumentSpec((".html",), 0, (Keep.SCROLL, Keep.SLIDE), "Notes"),
+        DocumentKind.NOTEBOOK: DocumentSpec((".ipynb",), 5_000_000, (Keep.SCROLL,), "Notebooks"),
+        DocumentKind.PDF: DocumentSpec(
+            (".pdf",), 50_000_000, (Keep.SCROLL,), "PDF", can_save_pdf=False
+        ),
         DocumentKind.TABLE: DocumentSpec(
-            (*SHEETS, BOOK, *LINES), 5_000_000, (Keep.SCROLL, Keep.SHEET)
+            (*SHEETS, BOOK, *LINES), 5_000_000, (Keep.SCROLL, Keep.SHEET), "Tables"
         ),
     }
 )

@@ -34,6 +34,12 @@ shows the words in context, and a press opens the document at the first hit.
 The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
 narrow window the list is a drawer: press **Contents**.
 
+The buttons over the list show one kind: Notes, Notebooks, PDF, Tables, Slides, or the documents
+that changed. A group or space heading closes and opens its documents on a press. The heading of
+the document shown stays open, and a search looks in closed headings too. With the keyboard: up and
+down move along the list, left and right close and open a heading, `Esc` shows all again. The
+browser remembers the button and the closed headings.
+
 Drag the right edge of the list to make it wider or narrower. Double-click the edge for the default
 width. With the keyboard: Tab to the edge, then the arrow keys. The browser remembers the width.
 

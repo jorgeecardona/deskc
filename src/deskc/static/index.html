@@ -59,6 +59,17 @@
   #side-search svg { flex:none; }
   #side-search kbd { font:11px Inter, system-ui, sans-serif; border:1px solid var(--line); border-radius:2px; padding:0 5px; background:none; color:var(--mute); }
   #side-docs { flex:none; }
+  #side-chips { display:flex; flex-wrap:wrap; gap:4px; padding:10px 2px 0; flex:none; }
+  #side-chips[hidden] { display:none; }
+  #side-chips button { font-size:12px; padding:1px 8px; border-color:var(--line); }
+  #side-chips button small { opacity:.7; }
+  #side-chips button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
+  #side h3.group button { all:unset; display:flex; flex:1; justify-content:space-between; cursor:pointer; }
+  #side h3.group button:focus-visible { outline:2px solid var(--ink); }
+  #side h3.group button span::before { content:"▾ "; }
+  #side h3.group button[aria-expanded=false] span::before { content:"▸ "; }
+  #side h3.group button[aria-disabled=true] { cursor:default; }
+  #side .empty button { font-size:12px; padding:0 8px; margin-left:6px; border-color:var(--line); }
   #side-top { display:flex; flex-direction:column; flex:1; }
   #side details.agents { margin-top:auto; padding:10px 6px 0; border-top:1px solid var(--line); font-size:12px; color:var(--mute); }
   #side details.agents summary { cursor:pointer; list-style:none; display:flex; align-items:center; }
@@ -199,6 +210,7 @@
 </header>
 <nav id="side">
   <label id="side-search" hidden><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg><input id="side-find" type="search" placeholder="Search documents" aria-label="Search the text of all documents"><kbd>/</kbd></label>
+  <div id="side-chips" role="group" aria-label="Show one kind of document" hidden></div>
   <div id="side-docs"></div>
   <div id="side-top"></div>
 </nav>
@@ -344,7 +356,8 @@ function toWorld(clientX, clientY) {
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
   const board = await fetch("/api/board").then(r => r.json());
-  ({ designs, docs, notes, shots, spaces, kinds } = board);
+  // An older hub still running after an upgrade sends no kinds: the list must draw anyway.
+  ({ designs, docs, notes, shots, spaces, kinds = {} } = board);
   catalogUrl = board.catalog.url;
   sync();
 }
@@ -1523,16 +1536,79 @@ function ago(seconds) {
   return new Date(seconds * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
+// ---------- filters and folders ----------
+// The chip chosen and the headings the person closed, kept in this browser.
+let chip = recall("chip") || "All";
+const closedFolders = new Set([recall("closed")].flat().filter(Boolean));
+const chipOf = (d) => d.slides ? "Slides" : kinds[d.format]?.label ?? "Notes";
+const inChip = (d, name = chip) => name === "All" || (name === "Changed" ? d.changed : chipOf(d) === name);
+const chipNames = () => ["All", ...new Set(Object.values(kinds).map(k => k.label)), "Slides", "Changed"];
+function chooseChip(name) {
+  chip = name;
+  remember("chip", chip);
+  renderDocList();
+}
+function setFolder(id, open) {
+  if (open) closedFolders.delete(id);
+  else closedFolders.add(id);
+  remember("closed", [...closedFolders]);
+  renderDocList();
+}
+// A chip for each kind that has a document.
+function renderChips() {
+  const box = document.getElementById("side-chips");
+  box.hidden = !docs.length;
+  const counted = chipNames().map(name => [name, docs.filter(d => inChip(d, name)).length]);
+  box.replaceChildren(...counted.filter(([, n]) => n).map(([name, n]) => {
+    const b = document.createElement("button");
+    const count = document.createElement("small");
+    count.textContent = String(n);
+    b.append(`${name} `, count);
+    b.dataset.key = `chip:${name}`;
+    b.setAttribute("aria-pressed", String(name === chip));
+    b.onclick = () => chooseChip(name);
+    return b;
+  }));
+}
+// The heading of a group or a space: a press closes and opens its documents. ``forced`` keeps it
+// open, for the document shown and for a search.
+function folderHeading(id, label, count, forced) {
+  const h = document.createElement("h3");
+  h.className = "group";
+  const b = heading("button", label, count);
+  const open = forced || !closedFolders.has(id);
+  b.dataset.key = `folder:${id}`;
+  b.dataset.folder = id;
+  b.setAttribute("aria-expanded", String(open));
+  if (forced) b.setAttribute("aria-disabled", "true");
+  b.onclick = () => { if (!forced) setFolder(id, !open); };
+  h.append(b);
+  return [h, open];
+}
+
 // The newest document first. A press reads it.
 function renderDocList() {
+  // The list is drawn again, so a person who uses the keyboard keeps their place. A press with
+  // the mouse leaves no place to keep, and the board's own keys work after it.
+  const was = document.activeElement;
+  const place = was?.closest?.("#side-chips, #side-docs") && was.matches(":focus-visible") ? was.dataset.key : null;
   const find = document.getElementById("side-find");
   find.closest("label").hidden = !docs.length && !find.value;
   const words = find.value.trim().toLowerCase();
-  const found = docs.filter(d => `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
+  const found = docs.filter(d => inChip(d) && `${d.title} ${d.slug} ${d.group || ""}`.toLowerCase().includes(words))
     .sort((a, b) => b.updated - a.updated);
-  const button = doc => sideButton(doc.title,
-    [doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
-    () => openOverlay("doc", doc.slug), overlay.design === "doc" && overlay.current === doc.slug, doc.changed, ago(doc.updated));
+  const shown = overlay.design === "doc" ? overlay.current : null;
+  const button = doc => {
+    const b = sideButton(doc.title,
+      [doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
+      () => openOverlay("doc", doc.slug), shown === doc.slug, doc.changed, ago(doc.updated));
+    b.dataset.key = `doc:${doc.slug}`;
+    return b;
+  };
+  const folder = (id, label, members) => {
+    const [head, open] = folderHeading(id, label, members.length, !!words || members.some(d => d.slug === shown));
+    items.push(head, ...(open ? members.map(button) : []));
+  };
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
   const sets = new Map();
@@ -1544,25 +1620,29 @@ function renderDocList() {
   }
   // The newest group first; inside it by slug, so a name such as 01-intro sets the order.
   for (const [name, members] of sets) {
-    const head = heading("h3", name, members.length);
-    head.className = "group";
-    items.push(head, ...members.sort((a, b) => a.slug.localeCompare(b.slug)).map(button));
+    folder(`group:${name}`, name, members.sort((a, b) => a.slug.localeCompare(b.slug)));
   }
   // The files of a space of deskc.toml, in the order the file asks for.
   for (const name of new Set(docs.filter(d => d.space).map(d => d.space))) {
     const members = docs.filter(d => d.space === name && found.includes(d));
     if (!members.length) continue;
-    const head = heading("h3", `${name} · read-only`, members.length);
-    head.className = "group";
-    items.push(head, ...members.map(button));
+    folder(`space:${name}`, `${name} · read-only`, members);
   }
   // The words found in the text of the documents, when the server has answered.
-  const hits = search.results;
+  const hits = search.results?.filter(r => docs.some(d => d.slug === r.slug && inChip(d)));
   if (hits) items.splice(0, items.length, ...hits.map(resultButton));
   if (!items.length) {
     const none = document.createElement("div");
     none.className = "empty";
-    none.textContent = !docs.length ? "None yet." : words.length >= 2 && !hits ? "Searching…" : "No match.";
+    none.textContent = !docs.length ? "None yet." : words.length >= 2 && !search.results ? "Searching…"
+      : chip === "All" ? "No match." : words ? `No match under ${chip}.` : `Nothing under ${chip}.`;
+    if (docs.length && chip !== "All") {
+      const all = document.createElement("button");
+      all.textContent = "Show all";
+      all.dataset.key = "chip:All";
+      all.onclick = () => chooseChip("All");
+      none.append(all);
+    }
     items.push(none);
   }
   const rest = [];
@@ -1576,7 +1656,32 @@ function renderDocList() {
   problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
     heading("h2", hits ? "Found" : "Documents", hits ? hits.length : docs.length), ...(spaces.problem ? [problem] : []), ...items, ...rest);
+  renderChips();
+  if (place) {
+    const at = document.querySelector(`#side [data-key="${CSS.escape(place)}"]`);
+    (at ?? document.querySelector("#side-chips button"))?.focus();
+  }
 }
+
+// Keys in the chips and the list. They stay here: on the board the same keys flip options and
+// slides, pin a note or close the page.
+document.getElementById("side").addEventListener("keydown", (e) => {
+  const at = e.target.closest?.("#side-chips button, #side-docs button");
+  if (!at || e.ctrlKey || e.metaKey || e.altKey) return;
+  const isChip = at.parentElement.id === "side-chips", folder = at.dataset.folder;
+  const chips = [...document.querySelectorAll("#side-chips button")];
+  const rows = [...document.querySelectorAll("#side-docs button")];
+  const sideways = e.key === "ArrowLeft" || e.key === "ArrowRight";
+  if (e.key === "Escape" && chip !== "All") chooseChip("All");
+  else if (e.key === "ArrowDown") (isChip ? rows[0] : rows[rows.indexOf(at) + 1])?.focus();
+  else if (e.key === "ArrowUp") (isChip ? searchBox : rows[rows.indexOf(at) - 1] ?? chips[0])?.focus();
+  else if (sideways && isChip) chips[chips.indexOf(at) + (e.key === "ArrowRight" ? 1 : -1)]?.focus();
+  else if (sideways) {
+    if (folder && !at.hasAttribute("aria-disabled")) setFolder(folder, e.key === "ArrowRight");
+  } else if (!((isChip || folder) && /^[pf1-9]$/i.test(e.key))) return;   // any other key goes on
+  e.preventDefault();
+  e.stopPropagation();
+});
 
 // ---------- search in the text of all documents ----------
 const search = { q: "", results: null, asked: 0, timer: 0 };   // results are for q
@@ -1586,6 +1691,7 @@ const searchWords = () => search.q.split(/\s+/).filter(Boolean).slice(0, 6);
 function resultButton(r) {
   const doc = docs.find(d => d.slug === r.slug);
   const b = sideButton(r.title, "", () => openFound(r), overlay.design === "doc" && overlay.current === r.slug, doc?.changed);
+  b.dataset.key = `doc:${r.slug}`;
   const small = document.createElement("small");
   small.className = "snippet";
   let at = 0;

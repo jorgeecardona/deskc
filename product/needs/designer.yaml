@@ -127,6 +127,15 @@ needs:
         date: '2026-12-16'
         quote: "I want filters as well like notebooks or folders if possible or something like that"
         locator: conversation 2026-12-16 with the lead session
+    proofs:
+      - "test:tests/test_side_filters.py::test_each_kind_names_its_button_and_the_buttons_keep_one_order"
+      - "test:tests/test_side_filters.py::test_slides_are_their_own_button_and_an_unknown_kind_is_a_note"
+      - "test:tests/test_side_filters.py::test_a_button_with_no_document_is_not_drawn"
+      - "test:tests/test_side_filters.py::test_the_button_and_the_search_combine_and_an_empty_result_offers_all"
+      - "test:tests/test_side_filters.py::test_a_heading_stays_open_for_the_document_shown_and_for_a_search"
+      - "test:tests/test_side_filters.py::test_the_button_and_the_closed_headings_are_kept_in_the_browser"
+      - "test:tests/test_side_filters.py::test_the_list_works_from_the_keyboard_and_the_board_does_not_get_those_keys"
+      - "test:tests/test_side_filters.py::test_a_redraw_keeps_the_place_of_a_person_who_uses_the_keyboard"
 
   - id: DK-8
     text: >

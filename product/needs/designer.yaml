@@ -88,16 +88,18 @@ needs:
         date: '2026-12-16'
         quote: "I feel the server gets very slow sometimes and is not refreshing enough"
         locator: conversation 2026-12-16
-    tests:
-      - test_the_watcher_survives_an_exception_and_keeps_running
-      - test_the_api_status_includes_watcher_timing
-      - test_old_protocol_misses_a_change_between_headers_and_subscribe
-      - test_new_protocol_page_always_connects_with_current_snapshot
-      - test_an_agent_update_reaches_the_feed_of_that_project
-      - test_a_changed_file_is_seen_by_the_watcher
-      - test_a_slow_watcher_pass_is_logged
-      - test_a_space_file_change_reaches_the_feed_as_a_space_path
-      - test_a_space_notebook_with_invalid_json_returns_404
+    proofs:
+      - "test:tests/test_server.py::test_the_watcher_survives_an_exception_and_keeps_running"
+      - "test:tests/test_server.py::test_the_api_status_includes_watcher_timing"
+      - "test:tests/test_refresh_protocol.py::test_old_protocol_misses_a_change_between_headers_and_subscribe"
+      - "test:tests/test_refresh_protocol.py::test_new_protocol_page_always_connects_with_current_snapshot"
+      - "test:tests/test_server.py::test_an_agent_update_reaches_the_feed_of_that_project"
+      - "test:tests/test_server.py::test_a_changed_file_is_seen_by_the_watcher"
+      - "test:tests/test_server.py::test_a_slow_watcher_pass_is_logged"
+      - "test:tests/test_server.py::test_several_changed_files_in_one_pass_give_one_message"
+      - "test:tests/test_server.py::test_the_board_page_uses_web_locks_for_leader_election"
+      - "test:tests/test_server.py::test_a_space_file_change_reaches_the_feed_as_a_space_path"
+      - "test:tests/test_server.py::test_a_space_notebook_with_invalid_json_returns_404"
 
   - id: DK-7
     text: >

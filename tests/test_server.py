@@ -1116,3 +1116,47 @@ def test_a_space_notebook_with_invalid_json_returns_404(hub_client: tuple[Client
         json.dumps({"nbformat": 4, "metadata": {}, "cells": []})
     )
     assert fetch(client, "/docs/nb-analysis.html")[0] == 200
+
+
+def test_several_changed_files_in_one_pass_give_one_message(tmp_path: Path) -> None:
+    """When multiple files change between watcher passes, they arrive in one batched message.
+
+    Before step 3 of DK-6 each file change was its own message; now they are grouped.
+    """
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "shop"
+    (folder / "product").mkdir(parents=True)
+    board = boards.add(folder)
+    names = ["alpha", "beta", "gamma"]
+    for name in names:
+        board.project.write_document(name, f"# {name.capitalize()}\n\ntext")
+    for path in board.project.docs.iterdir():
+        touch(path, 1_000_000)
+    page = board.feed.subscribe()
+
+    publish_file_changes(board)  # first pass: snapshot only
+    assert drain(page) == []
+
+    for path in board.project.docs.iterdir():
+        touch(path, 2_000_000)
+    publish_file_changes(board)
+
+    messages = drain(page)
+    # All changes must arrive in a single "files" message, not one per file.
+    assert [m["type"] for m in messages] == ["files"]
+    assert len(messages[0]["changes"]) == len(names)
+
+
+def test_the_board_page_uses_web_locks_for_leader_election(
+    hub_client: tuple[Client, Path],
+) -> None:
+    """The board page uses navigator.locks.request so only one tab holds the EventSource.
+
+    Before step 4 of DK-6 every tab opened its own EventSource; a browser with 7+ tabs
+    would hit the HTTP/1.x connection limit and hang.
+    """
+    client, folder = hub_client
+    host = f"{register(client, folder)}.localhost:{client.port}"
+    page = client.call("GET", "/", host)[1]
+    assert "navigator.locks.request" in page
+    assert 'BroadcastChannel("deskc-events")' in page

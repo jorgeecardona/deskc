@@ -326,16 +326,9 @@ function toWorld(clientX, clientY) {
 
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
-  let catalog;
-  [designs, docs, notes, catalog, shots, spaces] = await Promise.all([
-    fetch("/api/designs").then(r => r.json()),
-    fetch("/api/docs").then(r => r.json()),
-    fetch("/api/notes").then(r => r.json()),
-    fetch("/api/catalog").then(r => r.json()),
-    fetch("/api/shots").then(r => r.json()),
-    fetch("/api/spaces").then(r => r.json()),
-  ]);
-  catalogUrl = catalog.url;
+  const board = await fetch("/api/board").then(r => r.json());
+  ({ designs, docs, notes, shots, spaces } = board);
+  catalogUrl = board.catalog.url;
   sync();
 }
 
@@ -1778,13 +1771,17 @@ function connect() {
     if (m.type === "hello") { checkVersion(); refresh(); }
     else if (m.type === "presence") onPresence(m);
     else if (m.type === "agent") onAgent(m);
-    else if (m.type === "file") {
-      if (m.path === "notes.jsonl") refreshNotes();
-      else if (m.path.startsWith("designs/") && m.path.endsWith(".css")) reloadDesign(m.path.split("/")[1]);
-      else if (m.path.startsWith("designs/") && m.path.endsWith(".html")) reloadFrame(m.path.slice(8));
-      else if (m.path.startsWith("docs/assets/") || m.path.startsWith("docs/data/")) reloadDoc(m.path.split("/")[2]);
-      else if (m.path.startsWith("docs/")) { reloadDoc(m.path.slice(5).replace(/\.(md|html)$/, "")); refresh(); }
-      else refresh();
+    else if (m.type === "files") {
+      let needsRefresh = false;
+      for (const c of m.changes) {
+        if (c.path === "notes.jsonl") refreshNotes();
+        else if (c.path.startsWith("designs/") && c.path.endsWith(".css")) reloadDesign(c.path.split("/")[1]);
+        else if (c.path.startsWith("designs/") && c.path.endsWith(".html")) reloadFrame(c.path.slice(8));
+        else if (c.path.startsWith("docs/assets/") || c.path.startsWith("docs/data/")) reloadDoc(c.path.split("/")[2]);
+        else if (c.path.startsWith("docs/")) { reloadDoc(c.path.slice(5).replace(/\.(md|html)$/, "")); needsRefresh = true; }
+        else needsRefresh = true;
+      }
+      if (needsRefresh) refresh();
     }
   };
 }

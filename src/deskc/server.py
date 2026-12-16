@@ -206,7 +206,7 @@ class Boards:
 
 
 def publish_file_changes(board: ProjectBoard) -> None:
-    """Run one pass of the watcher for ``board``: send a ``file`` message per changed file.
+    """Run one pass of the watcher for ``board``: send one ``files`` message with all changes.
 
     With no open page it sends nothing and clears ``board.seen``, so the first page that opens
     starts from a fresh snapshot. The first pass after that only takes the snapshot.
@@ -219,17 +219,19 @@ def publish_file_changes(board: ProjectBoard) -> None:
     board.seen = now
     if before is None:
         return
+    changes = []
     for name in sorted(now.keys() | before.keys()):
         if now.get(name) != before.get(name):
             what = "added" if name not in before else "removed" if name not in now else "changed"
-            LOG.info(
-                "[%s] file %s: %s (%d pages open)",
-                board.project.name,
-                what,
-                name,
-                board.feed.count(),
-            )
-            board.feed.publish({"type": "file", "path": name, "what": what})
+            changes.append({"path": name, "what": what})
+    if changes:
+        LOG.info(
+            "[%s] %d file(s) changed (%d pages open)",
+            board.project.name,
+            len(changes),
+            board.feed.count(),
+        )
+        board.feed.publish({"type": "files", "changes": changes})
 
 
 def watch_files(boards: Boards) -> None:
@@ -852,6 +854,14 @@ class Handler(BaseHTTPRequestHandler):
                 "project": project.name,
                 "root": str(project.root),
                 "version": __version__,
+            },
+            "/api/board": lambda: {
+                "designs": [asdict(d) for d in project.load_designs()],
+                "docs": [asdict(d) for d in project.load_documents()],
+                "spaces": {"problem": project.spaces_problem()},
+                "notes": [asdict(n) for n in project.load_notes()],
+                "shots": [asdict(s) for s in project.load_shots()],
+                "catalog": self._catalog_info(project),
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],

@@ -82,8 +82,8 @@ def test_a_changed_file_is_seen_by_the_watcher(tmp_path: Path) -> None:
     publish_file_changes(board)
 
     messages = drain(page)
-    assert {m["type"] for m in messages} == {"file"}
-    sent = [(Path(m["path"]).stem, m["what"]) for m in messages]
+    assert [m["type"] for m in messages] == ["files"]
+    sent = [(Path(c["path"]).stem, c["what"]) for c in messages[0]["changes"]]
     assert sorted(sent) == [("added", "added"), ("edited", "changed"), ("gone", "removed")]
 
     publish_file_changes(board)  # nothing changed since

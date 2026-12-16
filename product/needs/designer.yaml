@@ -140,3 +140,19 @@ needs:
         date: '2026-12-16'
         quote: "So, I want to be able to resize the panel on the left with the browser"
         locator: conversation 2026-12-16
+
+  - id: DK-10
+    text: >
+      When the person has rows of data in a file, such as JSONL or Parquet, they can open it on the
+      board and read it as a table.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "jsonl can be tables as well"
+        locator: conversation 2026-12-16 with the lead session
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "parquet and so on"
+        locator: conversation 2026-12-16 with the lead session

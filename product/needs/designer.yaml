@@ -183,3 +183,14 @@ needs:
       - "test:tests/test_jsonl.py::test_an_appended_line_is_drawn_and_the_board_is_told"
       - "test:tests/test_jsonl.py::test_a_jsonl_file_has_the_limit_of_a_csv_file"
       - "test:tests/test_jsonl.py::test_ndjson_is_another_name_for_jsonl"
+
+  - id: DK-11
+    text: >
+      When the person manages the hub from a terminal, they can start it and reload it with commands
+      named start and reload, beside stop and restart.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "why is there no desck start? if there is stop and restart maybe a start and reload would be nice"
+        locator: conversation 2026-12-16

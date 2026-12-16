@@ -3,7 +3,8 @@
 <title>deskc</title>
 <link rel="stylesheet" href="/vendor/fonts/fonts.css">
 <style>
-  :root { --line:#c8cbc4; --ink:#17191b; --mute:#575c5a; --accent:#8c2f1b; --paper:#f3f4f1; --board:#e3e5e0; --soft:#e9ebe6; }
+  /* --side-w: the width of the panel on the left. The script sets --side-chosen from the handle. */
+  :root { --line:#c8cbc4; --ink:#17191b; --mute:#575c5a; --accent:#8c2f1b; --paper:#f3f4f1; --board:#e3e5e0; --soft:#e9ebe6; --side-w:var(--side-chosen, 264px); }
   * { box-sizing: border-box; }
   html, body { height:100%; margin:0; overflow:hidden; font:14px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
   header { position:fixed; inset:0 0 auto 0; z-index:10; height:48px; background:var(--paper);
@@ -19,13 +20,26 @@
   button { font:inherit; border:1px solid var(--ink); color:var(--ink); background:none;
            border-radius:2px; padding:4px 10px; cursor:pointer; }
   button:hover { background:var(--ink); color:var(--paper); }
-  #side { position:fixed; left:0; top:48px; bottom:0; width:264px; z-index:9; background:var(--paper); font-size:13px;
+  #side { position:fixed; left:0; top:48px; bottom:0; width:var(--side-w); z-index:9; background:var(--paper); font-size:13px;
           border-right:1px solid var(--line); overflow:auto; padding:12px 10px 16px; display:flex; flex-direction:column; }
   body.side-closed #side { display:none; }
   body.side-closed #overlay { left:0; }
   body.reading #fit, body.reading #hint { display:none; }
   #side .item.unread .t::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; }
+  /* The handle on the right edge of the panel. It sits mostly over the reader, so the panel's
+     scroll bar stays free. */
+  #side-grip { position:fixed; top:48px; bottom:0; left:calc(var(--side-w) - 2px); width:8px; z-index:22; cursor:col-resize; touch-action:none; outline:none; }
+  #side-grip::after { content:""; position:absolute; top:0; bottom:0; left:1px; width:2px; }
+  #side-grip:hover::after, #side-grip:focus-visible::after, body.side-resizing #side-grip::after { background:var(--accent); }
+  body.side-closed #side-grip, body.embed #side-grip { display:none; }
+  /* While the handle is dragged, the pages in frames do not take the pointer. */
+  body.side-resizing, body.side-resizing * { cursor:col-resize !important; user-select:none; -webkit-user-select:none; }
+  body.side-resizing iframe { pointer-events:none !important; }
+  @media print { #side-grip { display:none; } }
   @media (max-width: 800px) {
+    /* A narrow window: the panel is a drawer of a fixed width, with no handle. */
+    :root { --side-w:264px; }
+    #side-grip { display:none; }
     #overlay, body.side-closed #overlay { left:0; }
     #viewport, body.side-closed #viewport { left:0; }
     #side { z-index:21; box-shadow:4px 0 18px #0003; }
@@ -66,10 +80,10 @@
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
   #side .empty.problem { color:#9b2c1f; padding-bottom:8px; }
-  #board-empty { position:absolute; left:264px; right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
+  #board-empty { position:absolute; left:var(--side-w); right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
   body.side-closed #board-empty, body.embed #board-empty { left:0; }
   body.reading #board-empty { display:none; }
-  #viewport { position:absolute; inset:48px 0 0 264px; background:var(--board);
+  #viewport { position:absolute; inset:48px 0 0 var(--side-w); background:var(--board);
               cursor:grab; touch-action:none; }
   #viewport.panning { cursor:grabbing; }
   #viewport, #viewport * { user-select:none; -webkit-user-select:none; }
@@ -98,7 +112,7 @@
   .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
   .meta .open:hover { background:var(--soft); color:var(--ink); }
   .frame iframe { transform-origin:0 0; }
-  #overlay { position:fixed; inset:48px 0 0 264px; z-index:20; background:var(--board); display:flex; flex-direction:column; }
+  #overlay { position:fixed; inset:48px 0 0 var(--side-w); z-index:20; background:var(--board); display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
   #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:var(--soft); border-top:1px solid var(--line); font-size:13px; }
   #ov-link[hidden] { display:none; }
@@ -170,9 +184,10 @@
   .cursor span { position:absolute; left:14px; top:14px; color:#fff; font-size:11px; padding:1px 6px;
                  border-radius:2px; white-space:nowrap; }
   body.side-closed #viewport { left:0; }
+  body.side-closed #hint { left:256px; }
   .cursor.agent { transition:transform .8s cubic-bezier(.2,.8,.2,1), opacity .4s; }
   .card.agent-here { box-shadow:0 0 0 3px var(--agent-color, #d9772b), 0 10px 28px #0002; }
-  #hint { position:fixed; left:256px; bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
+  #hint { position:fixed; left:calc(var(--side-w) - 8px); bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
 </style>
 <header>
   <button id="toggle-side" title="Show or hide the contents">Contents</button>
@@ -187,6 +202,7 @@
   <div id="side-docs"></div>
   <div id="side-top"></div>
 </nav>
+<div id="side-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the panel" aria-controls="side" title="Drag to resize the panel. Double-click for the default width."></div>
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
@@ -1282,7 +1298,10 @@ window.addEventListener("drop", (e) => {
   const file = imageIn(e.dataTransfer);
   if (file) addShot(file, overlay.design ? undefined : toWorld(e.clientX, e.clientY));
 });
-window.addEventListener("resize", () => { if (overlay.design) { layoutOverlay(); drawWidthLabel(); } });
+window.addEventListener("resize", () => {
+  drawSideWidth();   // first: the pages are laid out in the room the panel leaves
+  if (overlay.design) { layoutOverlay(); drawWidthLabel(); }
+});
 window.addEventListener("keydown", (e) => {
   if (!overlay.design || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;
@@ -1673,6 +1692,64 @@ document.getElementById("toggle-side").onclick = () => {
   document.body.classList.toggle("side-closed");
   layoutOverlay();
 };
+// ---------- the width of the panel ----------
+// ``sideChosen`` is what the person asked for, or null for the default. The width shown is that,
+// kept inside the limits of the window, so a small window does not overwrite the choice.
+const SIDE = { def: 264, min: 180, max: 640, step: 16 };
+const grip = document.getElementById("side-grip");
+let sideChosen = Number(recall("side-width")) || null;
+let sideDrag = null;   // { offset: pointer x minus the width at the press, moved }
+const sideMax = () => Math.max(SIDE.min, Math.min(SIDE.max, Math.floor(innerWidth / 2)));
+const clampSide = (w) => Math.round(Math.min(Math.max(w, SIDE.min), sideMax()));
+const sideWidth = () => clampSide(sideChosen ?? SIDE.def);
+function drawSideWidth() {
+  const w = sideWidth();
+  document.documentElement.style.setProperty("--side-chosen", `${w}px`);
+  grip.setAttribute("aria-valuemin", SIDE.min);
+  grip.setAttribute("aria-valuemax", sideMax());
+  grip.setAttribute("aria-valuenow", w);
+}
+// ``null`` goes back to the default.
+function setSideWidth(w) {
+  sideChosen = w === null ? null : clampSide(w);
+  drawSideWidth();
+  if (overlay.design) { layoutOverlay(); drawWidthLabel(); }
+}
+const saveSideWidth = () => remember("side-width", sideChosen);
+drawSideWidth();
+
+grip.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  sideDrag = { offset: e.clientX - sideWidth(), moved: false };
+  document.body.classList.add("side-resizing");
+});
+grip.addEventListener("pointermove", (e) => {
+  if (!sideDrag) return;
+  const w = clampSide(e.clientX - sideDrag.offset);
+  if (w === sideWidth()) return;
+  sideDrag.moved = true;
+  setSideWidth(w);
+});
+grip.addEventListener("lostpointercapture", () => {
+  if (sideDrag?.moved) saveSideWidth();
+  sideDrag = null;
+  document.body.classList.remove("side-resizing");
+});
+grip.addEventListener("dblclick", () => { setSideWidth(null); saveSideWidth(); });
+grip.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const w = sideWidth();
+  const to = { ArrowLeft: w - SIDE.step, ArrowRight: w + SIDE.step, Home: SIDE.min, End: sideMax(), Enter: null }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  e.stopPropagation();   // not the board's keys: the arrows there flip options and slides
+  if (to !== null && clampSide(to) === w) return;   // at a limit: the choice stays as it was
+  setSideWidth(to);
+  saveSideWidth();
+});
+
 document.getElementById("ov-compare").onclick = () => {
   const d = designOf(overlay.design);
   if (!d) return;

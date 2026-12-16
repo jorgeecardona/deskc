@@ -140,6 +140,15 @@ needs:
         date: '2026-12-16'
         quote: "So, I want to be able to resize the panel on the left with the browser"
         locator: conversation 2026-12-16
+    proofs:
+      - "test:tests/test_side_panel.py::test_the_panel_has_a_handle_that_is_a_separator_reached_by_the_keyboard"
+      - "test:tests/test_side_panel.py::test_the_panel_the_reader_and_the_canvas_follow_one_width"
+      - "test:tests/test_side_panel.py::test_the_width_is_kept_in_the_browser"
+      - "test:tests/test_side_panel.py::test_a_double_click_on_the_handle_restores_the_default_width"
+      - "test:tests/test_side_panel.py::test_the_width_has_limits_that_follow_a_smaller_window"
+      - "test:tests/test_side_panel.py::test_a_drag_that_crosses_the_document_does_not_get_stuck"
+      - "test:tests/test_side_panel.py::test_the_arrow_keys_on_the_handle_do_not_reach_the_board"
+      - "test:tests/test_side_panel.py::test_there_is_no_handle_where_the_panel_is_hidden_or_a_drawer"
 
   - id: DK-10
     text: >

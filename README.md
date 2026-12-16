@@ -34,6 +34,9 @@ shows the words in context, and a press opens the document at the first hit.
 The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
 narrow window the list is a drawer: press **Contents**.
 
+Drag the right edge of the list to make it wider or narrower. Double-click the edge for the default
+width. With the keyboard: Tab to the edge, then the arrow keys. The browser remembers the width.
+
 Use it to compare alternative pages or visual designs side by side while an agent works.
 
 Status: alpha. Design options, documents, slides and screenshots work. Sheets are not built.

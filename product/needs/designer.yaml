@@ -204,11 +204,16 @@ needs:
 
   - id: DK-11
     text: >
-      When the person manages the hub from a terminal, they can start it and reload it with commands
-      named start and reload, beside stop and restart.
+      When the person manages the hub from a terminal, they can start it with a command named start,
+      beside stop and restart. There is no reload command.
     sources:
       - kind: primary
         who: Jorge
         date: '2026-12-16'
         quote: "why is there no desck start? if there is stop and restart maybe a start and reload would be nice"
+        locator: conversation 2026-12-16
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "restart usually kill the processes reload just send a signal to reload configuraiotns of similar stuff, maybe we dont neeed reload"
         locator: conversation 2026-12-16

@@ -124,3 +124,14 @@ needs:
         date: '2026-12-16'
         quote: "I would like to allow the user to see the logs of desck on thw web as well with soem \"admin\" or \"settings\" menu so they can see them and I could copied them from my other laptop as well"
         locator: conversation 2026-12-16
+
+  - id: DK-9
+    text: >
+      When the list of documents on the left is too narrow or too wide to read well, the person can
+      resize that panel in the browser, and it keeps the width they chose.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "So, I want to be able to resize the panel on the left with the browser"
+        locator: conversation 2026-12-16

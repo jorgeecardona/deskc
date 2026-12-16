@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- `deskc start` starts the hub without opening a browser, from any folder, and prints its address. If a hub already runs, it prints the address and version.
 - The list on the left has a button for each kind of document (Notes, Notebooks, PDF, Tables, Slides) and one for changed documents, each with a count. Group and space headings close and open. The browser remembers both.
 - Many open tabs load together after a restart or an upgrade. The hub queues more connections and makes the board once for all the pages that ask, until a file changes.
 - The board keeps loading when a file goes away while it is being read, as in a branch switch. The file is left out of the list, its page answers 404, and the page stops asking for it. A page that could not load tries again.

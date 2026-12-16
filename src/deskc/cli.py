@@ -65,6 +65,7 @@ def main(argv: list[str] | None = None) -> None:
     mcp.add_argument("--no-board", action="store_true", help="serve only the tools")
     open_ = sub.add_parser("open", help="start the hub, add this project, and open its board")
     open_.add_argument("--no-browser", action="store_true", help="only print the address")
+    sub.add_parser("start", help="start the hub in the background: no browser, no project needed")
     sub.add_parser("stop", help="stop the hub (every board)")
     sub.add_parser("restart", help="stop the hub and start it again, with the installed deskc")
     forget = sub.add_parser("forget", help="remove a project from the hub's list")
@@ -92,6 +93,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
+    if args.command == "start":
+        _start_command()
+        return
     root = project_root(args.root)
     if args.command == "install":
         _install_command(parser, root, project=args.project)
@@ -118,6 +122,22 @@ def main(argv: list[str] | None = None) -> None:
         from deskc.mcp_server import run
 
         run(root, keep=not args.no_board)
+
+
+def _start_command() -> None:
+    """Handle ``deskc start``: start the hub, or say that one already runs."""
+    from deskc import hub
+
+    before = hub.running()
+    try:
+        after = hub.ensure_hub()
+    except (TimeoutError, OSError) as exc:
+        sys.exit(f"deskc: {exc}")
+    # A hub older than this deskc is replaced by ensure_hub: then it has a new pid.
+    what = "a hub already runs" if before and before.pid == after.pid else "started the hub"
+    sys.stdout.write(
+        f"{what}, deskc {after.version}, pid {after.pid}\n{hub.home_url(after.port)}\n"
+    )
 
 
 def _hub_command(command: str, root: Path, args: argparse.Namespace) -> None:

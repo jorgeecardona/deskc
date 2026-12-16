@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -253,3 +254,112 @@ def test_therestart_report_says_when_no_hub_ran_and_when_a_folder_is_gone() -> N
     assert text.startswith("restarted the hub, deskc 0.1.77 (no hub was running), pid 42\n")
     assert "folder is missing" in text
     assert "left out, nothing in them: empty" in text
+
+
+def bare_folder(parent: Path) -> Path:
+    """A folder that is not a project: no ``product/``, no ``.git``, no ``deskc.toml``."""
+    folder = parent / "bare"
+    folder.mkdir()
+    return folder
+
+
+def test_start_leaves_a_hub_running_and_prints_the_address(running_env: Path) -> None:
+    done = subprocess.run(
+        [sys.executable, "-m", "deskc", "start"],
+        cwd=bare_folder(running_env),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(f"started the hub, deskc {hub.__version__}, pid ")
+    assert f"http://localhost:{hub.port()}/\n" in done.stdout
+    assert hub.running() is not None  # the command has ended, the hub has not
+
+
+def test_start_opens_no_browser_and_adds_no_project(
+    running_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from deskc.cli import main
+
+    opened: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.chdir(bare_folder(running_env))
+    main(["start"])
+    found = hub.running()
+    assert found is not None
+    assert opened == []
+    assert hub.roster(found) == hub.Roster()
+
+
+def test_start_works_in_a_folder_with_a_file_named_like_a_python_module(
+    running_env: Path,
+) -> None:
+    folder = bare_folder(running_env)
+    (folder / "queue.py").write_text(
+        "raise RuntimeError('the hub imported a file of the folder')\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-P", "-m", "deskc", "start"],  # -P: like the installed `deskc` script
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_start_says_that_a_hub_already_runs(
+    running_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from deskc.cli import main
+
+    first = hub.ensure_hub()
+    main(["start"])  # returns, so the exit code is 0
+    assert capsys.readouterr().out == (
+        f"a hub already runs, deskc {first.version}, pid {first.pid}\n"
+        f"http://localhost:{first.port}/\n"
+    )
+    assert hub.running() == first
+
+
+def test_start_reports_a_taken_port_in_one_line(running_env: Path) -> None:
+    from deskc.cli import main
+
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", hub.port()))
+        other.listen()
+        with pytest.raises(SystemExit) as stopped:
+            main(["start"])
+    message = str(stopped.value.code)
+    assert message.startswith(f"deskc: port {hub.port()} is used by another program")
+    assert "\n" not in message
+
+
+def test_start_reports_a_hub_that_does_not_answer_in_one_line(
+    running_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from deskc.cli import main
+
+    def spawn_nothing(hub_port: int) -> None:
+        del hub_port
+
+    monkeypatch.setattr(hub, "spawn", spawn_nothing)
+    monkeypatch.setattr(hub, "START_SECONDS", 0.2)
+    with pytest.raises(SystemExit) as stopped:
+        main(["start"])
+    message = str(stopped.value.code)
+    assert message.startswith("deskc: the hub did not start in 0.2 s; see ")
+    assert "\n" not in message
+
+
+def test_the_help_lists_start_and_no_reload(capsys: pytest.CaptureFixture[str]) -> None:
+    from deskc.cli import main
+
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    assert "start the hub in the background: no browser, no project needed" in " ".join(out.split())
+    assert "reload" not in out

@@ -203,7 +203,8 @@ def _version_key(version: str) -> tuple[int, ...]:
 def spawn(hub_port: int) -> None:
     """Start ``deskc serve`` detached from this process, with its output in the log file."""
     log_path().parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, "-m", "deskc", "serve"]
+    # -P: a file in the current folder (queue.py) must not replace a module the hub imports.
+    command = [sys.executable, "-P", "-m", "deskc", "serve"]
     env = {**os.environ, "DESKC_PORT": str(hub_port), DETACHED: "1"}
     with log_path().open("ab") as log:
         if sys.platform == "win32":

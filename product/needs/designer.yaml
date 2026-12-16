@@ -217,3 +217,11 @@ needs:
         date: '2026-12-16'
         quote: "restart usually kill the processes reload just send a signal to reload configuraiotns of similar stuff, maybe we dont neeed reload"
         locator: conversation 2026-12-16
+    proofs:
+      - "test:tests/test_hub.py::test_start_leaves_a_hub_running_and_prints_the_address"
+      - "test:tests/test_hub.py::test_start_opens_no_browser_and_adds_no_project"
+      - "test:tests/test_hub.py::test_start_works_in_a_folder_with_a_file_named_like_a_python_module"
+      - "test:tests/test_hub.py::test_start_says_that_a_hub_already_runs"
+      - "test:tests/test_hub.py::test_start_reports_a_taken_port_in_one_line"
+      - "test:tests/test_hub.py::test_start_reports_a_hub_that_does_not_answer_in_one_line"
+      - "test:tests/test_hub.py::test_the_help_lists_start_and_no_reload"

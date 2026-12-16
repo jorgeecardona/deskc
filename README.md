@@ -104,6 +104,8 @@ project, share it.
 
 - The tools check the hub before each call and start it again if it stopped or is older than the
   installed deskc.
+- `deskc start` starts the hub and prints its address. It opens no browser and needs no project,
+  so it works from any folder. If a hub already runs, it prints its address and version.
 - `deskc open` prints the board address and the log file. `deskc stop` stops the hub, so every
   board.
 - `deskc restart` stops the hub and starts it again with the installed deskc. After an upgrade you

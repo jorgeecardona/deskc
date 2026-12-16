@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The list on the left has a button for each kind of document (Notes, Notebooks, PDF, Tables, Slides) and one for changed documents, each with a count. Group and space headings close and open. The browser remembers both.
 - A JSON Lines file (`.jsonl` or `.ndjson`) of a `deskc.toml` space opens as a table: one row per line, one column per key. A line that is not a JSON object is left out, and the page says how many and where the first one is.
 - The list on the left can be made wider or narrower: drag its right edge, or select the edge with Tab and press the arrow keys. The browser remembers the width, and a double click on the edge restores the default.
 - A notebook or table from a `deskc.toml` space reloads without a flash when its file changes or after a reconnect. The active sheet of a table is preserved on reload. While the file is mid-write (invalid JSON) the view keeps the last good page and updates when the write is done.

@@ -1,6 +1,6 @@
 ---
 title: The board stays fast and fresh with many pages open (DK-6)
-status: open
+status: done
 area: core
 owner: null
 filed: 2026-12-16
@@ -33,3 +33,15 @@ Serves DK-6. Jorge, 2026-12-16: "I feel the server gets very slow sometimes and 
 
 - No move to Litestar/uvicorn: uvicorn is HTTP/1.1 only, so it does not lift the 6-connection limit.
 - DK-7 (documents hard to browse) is a separate issue.
+
+## Result
+
+Five commits on main (2026-12-16):
+
+1. `watch_files` catches exceptions in each pass, logs the traceback, and keeps running. Timing (`last_pass_seconds`, `last_pass_at`) stored on `ProjectBoard`; visible at `/api/status`.
+2. Server sends `{"type":"hello","boot_id":...,"revision":...}` as the first SSE message. The page subscribes before headers are sent, eliminating the race where a file change between headers and subscribe is lost. The page refetches on every connect/reconnect.
+3. `/api/board` returns all six lists in one request. File changes within one watcher pass are batched into one `{"type":"files","changes":[...]}` message; the page fetches once per message.
+4. One `EventSource` per browser origin per project via the Web Locks API. The leader tab holds the connection; follower tabs receive messages via `BroadcastChannel`. Falls back to individual streams when either API is absent.
+5. Slow watcher passes (>100 ms) and slow HTTP requests (>500 ms) logged as warnings; because the server's stdout/stderr go to `~/.local/state/deskc/hub.log`, they appear there automatically.
+
+Tests proving the fix: `test_the_watcher_survives_an_exception_and_keeps_running`, `test_the_api_status_includes_watcher_timing`, `test_old_protocol_misses_a_change_between_headers_and_subscribe`, `test_new_protocol_page_always_connects_with_current_snapshot`, `test_an_agent_update_reaches_the_feed_of_that_project`, `test_a_changed_file_is_seen_by_the_watcher`, `test_a_slow_watcher_pass_is_logged`.

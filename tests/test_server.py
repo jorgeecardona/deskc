@@ -1030,3 +1030,40 @@ def test_the_api_status_includes_watcher_timing(hub_client: tuple[Client, Path])
     project = next(p for p in projects if p["name"] == "shop")
     assert "watcher_pass_seconds" in project
     assert isinstance(project["watcher_pass_seconds"], float)
+
+
+def test_a_slow_watcher_pass_is_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A watcher pass that takes more than 100 ms is logged as a warning."""
+    import deskc.server as srv
+
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "proj"
+    (folder / "product").mkdir(parents=True)
+    boards.add(folder)
+
+    monotonic_values = iter([0.0, 0.2, 0.2])
+    sleep_count = [0]
+
+    class MockTime:
+        @staticmethod
+        def sleep(_seconds: float) -> None:
+            sleep_count[0] += 1
+            if sleep_count[0] > 1:
+                raise KeyboardInterrupt
+
+        @staticmethod
+        def monotonic() -> float:
+            return next(monotonic_values, 0.2)
+
+    monkeypatch.setattr(srv, "publish_file_changes", lambda _board: None)
+    monkeypatch.setattr(srv, "time", MockTime)
+
+    warnings: list[tuple[object, ...]] = []
+    monkeypatch.setattr(srv.LOG, "warning", lambda *a: warnings.append(a))
+
+    with pytest.raises(KeyboardInterrupt):
+        watch_files(boards)
+
+    assert any("slow watcher pass" in str(a[0]) for a in warnings)

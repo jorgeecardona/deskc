@@ -72,6 +72,8 @@ from deskc.tables import TABLE_RUNNER, has_table
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
+SLOW_PASS_SECONDS = 0.1
+SLOW_REQUEST_SECONDS = 0.5
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
@@ -246,6 +248,10 @@ def watch_files(boards: Boards) -> None:
                 LOG.exception("[%s] watcher pass failed", board.project.name)
             board.last_pass_seconds = time.monotonic() - start
             board.last_pass_at = time.monotonic()
+            if board.last_pass_seconds > SLOW_PASS_SECONDS:
+                LOG.warning(
+                    "[%s] slow watcher pass %.3fs", board.project.name, board.last_pass_seconds
+                )
 
 
 # Added to every option and document page. The board cannot reach into a sandboxed frame, so the
@@ -767,6 +773,14 @@ class HubServer(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server: HubServer  # pyright: ignore[reportIncompatibleVariableOverride]
+
+    def handle_one_request(self) -> None:
+        """Time the request and warn when it takes more than 500 ms."""
+        start = time.monotonic()
+        super().handle_one_request()
+        elapsed = time.monotonic() - start
+        if elapsed > SLOW_REQUEST_SECONDS:
+            LOG.warning("slow request %s %.3fs", self.requestline, elapsed)
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         """Log only the requests that failed."""

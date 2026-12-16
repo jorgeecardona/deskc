@@ -1071,3 +1071,48 @@ def test_a_slow_watcher_pass_is_logged(tmp_path: Path, monkeypatch: pytest.Monke
         watch_files(boards)
 
     assert any("slow watcher pass" in str(a[0]) for a in warnings)
+
+
+def test_a_space_file_change_reaches_the_feed_as_a_space_path(tmp_path: Path) -> None:
+    """A file in a deskc.toml space generates a files message with path starting with 'space/'."""
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "shop"
+    (folder / "nb").mkdir(parents=True)
+    nb = folder / "nb" / "analysis.ipynb"
+    nb.write_text(json.dumps({"nbformat": 4, "metadata": {}, "cells": []}))
+    touch(nb, 1_000_000)
+    (folder / "deskc.toml").write_text('[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n')
+    board = boards.add(folder)
+    page = board.feed.subscribe()
+
+    publish_file_changes(board)  # first pass: snapshot only
+    assert drain(page) == []
+
+    touch(nb, 2_000_000)
+    publish_file_changes(board)
+
+    messages = drain(page)
+    assert [m["type"] for m in messages] == ["files"]
+    paths = [c["path"] for c in messages[0]["changes"]]
+    assert any(p.startswith("space/") for p in paths)
+
+
+def test_a_space_notebook_with_invalid_json_returns_404(hub_client: tuple[Client, Path]) -> None:
+    """While a notebook is being written (invalid JSON) the server returns 404.
+
+    The board skips the reload and retries when the write completes, so the person never
+    sees a blank frame or an error paragraph.
+    """
+    client, folder = hub_client
+    (folder / "nb").mkdir()
+    (folder / "nb" / "analysis.ipynb").write_text("{not json}")
+    (folder / "deskc.toml").write_text('[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n')
+    register(client, folder)
+    # The notebook appears in the listing (title falls back to the stem) but its page returns 404
+    # because strict mode in notebook_html raises ValueError for invalid JSON.
+    assert fetch(client, "/docs/nb-analysis.html")[0] == 404
+    # Once the write completes with valid JSON the page returns 200.
+    (folder / "nb" / "analysis.ipynb").write_text(
+        json.dumps({"nbformat": 4, "metadata": {}, "cells": []})
+    )
+    assert fetch(client, "/docs/nb-analysis.html")[0] == 200

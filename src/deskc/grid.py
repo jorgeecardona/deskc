@@ -216,9 +216,13 @@ SHEET_SCRIPT = """<script>
     panels.forEach((p, i) => p.classList.toggle("is-off", i !== index));
     tabs.forEach((b, i) => b.setAttribute("aria-selected", String(i === index)));
     dispatchEvent(new Event("deskc-drawn"));  // comments look for their words again
+    parent.postMessage({ deskc: "sheet", index }, "*");
   };
   tabs.forEach((b, i) => b.addEventListener("click", () => show(i)));
   if (tabs.length) show(0);
+  window.addEventListener("message", (e) => {
+    if (e.data?.deskc === "sheet-goto" && typeof e.data.index === "number") show(e.data.index);
+  });
   for (const box of document.querySelectorAll(".deskc-table.sheet")) {
     const marks = [...box.querySelectorAll(".letters th")].map((th) => th.textContent);
     const ref = box.querySelector(".sheet-ref"), value = box.querySelector(".sheet-value");

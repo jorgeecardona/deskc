@@ -343,7 +343,7 @@ def split_document(path: Path) -> tuple[dict[str, Any], str]:
         return {"width": "full"}, book_page(path)
     text = path.read_text()
     if path.suffix == ".ipynb":
-        return {}, notebook_html(text)
+        return {}, notebook_html(text, strict=True)
     if path.suffix != ".html":
         return split_front_matter(text)
     m = HTML_META.match(text)

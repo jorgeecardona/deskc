@@ -478,6 +478,21 @@ function reloadDoc(slug) {
   reloadOpenDoc(slug);
   checkDoc(slug);
 }
+// A file from a deskc.toml space changed. Debounce per id (a notebook may be written in several
+// flushes). Check the page returns 200 before swapping the frame; when the write is still in
+// progress the server returns 404 and we retry after 1 s.
+const spaceReloadTimers = {};
+function reloadSpaceDocDebounced(id) {
+  clearTimeout(spaceReloadTimers[id]);
+  spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id), 500);
+}
+function reloadSpaceDoc(id) {
+  const url = docUrl(id);
+  fetch(url, { method: "HEAD" }).then(r => {
+    if (r.ok) reloadOpenDoc(id);
+    else setTimeout(() => reloadSpaceDoc(id), 1000);
+  }).catch(() => setTimeout(() => reloadSpaceDoc(id), 1000));
+}
 function checkDoc(slug) {
   if (overlay.design === "doc" && overlay.current === slug) return;
   dropCheck(slug);
@@ -1288,10 +1303,13 @@ window.addEventListener("message", (e) => {
       const y = recall(`at.${overlay.current}`);
       currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
       overlay.part = "";
+      const sheetIndex = recall(`sheet.${overlay.current}`);
+      if (sheetIndex !== null) currentFrame().contentWindow.postMessage({ deskc: "sheet-goto", index: sheetIndex }, "*");
       if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find }, "*");
     }
   }
   else if (e.data.deskc === "at" && current && overlay.design === "doc") remember(`at.${overlay.current}`, e.data.y);
+  else if (e.data.deskc === "sheet" && current && overlay.design === "doc") remember(`sheet.${overlay.current}`, e.data.index);
   else if (e.data.deskc === "slide" && current && e.data.n !== overlay.slide) {
     cancelPin();  // its spot was on the slide just left
     overlay.slide = e.data.n;
@@ -1763,7 +1781,15 @@ async function checkVersion() {
 }
 
 function _handleMessage(m) {
-  if (m.type === "hello") { checkVersion(); refresh(); }
+  if (m.type === "hello") {
+    checkVersion();
+    refresh();
+    // A space doc that was open when the connection dropped may have changed. Reload it once
+    // the board list is fresh (refresh is async; the debounce absorbs the slight race).
+    if (overlay.current && docs.find(d => d.slug === overlay.current && d.space)) {
+      reloadSpaceDocDebounced(overlay.current);
+    }
+  }
   else if (m.type === "presence") onPresence(m);
   else if (m.type === "agent") onAgent(m);
   else if (m.type === "files") {
@@ -1774,6 +1800,7 @@ function _handleMessage(m) {
       else if (c.path.startsWith("designs/") && c.path.endsWith(".html")) reloadFrame(c.path.slice(8));
       else if (c.path.startsWith("docs/assets/") || c.path.startsWith("docs/data/")) reloadDoc(c.path.split("/")[2]);
       else if (c.path.startsWith("docs/")) { reloadDoc(c.path.slice(5).replace(/\.(md|html)$/, "")); needsRefresh = true; }
+      else if (c.path.startsWith("space/")) reloadSpaceDocDebounced(c.path.slice(6));
       else needsRefresh = true;
     }
     if (needsRefresh) refresh();

@@ -96,6 +96,8 @@ needs:
       - test_an_agent_update_reaches_the_feed_of_that_project
       - test_a_changed_file_is_seen_by_the_watcher
       - test_a_slow_watcher_pass_is_logged
+      - test_a_space_file_change_reaches_the_feed_as_a_space_path
+      - test_a_space_notebook_with_invalid_json_returns_404
 
   - id: DK-7
     text: >

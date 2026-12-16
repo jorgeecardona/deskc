@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- A notebook or table from a `deskc.toml` space reloads without a flash when its file changes or after a reconnect. The active sheet of a table is preserved on reload. While the file is mid-write (invalid JSON) the view keeps the last good page and updates when the write is done.
 - The board stays fast when many tabs are open. Each browser holds one `EventSource` (leader tab via the Web Locks API, followers via `BroadcastChannel`). The `/api/board` endpoint returns all six lists in one request. File changes within one watcher pass arrive as one message so the page fetches once. Slow watcher passes (>100 ms) and slow requests (>500 ms) are logged to `hub.log`.
 - A document has a **Full screen** button, and the `F` key does the same. The document opens full screen, to show it to other people. `Esc` or a small **Board** button in the top right corner comes back. A document with slides keeps its one-slide view and its arrow keys.
 - The MCP has a `help` tool. An agent calls it to read what deskc can do: with no topic it lists the topics, with a topic (`documents`, `math`, `react`, `tables`, `slides`, `spaces`, `feedback`, ...) it returns that section of the README. `spaces` says how notebooks, PDF files and tables of a `deskc.toml` show on the board. The wheel carries a copy of the README for it, and the server instructions tell the agent to call `help` first.

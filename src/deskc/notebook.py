@@ -233,11 +233,21 @@ def notebook_title(text: str) -> str | None:
     return None
 
 
-def notebook_html(text: str) -> str:
-    """The body of a notebook's page. A file that is not a notebook shows why."""
+def notebook_html(text: str, *, strict: bool = False) -> str:
+    """The body of a notebook's page.
+
+    With ``strict=True`` (used when serving a document page) raises ``ValueError`` for files that
+    are not valid notebooks, so the server returns 404 instead of a 200 error paragraph. That lets
+    the board skip a reload while the file is still being written and retry when the write is done.
+
+    With ``strict=False`` (the default, used in tests and previews) returns an error paragraph
+    instead, so callers that do not expect exceptions keep working.
+    """
     try:
         book = load_notebook(text)
     except ValueError as exc:
+        if strict:
+            raise
         return f"<p>{html.escape(str(exc))}</p>"
     language = _language(book)
     cells = "".join(_cell(c, language) for c in cast("list[object]", book["cells"]))

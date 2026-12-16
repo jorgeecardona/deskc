@@ -152,8 +152,8 @@ needs:
 
   - id: DK-10
     text: >
-      When the person has rows of data in a file, such as JSONL or Parquet, they can open it on the
-      board and read it as a table.
+      When the person has rows of data in a JSONL or NDJSON file, they can open it on the board and
+      read it as a table. Parquet, Feather and Arrow are out.
     sources:
       - kind: primary
         who: Jorge
@@ -164,4 +164,9 @@ needs:
         who: Jorge
         date: '2026-12-16'
         quote: "parquet and so on"
+        locator: conversation 2026-12-16 with the lead session
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "no parquet then"
         locator: conversation 2026-12-16 with the lead session

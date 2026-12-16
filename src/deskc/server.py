@@ -221,7 +221,7 @@ def publish_file_changes(board: ProjectBoard) -> None:
     board.seen = now
     if before is None:
         return
-    changes = []
+    changes: list[dict[str, str]] = []
     for name in sorted(now.keys() | before.keys()):
         if now.get(name) != before.get(name):
             what = "added" if name not in before else "removed" if name not in now else "changed"

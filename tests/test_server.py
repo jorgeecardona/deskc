@@ -1057,11 +1057,17 @@ def test_a_slow_watcher_pass_is_logged(
         def monotonic() -> float:
             return next(monotonic_values, 0.2)
 
-    monkeypatch.setattr(srv, "publish_file_changes", lambda _board: None)
-    monkeypatch.setattr(srv, "time", MockTime)
-
     warnings: list[tuple[object, ...]] = []
-    monkeypatch.setattr(srv.LOG, "warning", lambda *a: warnings.append(a))
+
+    def _no_publish(_board: Any) -> None:
+        pass
+
+    def _capture_warning(*a: object) -> None:
+        warnings.append(a)
+
+    monkeypatch.setattr(srv, "publish_file_changes", _no_publish)
+    monkeypatch.setattr(srv, "time", MockTime)
+    monkeypatch.setattr(srv.LOG, "warning", _capture_warning)
 
     with pytest.raises(KeyboardInterrupt):
         watch_files(boards)

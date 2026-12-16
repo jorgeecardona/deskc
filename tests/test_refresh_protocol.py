@@ -52,10 +52,16 @@ old_model = Model(
         Action("server_bump", lambda s: s.server_version < 1, _old_bump),
         Action("page_subscribe", lambda s: not s.subscribed and not s.connected, _old_subscribe),
         Action("page_receive", lambda s: s.subscribed and s.queued > 0, _old_receive),
-        Action("page_connect", lambda s: s.subscribed and s.queued == 0 and not s.connected, _old_connect),
+        Action(
+            "page_connect",
+            lambda s: s.subscribed and s.queued == 0 and not s.connected,
+            _old_connect,
+        ),
     ],
     invariants={
-        "page_version_matches_server_when_connected": lambda s: not s.connected or s.page_version == s.server_version,
+        "page_version_matches_server_when_connected": lambda s: (
+            not s.connected or s.page_version == s.server_version
+        ),
     },
 )
 
@@ -121,7 +127,9 @@ new_model = Model(
         ),
     ],
     invariants={
-        "page_version_matches_server_when_connected": lambda s: not s.connected or s.page_version == s.server_version,
+        "page_version_matches_server_when_connected": lambda s: (
+            not s.connected or s.page_version == s.server_version
+        ),
     },
 )
 

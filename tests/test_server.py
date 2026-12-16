@@ -1032,9 +1032,7 @@ def test_the_api_status_includes_watcher_timing(hub_client: tuple[Client, Path])
     assert isinstance(project["watcher_pass_seconds"], float)
 
 
-def test_a_slow_watcher_pass_is_logged(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_slow_watcher_pass_is_logged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A watcher pass that takes more than 100 ms is logged as a warning."""
     import deskc.server as srv
 

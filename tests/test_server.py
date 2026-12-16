@@ -14,12 +14,15 @@ from typing import Any
 
 import pytest
 
+from deskc import server as server_module
+from deskc import spaces
 from deskc.events import config_path
 from deskc.export import find_browser
 from deskc.formulas import KATEX_URL
 from deskc.pdf import pdf_token
 from deskc.projects import Registry
 from deskc.render import MERMAID_URL
+from deskc.search import SearchIndex
 from deskc.server import (
     Boards,
     Feed,
@@ -1198,3 +1201,80 @@ def test_the_board_page_script_sets_needs_refresh_for_space_file_changes(
     # The space/ branch must both reload the open doc AND trigger a list refresh.
     # On 0.1.95 the branch ended after reloadSpaceDocDebounced without setting needsRefresh.
     assert "reloadSpaceDocDebounced(c.path.slice(6)); needsRefresh = true;" in page
+
+
+def _listed_then_removed(monkeypatch: pytest.MonkeyPatch, root: Path) -> str:
+    """A space of two files, one removed after it was listed. Returns the id of that one."""
+    (root / "notes").mkdir()
+    (root / "notes" / "stays.md").write_text("# Stays\n")
+    (root / "notes" / "goes.md").write_text("# Goes\n")
+    (root / "deskc.toml").write_text('[[space]]\nname = "n"\npath = "notes"\n')
+    listed = Project("shop", root).outside()
+
+    def as_listed(_self: Project) -> dict[str, spaces.Outside]:
+        return listed
+
+    monkeypatch.setattr(Project, "outside", as_listed)
+    (root / "notes" / "goes.md").unlink()
+    return "n-goes"
+
+
+def test_a_space_file_removed_after_the_listing_is_left_out_of_the_board(
+    hub_client: tuple[Client, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    _listed_then_removed(monkeypatch, folder)
+    status, data = client.call("GET", "/api/board", "shop.localhost")
+    assert status == 200
+    assert [d["slug"] for d in data["docs"]] == ["n-stays"]
+
+
+def test_the_page_of_a_removed_space_file_answers_404(
+    hub_client: tuple[Client, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    gone = _listed_then_removed(monkeypatch, folder)
+    status, _ = client.call("GET", f"/docs/{gone}.html", "shop.localhost")
+    assert status == 404
+
+
+def test_the_watcher_and_the_search_pass_over_a_removed_space_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone = _listed_then_removed(monkeypatch, tmp_path)
+    project = Project("shop", tmp_path)
+    assert f"space/{gone}" not in project.snapshot()
+    assert "space/n-stays" in project.snapshot()
+    assert [h.slug for h in SearchIndex().search(project, "stays")] == ["n-stays"]
+
+
+def test_a_file_removed_while_a_space_is_sorted_by_time_does_not_fail_the_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "goes.md").write_text("# Goes\n")
+
+    def removed_after_the_check(_root: Path, _real: Path, path: Path) -> bool:
+        path.unlink()
+        return True
+
+    monkeypatch.setattr(spaces, "_inside", removed_after_the_check)
+    space = spaces.Space("n", "notes", order="updated")
+    assert [o.id for o in spaces.scan(tmp_path, (space,), set())] == ["n-goes"]
+
+
+def test_the_board_page_tries_its_first_load_again(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    status, page = client.call("GET", "/", "shop.localhost")
+    assert status == 200
+    assert "refresh().then(started, () => {" in str(page)
+    assert "setTimeout(start, 2000);" in str(page)
+
+
+def test_the_board_page_stops_asking_for_a_removed_space_file() -> None:
+    page = (Path(server_module.__file__).parent / "static" / "index.html").read_text()
+    assert 'c.what === "removed") { stopSpaceReload(c.path.slice(6));' in page
+    assert "!docs.some(d => d.slug === id)) return;" in page

@@ -137,7 +137,10 @@ def load_config(root: Path) -> tuple[Space, ...]:
 
 
 def _mtime(path: Path) -> float:
-    return path.stat().st_mtime
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0  # gone since it was listed: whoever reads it leaves it out
 
 
 def _id(space: Space, below: PurePosixPath, taken: set[str]) -> str:

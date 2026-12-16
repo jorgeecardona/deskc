@@ -13,6 +13,7 @@ input.
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import os
@@ -581,6 +582,12 @@ def check_spot(target: str, kind: str, pin: Pin | None, slide: int | None) -> No
         raise ValueError("slide must be a slide number of a document")
 
 
+def _stamp(out: dict[str, float], name: str, path: Path) -> None:
+    """Note when ``path`` last changed. A file that has gone since it was listed gets no entry."""
+    with contextlib.suppress(OSError):
+        out[name] = path.stat().st_mtime
+
+
 @dataclass(frozen=True)
 class Project:
     """One project folder: its name on the hub and its ``product/`` files."""
@@ -1047,19 +1054,23 @@ class Project:
     def load_documents(self) -> list[Document]:
         """The documents of ``product/docs``, then the files of each space of ``deskc.toml``."""
         found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
-        own = [
-            replace(
-                load_document(p),
-                changed=self.unread_version(p.stem) is not None,
-                updated=max(p.stat().st_mtime, newest(self.data_folder(p.stem))),
-            )
-            for p in sorted(found, key=lambda p: p.stem)
-        ]
-        shown = [
-            replace(load_document(o.path), slug=o.id, space=o.space, read_only=True)
-            for o in self.outside().values()
-        ]
-        return [*own, *shown]
+        documents: list[Document] = []
+        # A file can go between the listing and the read, as in a branch switch, or hold text
+        # that cannot be read. It is left out: one file must not take the whole list away.
+        for p in sorted(found, key=lambda p: p.stem):
+            with contextlib.suppress(OSError, ValueError):
+                documents.append(
+                    replace(
+                        load_document(p),
+                        changed=self.unread_version(p.stem) is not None,
+                        updated=max(p.stat().st_mtime, newest(self.data_folder(p.stem))),
+                    )
+                )
+        for o in self.outside().values():
+            with contextlib.suppress(OSError, ValueError):
+                listed = load_document(o.path)
+                documents.append(replace(listed, slug=o.id, space=o.space, read_only=True))
+        return documents
 
     @property
     def assets(self) -> Path:
@@ -1248,14 +1259,14 @@ class Project:
                 for p in base.rglob("*"):
                     hidden = any(part.startswith(".") for part in p.relative_to(base).parts)
                     if p.is_file() and not hidden:
-                        out[f"{base.name}/{p.relative_to(base)}"] = p.stat().st_mtime
+                        _stamp(out, f"{base.name}/{p.relative_to(base)}", p)
         if self.notes_path.exists():
-            out["notes.jsonl"] = self.notes_path.stat().st_mtime
+            _stamp(out, "notes.jsonl", self.notes_path)
         for o in self.outside().values():
-            out[f"space/{o.id}"] = o.path.stat().st_mtime
+            _stamp(out, f"space/{o.id}", o.path)
         if (self.root / CONFIG_FILE).exists():
-            out[CONFIG_FILE] = (self.root / CONFIG_FILE).stat().st_mtime
+            _stamp(out, CONFIG_FILE, self.root / CONFIG_FILE)
         settings = self.root / "product" / "deskc.yaml"
         if settings.exists():
-            out["deskc.yaml"] = settings.stat().st_mtime
+            _stamp(out, "deskc.yaml", settings)
         return out

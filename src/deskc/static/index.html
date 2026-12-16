@@ -501,14 +501,20 @@ function reloadDoc(slug) {
 // A new change for the same id cancels the previous retry loop via a generation counter.
 const spaceReloadTimers = {};
 const spaceReloadGens = {};
-function reloadSpaceDocDebounced(id) {
+// A removed file, or a newer change, ends the retry that is running.
+function stopSpaceReload(id) {
   clearTimeout(spaceReloadTimers[id]);
   spaceReloadGens[id] = (spaceReloadGens[id] || 0) + 1;
+}
+function reloadSpaceDocDebounced(id) {
+  stopSpaceReload(id);
   const gen = spaceReloadGens[id];
   spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id, gen, 0), 500);
 }
 function reloadSpaceDoc(id, gen, attempt) {
   if (gen !== spaceReloadGens[id] || attempt > 10) return;
+  // Only the open document is loaded again, and a file no longer listed is gone.
+  if (overlay.design !== "doc" || overlay.current !== id || !docs.some(d => d.slug === id)) return;
   const url = docUrl(id);
   fetch(url).then(r => {
     if (r.ok) reloadOpenDoc(id);
@@ -1887,6 +1893,7 @@ function _handleMessage(m) {
       else if (c.path.startsWith("designs/") && c.path.endsWith(".html")) reloadFrame(c.path.slice(8));
       else if (c.path.startsWith("docs/assets/") || c.path.startsWith("docs/data/")) reloadDoc(c.path.split("/")[2]);
       else if (c.path.startsWith("docs/")) { reloadDoc(c.path.slice(5).replace(/\.(md|html)$/, "")); needsRefresh = true; }
+      else if (c.path.startsWith("space/") && c.what === "removed") { stopSpaceReload(c.path.slice(6)); needsRefresh = true; }
       else if (c.path.startsWith("space/")) { reloadSpaceDocDebounced(c.path.slice(6)); needsRefresh = true; }
       else needsRefresh = true;
     }
@@ -1929,7 +1936,16 @@ renderPeople();
 // ?embed=1 hides the header and the contents list. ?focus=design/option centers one card.
 const params = new URLSearchParams(location.search);
 document.body.classList.toggle("embed", params.get("embed") === "1");
-refresh().then(() => {
+// The first load is tried again until the hub answers: with no list there is nothing to reload
+// the page from.
+function start() {
+  refresh().then(started, () => {
+    live.textContent = "reconnecting";
+    live.className = "off";
+    setTimeout(start, 2000);
+  });
+}
+function started() {
   restoreView();
   if (narrow()) document.body.classList.add("side-closed");
   if (params.get("focus")) show(params.get("focus"));
@@ -1938,5 +1954,6 @@ refresh().then(() => {
   for (const d of docs) if (now - d.updated < 10) checkDoc(d.slug);   // written while no page was open
   connect();
   sendPresence(true);
-});
+}
+start();
 </script>

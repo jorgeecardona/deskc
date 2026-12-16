@@ -102,6 +102,12 @@ needs:
       - "test:tests/test_server.py::test_a_space_notebook_with_invalid_json_returns_404"
       - "test:tests/test_server.py::test_head_on_a_space_doc_page_returns_200_not_501"
       - "test:tests/test_server.py::test_the_board_page_script_sets_needs_refresh_for_space_file_changes"
+      - "test:tests/test_server.py::test_a_space_file_removed_after_the_listing_is_left_out_of_the_board"
+      - "test:tests/test_server.py::test_the_page_of_a_removed_space_file_answers_404"
+      - "test:tests/test_server.py::test_the_watcher_and_the_search_pass_over_a_removed_space_file"
+      - "test:tests/test_server.py::test_a_file_removed_while_a_space_is_sorted_by_time_does_not_fail_the_listing"
+      - "test:tests/test_server.py::test_the_board_page_tries_its_first_load_again"
+      - "test:tests/test_server.py::test_the_board_page_stops_asking_for_a_removed_space_file"
 
   - id: DK-7
     text: >

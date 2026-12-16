@@ -150,7 +150,10 @@ class SearchIndex:
             del self._cache[gone]
         hits: list[Hit] = []
         for doc in docs:
-            text, folded, origin = self._text(project, doc)
+            try:
+                text, folded, origin = self._text(project, doc)
+            except (OSError, ValueError):
+                continue  # gone or unreadable since it was listed
             if not all(w in folded for w in words):
                 continue
             spans = _spans(folded, words)

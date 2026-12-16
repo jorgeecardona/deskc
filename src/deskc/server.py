@@ -994,7 +994,7 @@ class Handler(BaseHTTPRequestHandler):
             page = with_data(page, project.data_folder(slug), needed=needs_data)
             if not printing:
                 page = with_answers(page, project.latest_answers(slug))
-        except (ValueError, FileNotFoundError):
+        except (ValueError, OSError):
             self._not_found()
         else:
             # The print dialog is a modal, which the sandbox blocks unless allowed.
@@ -1019,7 +1019,12 @@ class Handler(BaseHTTPRequestHandler):
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         }
-        self._send(200, file.read_bytes(), "application/pdf", headers)
+        try:
+            data = file.read_bytes()
+        except OSError:  # gone since the check above
+            self._not_found()
+            return
+        self._send(200, data, "application/pdf", headers)
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name

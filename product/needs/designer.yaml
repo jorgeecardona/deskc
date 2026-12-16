@@ -100,6 +100,8 @@ needs:
       - "test:tests/test_server.py::test_the_board_page_uses_web_locks_for_leader_election"
       - "test:tests/test_server.py::test_a_space_file_change_reaches_the_feed_as_a_space_path"
       - "test:tests/test_server.py::test_a_space_notebook_with_invalid_json_returns_404"
+      - "test:tests/test_server.py::test_head_on_a_space_doc_page_returns_200_not_501"
+      - "test:tests/test_server.py::test_the_board_page_script_sets_needs_refresh_for_space_file_changes"
 
   - id: DK-7
     text: >

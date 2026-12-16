@@ -1116,6 +1116,12 @@ class Handler(BaseHTTPRequestHandler):
             project.remove_shot(str(body["id"]))
             LOG.info("[%s] person removed screenshot %s", project.name, body["id"])
 
+    # HEAD piggybacks on GET: the page script can use HEAD to check whether a space doc is
+    # ready without fetching the full HTML.  BaseHTTPRequestHandler returns 501 by default
+    # for any method that has no do_<METHOD> handler; map it to do_GET so that callers get a
+    # real status code instead.
+    do_HEAD = do_GET  # noqa: N815
+
     def do_POST(self) -> None:
         routed = self._route()
         if routed is None:

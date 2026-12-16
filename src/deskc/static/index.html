@@ -480,18 +480,25 @@ function reloadDoc(slug) {
 }
 // A file from a deskc.toml space changed. Debounce per id (a notebook may be written in several
 // flushes). Check the page returns 200 before swapping the frame; when the write is still in
-// progress the server returns 404 and we retry after 1 s.
+// progress the server returns 404 and we retry after 1 s (up to 10 times).
+// A new change for the same id cancels the previous retry loop via a generation counter.
 const spaceReloadTimers = {};
+const spaceReloadGens = {};
 function reloadSpaceDocDebounced(id) {
   clearTimeout(spaceReloadTimers[id]);
-  spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id), 500);
+  spaceReloadGens[id] = (spaceReloadGens[id] || 0) + 1;
+  const gen = spaceReloadGens[id];
+  spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id, gen, 0), 500);
 }
-function reloadSpaceDoc(id) {
+function reloadSpaceDoc(id, gen, attempt) {
+  if (gen !== spaceReloadGens[id] || attempt > 10) return;
   const url = docUrl(id);
-  fetch(url, { method: "HEAD" }).then(r => {
+  fetch(url).then(r => {
     if (r.ok) reloadOpenDoc(id);
-    else setTimeout(() => reloadSpaceDoc(id), 1000);
-  }).catch(() => setTimeout(() => reloadSpaceDoc(id), 1000));
+    else spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id, gen, attempt + 1), 1000);
+  }).catch(() => {
+    spaceReloadTimers[id] = setTimeout(() => reloadSpaceDoc(id, gen, attempt + 1), 1000);
+  });
 }
 function checkDoc(slug) {
   if (overlay.design === "doc" && overlay.current === slug) return;
@@ -1800,7 +1807,7 @@ function _handleMessage(m) {
       else if (c.path.startsWith("designs/") && c.path.endsWith(".html")) reloadFrame(c.path.slice(8));
       else if (c.path.startsWith("docs/assets/") || c.path.startsWith("docs/data/")) reloadDoc(c.path.split("/")[2]);
       else if (c.path.startsWith("docs/")) { reloadDoc(c.path.slice(5).replace(/\.(md|html)$/, "")); needsRefresh = true; }
-      else if (c.path.startsWith("space/")) reloadSpaceDocDebounced(c.path.slice(6));
+      else if (c.path.startsWith("space/")) { reloadSpaceDocDebounced(c.path.slice(6)); needsRefresh = true; }
       else needsRefresh = true;
     }
     if (needsRefresh) refresh();

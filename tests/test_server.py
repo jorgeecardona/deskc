@@ -1160,3 +1160,41 @@ def test_the_board_page_uses_web_locks_for_leader_election(
     page = client.call("GET", "/", host)[1]
     assert "navigator.locks.request" in page
     assert 'BroadcastChannel("deskc-events")' in page
+
+
+def test_head_on_a_space_doc_page_returns_200_not_501(hub_client: tuple[Client, Path]) -> None:
+    """The server handles HEAD on a space doc URL and returns 200 (not 501).
+
+    The page script sends a GET to check whether the file is ready before reloading the frame.
+    Previously HEAD was used and the server had no do_HEAD handler, returning 501, causing the
+    reload to retry every second and flood hub.log.
+    """
+    client, folder = hub_client
+    (folder / "nb").mkdir()
+    (folder / "nb" / "analysis.ipynb").write_text(
+        json.dumps({"nbformat": 4, "metadata": {}, "cells": []})
+    )
+    (folder / "deskc.toml").write_text('[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n')
+    register(client, folder)
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("HEAD", "/docs/nb-analysis.html", headers={"Host": "shop.localhost"})
+    status = connection.getresponse().status
+    connection.close()
+    assert status == 200
+
+
+def test_the_board_page_script_sets_needs_refresh_for_space_file_changes(
+    hub_client: tuple[Client, Path],
+) -> None:
+    """The board page refreshes the document list when a space file is added or removed.
+
+    Before 0.1.96 the space/ branch in _handleMessage called reloadSpaceDocDebounced but
+    did not set needsRefresh, so a new notebook added to a space appeared in /api/board
+    but the page list never updated.
+    """
+    client, folder = hub_client
+    host = f"{register(client, folder)}.localhost:{client.port}"
+    page = client.call("GET", "/", host)[1]
+    # The space/ branch must both reload the open doc AND trigger a list refresh.
+    # On 0.1.95 the branch ended after reloadSpaceDocDebounced without setting needsRefresh.
+    assert "reloadSpaceDocDebounced(c.path.slice(6)); needsRefresh = true;" in page

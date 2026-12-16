@@ -248,6 +248,7 @@ const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
 let spaces = { problem: null };   // what deskc.toml says is wrong, if anything
+let kinds = {};            // format -> the facts of that kind of document (deskc/kinds.py)
 let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
 let notes = [];               // the events of product/notes.jsonl, oldest first
@@ -343,7 +344,7 @@ function toWorld(clientX, clientY) {
 // ---------- model -> DOM (keyed, so an update never reloads a page) ----------
 async function refresh() {
   const board = await fetch("/api/board").then(r => r.json());
-  ({ designs, docs, notes, shots, spaces } = board);
+  ({ designs, docs, notes, shots, spaces, kinds } = board);
   catalogUrl = board.catalog.url;
   sync();
 }
@@ -790,6 +791,8 @@ function renderThread() {
 
 // ---------- pins: a note that points at a spot ----------
 const currentFrame = () => overlay.frames.get(overlay.current);
+const specOf = (slug) => kinds[docs.find(x => x.slug === slug)?.format];
+const keeps = (what) => !!specOf(overlay.current)?.keeps.includes(what);
 const currentOption = () => designOf(overlay.design)?.options.find(o => o.id === overlay.current);
 const pinNumbers = (target) => new Map(feedbackFor(target).filter(n => n.pin).map((n, i) => [n.id, i + 1]));
 
@@ -1056,7 +1059,7 @@ function buildOverlay() {
   document.getElementById("ov-remove").hidden = isDesign || !!docs.find(x => x.slug === overlay.current && x.read_only);
   document.getElementById("ov-print").hidden = d.slug !== "doc";
   document.getElementById("ov-fullscreen").hidden = d.slug !== "doc" || !document.fullscreenEnabled;
-  document.getElementById("ov-save").hidden = d.slug !== "doc" || !!docs.find(x => x.slug === overlay.current && x.format === "pdf");
+  document.getElementById("ov-save").hidden = d.slug !== "doc" || specOf(overlay.current)?.can_save_pdf === false;
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
   document.getElementById("ov-width").hidden = d.slug !== "doc" || isDeck();
@@ -1322,14 +1325,14 @@ window.addEventListener("message", (e) => {
   if (e.data.deskc === "key" && e.data.key === "Escape") escapeOverlay();
   else if (e.data.deskc === "key" && e.data.key === "f" && current && overlay.design === "doc") fullScreen();
   else if (e.data.deskc === "ready" && current) {
-    if (isDeck()) showSlide({ n: overlay.slide });
+    if (isDeck() && keeps("slide")) showSlide({ n: overlay.slide });
     sendLook();
     drawPins();
     if (overlay.design === "doc") {
-      const y = recall(`at.${overlay.current}`);
+      const y = keeps("scroll") ? recall(`at.${overlay.current}`) : null;
       currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
       overlay.part = "";
-      const sheetIndex = recall(`sheet.${overlay.current}`);
+      const sheetIndex = keeps("sheet") ? recall(`sheet.${overlay.current}`) : null;
       if (sheetIndex !== null) currentFrame().contentWindow.postMessage({ deskc: "sheet-goto", index: sheetIndex }, "*");
       if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find }, "*");
     }

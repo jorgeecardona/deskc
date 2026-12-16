@@ -44,6 +44,7 @@ from deskc.events import Notifier
 from deskc.export import PAPERS, ExportError, page_url, to_pdf
 from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
+from deskc.kinds import SPECS, DocumentKind, kind_of
 from deskc.log import LOG
 from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
 from deskc.projects import Registry
@@ -876,6 +877,7 @@ class Handler(BaseHTTPRequestHandler):
                 "notes": [asdict(n) for n in project.load_notes()],
                 "shots": [asdict(s) for s in project.load_shots()],
                 "catalog": self._catalog_info(project),
+                "kinds": {kind: asdict(spec) for kind, spec in SPECS.items()},
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
@@ -1007,7 +1009,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._not_found()
             return
-        if file.suffix != ".pdf":
+        if kind_of(file) is not DocumentKind.PDF:
             file = Path()
         if not file.is_file() or not token_ok(slug, token):
             self._not_found()
@@ -1168,7 +1170,7 @@ class Handler(BaseHTTPRequestHandler):
             problem = "unknown document"
         elif paper not in PAPERS:
             problem = f"paper must be one of {', '.join(PAPERS)}"
-        elif file.suffix == ".pdf":
+        elif not SPECS[kind_of(file)].can_save_pdf:
             problem = "this document is a PDF file already"
         if problem or not isinstance(slug, str) or not isinstance(paper, str):
             self._json(400, {"error": problem})

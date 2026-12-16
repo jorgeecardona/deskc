@@ -23,6 +23,7 @@ from deskc import __version__, catalog, hub, pages
 from deskc.asks import ask_errors
 from deskc.data import data_files, data_stamp
 from deskc.help import topic_list, topic_text
+from deskc.kinds import DocumentKind
 from deskc.links import broken_links
 from deskc.log import LOG
 from deskc.projects import slugify
@@ -231,7 +232,7 @@ def read_document(slug: str, section: str | None = None) -> str:
     text = SESSION.project.read_document(slug)
     if section:
         doc = next(d for d in SESSION.project.load_documents() if d.slug == slug)
-        text = part_of(text, section, as_html=doc.format == "html", slides=doc.slides)
+        text = part_of(text, section, as_html=doc.format is DocumentKind.HTML, slides=doc.slides)
     show(f"doc/{slug}", f"reading {slug}")
     return text
 

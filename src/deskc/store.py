@@ -29,13 +29,14 @@ import yaml
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.fonts import FONTS_CSS
+from deskc.kinds import DocumentKind, kind_of
 from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
 from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.slides import SECTION, deck_page, split_slides
 from deskc.spaces import CONFIG_FILE, Outside, listing
-from deskc.spreadsheet import SHEETS, sheet_page, sheet_source
+from deskc.spreadsheet import sheet_page, sheet_source
 from deskc.tables import draw_tables
 from deskc.xlsx import BOOK, book_page, book_source
 
@@ -245,7 +246,7 @@ def image_extension(data: bytes) -> str:
 
 @dataclass(frozen=True)
 class Document:
-    """A page to read. ``format`` is ``markdown``, ``html``, ``notebook``, ``pdf`` or ``table``.
+    """A page to read. ``format`` is its kind (see ``deskc.kinds``).
 
     ``changed`` says the agent rewrote it since the person last read it. ``slides`` says it is
     shown one slide at a time. ``updated`` is when its text last changed, in seconds since 1970.
@@ -258,7 +259,7 @@ class Document:
     title: str
     x: int | None = None
     y: int | None = None
-    format: str = "markdown"
+    format: DocumentKind = DocumentKind.MARKDOWN
     changed: bool = False
     slides: bool = False
     updated: float = 0
@@ -335,23 +336,22 @@ FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
 
 def split_document(path: Path) -> tuple[dict[str, Any], str]:
     """The settings and the body of a markdown or HTML document file."""
-    if path.suffix == ".pdf":
+    kind = kind_of(path)
+    if kind is DocumentKind.PDF:
         return {}, pdf_fragment()
-    if path.suffix in SHEETS:
-        return {"width": "full"}, sheet_page(path)
-    if path.suffix == BOOK:
-        return {"width": "full"}, book_page(path)
+    if kind is DocumentKind.TABLE:
+        return {"width": "full"}, book_page(path) if path.suffix == BOOK else sheet_page(path)
     text = path.read_text()
-    if path.suffix == ".ipynb":
+    if kind is DocumentKind.NOTEBOOK:
         return {}, notebook_html(text, strict=True)
-    if path.suffix != ".html":
+    if kind is not DocumentKind.HTML:
         return split_front_matter(text)
     m = HTML_META.match(text)
     return (json.loads(m.group(1)), text[m.end() :]) if m else ({}, text)
 
 
 def join_document(path: Path, meta: dict[str, Any], body: str) -> str:
-    if path.suffix != ".html":
+    if kind_of(path) is not DocumentKind.HTML:
         return join_front_matter(meta, body)
     # An escaped ">" cannot end the comment early.
     return (
@@ -362,22 +362,21 @@ def join_document(path: Path, meta: dict[str, Any], body: str) -> str:
 
 
 def load_document(path: Path) -> Document:
-    if path.suffix == ".pdf":
+    kind = kind_of(path)
+    if kind is DocumentKind.PDF:
         title = path.stem.replace("-", " ").replace("_", " ")
-        return Document(path.stem, title, format="pdf", updated=path.stat().st_mtime)
-    if path.suffix in (*SHEETS, BOOK):
-        return Document(path.stem, path.name, format="table", updated=path.stat().st_mtime)
-    if path.suffix == ".ipynb":
+        return Document(path.stem, title, format=kind, updated=path.stat().st_mtime)
+    if kind is DocumentKind.TABLE:
+        return Document(path.stem, path.name, format=kind, updated=path.stat().st_mtime)
+    if kind is DocumentKind.NOTEBOOK:
         title = notebook_title(path.read_text()) or path.stem
-        return Document(path.stem, title, format="notebook", updated=path.stat().st_mtime)
+        return Document(path.stem, title, format=kind, updated=path.stat().st_mtime)
     meta, body = split_document(path)
-    if path.suffix == ".html":
+    if kind is DocumentKind.HTML:
         found = H1.search(body)
         first = html.unescape(re.sub(r"<[^>]+>", "", found.group(1))).strip() if found else ""
-        kind = "html"
     else:
         first = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), "")
-        kind = "markdown"
     title = meta.get("title", first or path.stem)
     slides = bool(meta.get("slides"))
     updated = path.stat().st_mtime
@@ -510,8 +509,12 @@ def _apply_settings(
 def _fragment(path: Path, meta: dict[str, Any], body: str) -> str:
     """The HTML of a document's text, before its table and ask blocks are drawn."""
     if meta.get("slides"):
-        return body if path.suffix != ".md" else markdown_slides(split_slides(body))
-    return body if path.suffix != ".md" else markdown_html(body)
+        return (
+            body
+            if kind_of(path) is not DocumentKind.MARKDOWN
+            else markdown_slides(split_slides(body))
+        )
+    return body if kind_of(path) is not DocumentKind.MARKDOWN else markdown_html(body)
 
 
 def document_asks(path: Path) -> list[Ask]:
@@ -530,7 +533,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
-    if path.suffix in (".html", ".ipynb", ".pdf", *SHEETS, BOOK):
+    if kind_of(path) is not DocumentKind.MARKDOWN:
         if FULL_PAGE.match(body):
             return draw(body)
         if not H1.search(body):
@@ -858,9 +861,9 @@ class Project:
         path = self.doc_path(rest) if kind == "doc" else self.designs / kind / f"{rest}.html"
         if not pin.quote or not path.exists():
             return None
-        if path.suffix == ".pdf":
+        if kind_of(path) is DocumentKind.PDF:
             return None  # its words are drawn by the page, not written in the file
-        if path.suffix == ".html" and "<script" in path.read_text().lower():
+        if kind_of(path) is DocumentKind.HTML and "<script" in path.read_text().lower():
             return None
         page = render_page(path) if kind == "doc" else path.read_text()
         return "".join(pin.quote.split()) in page_words(page)
@@ -1158,9 +1161,9 @@ class Project:
     def read_document(self, slug: str) -> str:
         """Return the body of a document, as markdown or HTML. A table file gives its own text."""
         path = self.doc_path(slug)
-        if path.suffix == BOOK:
-            return book_source(path)
-        return sheet_source(path) if path.suffix in SHEETS else split_document(path)[1]
+        if kind_of(path) is DocumentKind.TABLE:
+            return book_source(path) if path.suffix == BOOK else sheet_source(path)
+        return split_document(path)[1]
 
     def write_document(  # noqa: PLR0913 (the document's settings)
         self,
@@ -1211,7 +1214,9 @@ class Project:
             raise ValueError(
                 f"find must match exactly once in document {slug}, but it matches {count} times"
             )
-        self.write_document(slug, body.replace(find, replace, 1), as_html=path.suffix == ".html")
+        self.write_document(
+            slug, body.replace(find, replace, 1), as_html=kind_of(path) is DocumentKind.HTML
+        )
 
     def move_document(self, slug: str, x: int, y: int) -> None:
         """Write the canvas position of a document into its file.

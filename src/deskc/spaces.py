@@ -24,17 +24,11 @@ from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
+from deskc.kinds import SPACE_SUFFIXES, space_limit
+
 CONFIG_FILE = "deskc.toml"
 MAX_SPACES = 20
 MAX_FILES = 500  # per space
-SIZES = {
-    ".md": 2_000_000,
-    ".ipynb": 5_000_000,
-    ".pdf": 50_000_000,
-    ".csv": 5_000_000,
-    ".tsv": 5_000_000,
-    ".xlsx": 5_000_000,
-}  # largest file of each kind
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 ORDERS = ("name", "updated")
 SPACE_KEYS = ("name", "path", "include", "order")
@@ -95,8 +89,8 @@ def _space(raw: object, index: int) -> Space:
         raise ConfigError(f"space {index}: name must be lowercase letters, digits and dashes")
     folder = _relative(f"space {name}: path", table.get("path"))
     include = _relative(f"space {name}: include", table.get("include", "*.md"))
-    if not include.endswith(tuple(SIZES)):
-        raise ConfigError(f"space {name}: include must end in {', '.join(SIZES)}")
+    if not include.endswith(SPACE_SUFFIXES):
+        raise ConfigError(f"space {name}: include must end in {', '.join(SPACE_SUFFIXES)}")
     order = table.get("order", "name")
     if order not in ORDERS:
         raise ConfigError(f"space {name}: order is {' or '.join(ORDERS)}")
@@ -169,7 +163,7 @@ def _inside(root: Path, real_root: Path, path: Path) -> bool:
             path.is_file()
             and not _linked(root, path)
             and path.resolve() == real_root / path.relative_to(root)
-            and path.stat().st_size <= SIZES.get(path.suffix, 0)
+            and path.stat().st_size <= space_limit(path.suffix)
         )
     except (OSError, ValueError):
         return False

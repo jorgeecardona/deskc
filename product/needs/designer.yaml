@@ -77,3 +77,25 @@ needs:
       - "test:tests/test_full_screen.py::test_the_button_and_the_f_key_call_full_screen"
       - "test:tests/test_full_screen.py::test_there_is_a_way_back"
       - "test:tests/test_full_screen.py::test_the_button_does_not_keep_a_stale_state_after_the_browser_leaves_full_screen"
+
+  - id: DK-6
+    text: >
+      When the board has been in use for a while, the person can still see an agent's change soon after
+      it is made, on a board that stays fast.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "I feel the server gets very slow sometimes and is not refreshing enough"
+        locator: conversation 2026-12-16
+
+  - id: DK-7
+    text: >
+      When a project has many documents, the person can find the one they want to read without
+      confusion.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "the browsing of available documents gets a bit confuisng as the documents grow in number"
+        locator: conversation 2026-12-16

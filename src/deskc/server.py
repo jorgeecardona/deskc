@@ -146,6 +146,8 @@ class ProjectBoard:
         self.opened_at: float | None = None  # when the hub last opened a page for this project
         self.reports: dict[str, PageReport] = {}  # by target, what each page last reported
         self.search = SearchIndex()
+        self.last_pass_seconds: float = 0.0  # how long the last watcher pass took
+        self.last_pass_at: float = 0.0  # monotonic time of the last watcher pass
 
 
 class Boards:
@@ -218,7 +220,13 @@ def watch_files(boards: Boards) -> None:
     while True:
         time.sleep(POLL_SECONDS)
         for board in boards.all():
-            publish_file_changes(board)
+            start = time.monotonic()
+            try:
+                publish_file_changes(board)
+            except Exception:  # noqa: BLE001
+                LOG.exception("[%s] watcher pass failed", board.project.name)
+            board.last_pass_seconds = time.monotonic() - start
+            board.last_pass_at = time.monotonic()
 
 
 # Added to every option and document page. The board cannot reach into a sandboxed frame, so the
@@ -669,6 +677,7 @@ def hub_status(boards: Boards, port: int) -> dict[str, object]:
                 if found and (p.docs.exists() or p.outside())
                 else 0,
                 "problem": p.spaces_problem() if found else None,
+                "watcher_pass_seconds": board.last_pass_seconds,
             }
         )
     return {

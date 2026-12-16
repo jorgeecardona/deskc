@@ -24,12 +24,14 @@ from deskc.server import (
     Boards,
     Feed,
     HubServer,
+    ProjectBoard,
     agent_message,
     make_server,
     open_browser,
     origin_ok,
     parse_host,
     publish_file_changes,
+    watch_files,
 )
 from deskc.store import Project
 
@@ -972,3 +974,57 @@ def test_a_real_browser_makes_a_pdf_of_a_document(hub_client: tuple[Client, Path
     assert reply.status == 200
     assert data.startswith(b"%PDF")
     assert b"/Type /Page" in data
+
+
+def test_the_watcher_survives_an_exception_and_keeps_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failing publish_file_changes does not end the watcher; the next pass still runs."""
+    import deskc.server as srv
+
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    folder = tmp_path / "proj"
+    (folder / "product").mkdir(parents=True)
+    boards.add(folder)
+
+    calls: list[bool] = []
+
+    def patched_publish(board: ProjectBoard) -> None:
+        if not calls:
+            calls.append(True)
+            raise RuntimeError("boom")
+        calls.append(False)
+
+    sleep_count = [0]
+
+    class MockTime:
+        @staticmethod
+        def sleep(_seconds: float) -> None:
+            sleep_count[0] += 1
+            if sleep_count[0] > 2:
+                raise KeyboardInterrupt
+
+        @staticmethod
+        def monotonic() -> float:
+            return time.monotonic()
+
+    monkeypatch.setattr(srv, "publish_file_changes", patched_publish)
+    monkeypatch.setattr(srv, "time", MockTime)
+
+    with pytest.raises(KeyboardInterrupt):
+        watch_files(boards)
+
+    assert True in calls, "first call should have raised"
+    assert False in calls, "second call should have run after the exception"
+
+
+def test_the_api_status_includes_watcher_timing(hub_client: tuple[Client, Path]) -> None:
+    """The /api/status endpoint reports watcher_pass_seconds per project."""
+    client, folder = hub_client
+    register(client, folder)
+    status, data = client.call("GET", "/api/status", "localhost")
+    assert status == 200
+    projects: list[dict[str, Any]] = data["projects"]
+    project = next(p for p in projects if p["name"] == "shop")
+    assert "watcher_pass_seconds" in project
+    assert isinstance(project["watcher_pass_seconds"], float)

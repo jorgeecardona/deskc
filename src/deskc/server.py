@@ -25,6 +25,7 @@ import signal
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict
@@ -103,12 +104,27 @@ class Feed:
         self._lock = threading.Lock()
         self._subscribers: list[queue.Queue[dict[str, Any]]] = []
         self._agents: dict[str, tuple[float, dict[str, Any]]] = {}
+        self.boot_id: str = str(uuid.uuid4())
+        self._revision: int = 0
 
     def subscribe(self) -> queue.Queue[dict[str, Any]]:
         q: queue.Queue[dict[str, Any]] = queue.Queue()
         with self._lock:
             self._subscribers.append(q)
         return q
+
+    def subscribe_with_hello(self) -> tuple[queue.Queue[dict[str, Any]], int]:
+        """Subscribe and return the queue with the revision at subscribe time.
+
+        The caller puts a hello message on the queue using the returned revision so the
+        page knows the board state at the moment it connected. Any publish after subscribe
+        is queued after the hello, so no change is lost.
+        """
+        q: queue.Queue[dict[str, Any]] = queue.Queue()
+        with self._lock:
+            self._subscribers.append(q)
+            revision = self._revision
+        return q, revision
 
     def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
         with self._lock:
@@ -132,6 +148,7 @@ class Feed:
 
     def publish(self, message: dict[str, Any]) -> None:
         with self._lock:
+            self._revision += 1
             for q in self._subscribers:
                 q.put(message)
 
@@ -1222,14 +1239,15 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": True}
 
     def _events(self, board: ProjectBoard) -> None:
+        feed = board.feed
+        q, revision = feed.subscribe_with_hello()
+        q.put({"type": "hello", "boot_id": feed.boot_id, "revision": revision})
+        for known in feed.agents_now():
+            q.put(known)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        feed = board.feed
-        q = feed.subscribe()
-        for known in feed.agents_now():
-            q.put(known)
         who = self.client_address[0] + ":" + str(self.client_address[1])
         LOG.info("[%s] page connected from %s (%d open)", board.project.name, who, feed.count())
         try:

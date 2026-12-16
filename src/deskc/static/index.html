@@ -1771,11 +1771,12 @@ async function checkVersion() {
 
 function connect() {
   const es = new EventSource("/events");
-  es.onopen = () => { live.textContent = "live"; live.className = "on"; checkVersion(); };
+  es.onopen = () => { live.textContent = "live"; live.className = "on"; };
   es.onerror = () => { live.textContent = "reconnecting"; live.className = "off"; };
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === "presence") onPresence(m);
+    if (m.type === "hello") { checkVersion(); refresh(); }
+    else if (m.type === "presence") onPresence(m);
     else if (m.type === "agent") onAgent(m);
     else if (m.type === "file") {
       if (m.path === "notes.jsonl") refreshNotes();

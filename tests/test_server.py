@@ -283,6 +283,8 @@ def test_an_agent_update_reaches_the_feed_of_that_project(hub_client: tuple[Clie
     connection.request("GET", "/events", headers={"Host": host})
     reply = connection.getresponse()
     assert reply.status == 200
+    assert '"type": "hello"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
+    reply.fp.readline()  # blank separator between SSE messages  # pyright: ignore[reportOptionalMemberAccess]
     assert '"type": "agent"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
     connection.close()
 

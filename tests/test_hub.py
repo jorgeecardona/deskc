@@ -71,6 +71,8 @@ def test_tell_reaches_the_board_and_is_silent_when_there_is_no_hub(running_env: 
     connection = http.client.HTTPConnection("127.0.0.1", hub.port(), timeout=3)
     connection.request("GET", "/events", headers={"Host": f"shop.localhost:{hub.port()}"})
     reply = connection.getresponse()
+    assert '"type": "hello"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
+    reply.fp.readline()  # blank separator between SSE messages  # pyright: ignore[reportOptionalMemberAccess]
     assert '"type": "agent"' in reply.fp.readline().decode()  # pyright: ignore[reportOptionalMemberAccess]
     connection.close()
 

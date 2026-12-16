@@ -413,6 +413,7 @@ docs = [
 [package.dev-dependencies]
 dev = [
     { name = "mcp" },
+    { name = "musil" },
     { name = "prodc" },
     { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
@@ -434,6 +435,7 @@ provides-extras = ["docs"]
 [package.metadata.requires-dev]
 dev = [
     { name = "mcp", specifier = ">=2,<3" },
+    { name = "musil", specifier = ">=0.1" },
     { name = "prodc", specifier = ">=0.11.4,<0.12" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.390" },
     { name = "pytest", specifier = ">=8" },
@@ -937,6 +939,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ed/30/c06034d0f7e3f6f935604925e176d266fb04fcffe503cafb3aa95e1f09f3/mkdocstrings_python-2.0.11.tar.gz", hash = "sha256:12d9b8bb1ccdb160a220a771a169300b788e8af5ad6456a0b8aeabbb103d42b2", size = 208562, upload-time = "2026-11-12T11:46:37.718Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/e8/2516ba2594649a9ea25874831f700c76b73cd8c603989b6ffb8610abc651/mkdocstrings_python-2.0.11-py3-none-any.whl", hash = "sha256:86ba14ea584a838e144b40d131b0780452e8abee57d90db6c84c9a9ac114c527", size = 105561, upload-time = "2026-11-12T11:46:36.033Z" },
+]
+
+[[package]]
+name = "musil"
+version = "0.36.19"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/61/6e/2126af90b54f82fd8070940338a5ef32572f7097ca2d94c27eac90626b24/musil-0.36.19.tar.gz", hash = "sha256:bf0fab23b5d6073dd62821086f5aeb5530cbd0b7e9b86643363adb836668e0f3", size = 446689, upload-time = "2026-12-03T06:08:19.803Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/86/f5/2be0267b5bdc9681d4a2ac29393ca674e3d395a51ea6640b0ec8a28e2b5c/musil-0.36.19-py3-none-any.whl", hash = "sha256:1dbca1335665ddaa0790feb67450dda3026bcac9c7185c948d7499aa6d0f9680", size = 216916, upload-time = "2026-12-03T06:08:18.68Z" },
 ]
 
 [[package]]

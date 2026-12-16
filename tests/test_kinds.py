@@ -32,6 +32,8 @@ def test_no_file_ending_names_two_kinds() -> None:
         ("a.csv", DocumentKind.TABLE),
         ("a.tsv", DocumentKind.TABLE),
         ("a.xlsx", DocumentKind.TABLE),
+        ("a.jsonl", DocumentKind.TABLE),
+        ("a.ndjson", DocumentKind.TABLE),
         ("a.txt", DocumentKind.MARKDOWN),
     ],
 )
@@ -40,17 +42,13 @@ def test_the_file_ending_says_the_kind(name: str, kind: DocumentKind) -> None:
 
 
 def test_a_space_reads_the_same_files_with_the_same_limits_as_before() -> None:
-    assert SPACE_SUFFIXES == (".md", ".ipynb", ".pdf", ".csv", ".tsv", ".xlsx")
-    assert [space_limit(s) for s in SPACE_SUFFIXES] == [
-        2_000_000,
-        5_000_000,
-        50_000_000,
-        5_000_000,
-        5_000_000,
-        5_000_000,
-    ]
+    assert SPACE_SUFFIXES == (".md", ".ipynb", ".pdf", ".csv", ".tsv", ".xlsx", ".jsonl", ".ndjson")
+    limits = [space_limit(s) for s in SPACE_SUFFIXES]
+    assert limits == [2_000_000, 5_000_000, 50_000_000, *[5_000_000] * 5]
     assert space_limit(".html") == space_limit(".txt") == 0
-    with pytest.raises(spaces.ConfigError, match=r"\.md, \.ipynb, \.pdf, \.csv, \.tsv, \.xlsx$"):
+    with pytest.raises(
+        spaces.ConfigError, match=r"\.md, \.ipynb, \.pdf, \.csv, \.tsv, \.xlsx, \.jsonl, \.ndjson$"
+    ):
         spaces.parse_config('[[space]]\nname = "a"\npath = "a"\ninclude = "*.html"\n')
 
 

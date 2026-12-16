@@ -170,3 +170,16 @@ needs:
         date: '2026-12-16'
         quote: "no parquet then"
         locator: conversation 2026-12-16 with the lead session
+    proofs:
+      - "test:tests/test_jsonl.py::test_each_line_is_a_row_and_the_columns_are_the_keys_in_the_order_first_seen"
+      - "test:tests/test_jsonl.py::test_a_list_or_an_object_in_a_cell_is_compact_json"
+      - "test:tests/test_jsonl.py::test_a_null_shows_as_null_and_a_missing_key_as_an_empty_cell"
+      - "test:tests/test_jsonl.py::test_a_column_with_a_null_is_still_a_column_of_numbers"
+      - "test:tests/test_jsonl.py::test_bad_lines_are_left_out_and_counted_with_the_first_line_number"
+      - "test:tests/test_jsonl.py::test_a_file_with_only_bad_lines_says_why_there_is_no_table"
+      - "test:tests/test_jsonl.py::test_text_that_cannot_be_sent_does_not_break_the_page"
+      - "test:tests/test_jsonl.py::test_a_long_file_draws_the_first_rows_and_says_how_many_there_are"
+      - "test:tests/test_jsonl.py::test_a_file_cut_in_the_middle_of_a_character_keeps_the_others_readable"
+      - "test:tests/test_jsonl.py::test_an_appended_line_is_drawn_and_the_board_is_told"
+      - "test:tests/test_jsonl.py::test_a_jsonl_file_has_the_limit_of_a_csv_file"
+      - "test:tests/test_jsonl.py::test_ndjson_is_another_name_for_jsonl"

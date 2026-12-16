@@ -1,8 +1,11 @@
-"""A CSV or TSV file of the repository as a page: the table a person can sort and filter.
+"""A CSV, TSV or JSON Lines file of the repository as a page: a table to sort and filter.
 
 Nothing is changed or guessed about the text. A cell shows as written. The file is read
 leniently: a repeated or empty column name is renamed, a long row adds columns, a bad quote ends
 the table with a note. The page never fails on a file.
+
+A JSON Lines file (``.jsonl`` or ``.ndjson``) has one JSON object on each line. The columns are the keys of all
+the objects, in the order first seen. A line that is not an object is left out and counted.
 """
 
 from __future__ import annotations
@@ -10,12 +13,15 @@ from __future__ import annotations
 import codecs
 import csv
 import io
+import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, cast
 
 from deskc.grid import MAX_CELL, Panel, Sheet, grid, grid_page, number
 
 SHEETS = (".csv", ".tsv")
+LINES = (".jsonl", ".ndjson")
 MAX_ROWS = 2000  # rows drawn
 MAX_CELLS = 100_000  # cells drawn, so a wide file draws fewer rows
 MAX_COLUMNS = 200
@@ -91,7 +97,7 @@ def read_sheet(text: str, suffix: str) -> Sheet:
             if total > MAX_COUNTED:
                 total = MAX_COUNTED
                 return Sheet(tuple(columns), tuple(rows), total, counted_all=False, problem=problem)
-            if len(rows) >= max(1, min(MAX_ROWS, MAX_CELLS // max(1, len(columns)))):
+            if len(rows) >= _drawn(len(columns)):
                 continue
             if len(row) > len(columns) and len(columns) < MAX_COLUMNS:
                 more = min(len(row), MAX_COLUMNS) - len(columns)
@@ -102,9 +108,89 @@ def read_sheet(text: str, suffix: str) -> Sheet:
     return Sheet(tuple(columns), tuple(rows), total, counted_all=True, problem=problem)
 
 
+def _drawn(columns: int) -> int:
+    """How many rows are drawn for a table this wide."""
+    return max(1, min(MAX_ROWS, MAX_CELLS // max(1, columns)))
+
+
+def _shown(value: object) -> str:
+    """A JSON value as the text of a cell. A list or an object is compact JSON."""
+    if not isinstance(value, str):
+        value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    # A lone surrogate (half of a character) cannot be sent to the browser.
+    return cut(value.encode("utf-8", "replace").decode("utf-8"))
+
+
+def _object(line: str) -> dict[str, Any] | None:
+    """The JSON object on ``line``, or None when the line holds something else."""
+    try:
+        value: object = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else None
+
+
+def _skipped(count: int, first: int) -> str:
+    if not count:
+        return ""
+    if count == 1:
+        return f"Line {first} is not a JSON object and is left out."
+    return f"{count:,} lines are not JSON objects and are left out. The first is line {first:,}."
+
+
+def read_lines(text: str) -> Sheet:
+    """The table of a JSON Lines text: one row for each line that holds an object."""
+    keys: dict[str, None] = {}  # an ordered set
+    kept: list[tuple[int, dict[str, Any]]] = []  # line number and object
+    total = bad = first_bad = 0
+    counted_all, wide = True, False
+    # Only "\n" ends a line: a JSON string may hold other line separators.
+    for number_of_line, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        found = _object(line)
+        if found is None:
+            bad += 1
+            first_bad = first_bad or number_of_line
+            continue
+        if total == MAX_COUNTED:
+            counted_all = False
+            break
+        total += 1
+        for key in found:
+            if key not in keys:
+                if len(keys) < MAX_COLUMNS:
+                    keys[key] = None
+                else:
+                    wide = True
+        if len(kept) < MAX_ROWS:
+            kept.append((number_of_line, found))
+    kept = kept[: _drawn(len(keys))]
+    # A null is an empty text in ``rows``, so it does not turn a column of numbers into text.
+    rows = tuple(tuple("" if o.get(k) is None else _shown(o[k]) for k in keys) for _, o in kept)
+    nulls = frozenset(
+        (r, c)
+        for r, (_, o) in enumerate(kept)
+        for c, k in enumerate(keys)
+        if k in o and o[k] is None
+    )
+    problems = [f"Only the first {MAX_COLUMNS} columns are shown." if wide else ""]
+    problems.append(_skipped(bad, first_bad))
+    return Sheet(
+        tuple(names([_shown(k) for k in keys])),
+        rows,
+        total,
+        counted_all,
+        problem=" ".join(p for p in problems if p),
+        numbers=tuple(n for n, _ in kept),
+        header_row=0,
+        nulls=nulls,
+    )
+
+
 def sheet_html(text: str, name: str, suffix: str) -> str:
     """The page body for a table file: the grid of its first rows."""
-    sheet = read_sheet(text, suffix)
+    sheet = read_lines(text) if suffix in LINES else read_sheet(text, suffix)
     return grid_page(name, [Panel(name, grid(sheet))])
 
 
@@ -112,11 +198,14 @@ def sheet_html(text: str, name: str, suffix: str) -> str:
 def _cached(path: str, mtime: int, size: int) -> str:
     del mtime, size
     file = Path(path)
-    return sheet_html(decode(file.read_bytes()), file.name, file.suffix)
+    raw = file.read_bytes()
+    # JSON Lines is UTF-8. A file cut in the middle of a character must not change the others.
+    text = raw.decode("utf-8-sig", "replace") if file.suffix in LINES else decode(raw)
+    return sheet_html(text, file.name, file.suffix)
 
 
 def sheet_page(path: Path) -> str:
-    """The page body of a CSV or TSV file. It is parsed again only when the file changes."""
+    """The page body of a CSV, TSV or JSON Lines file. It is parsed again when the file changes."""
     stat = path.stat()
     return _cached(str(path), stat.st_mtime_ns, stat.st_size)
 
@@ -129,4 +218,4 @@ def sheet_source(path: Path) -> str:
     return f"{text[:MAX_SOURCE]}\n… (cut: the file has {path.stat().st_size:,} bytes)"
 
 
-__all__ = ["number", "read_sheet", "sheet_html", "sheet_page", "sheet_source"]
+__all__ = ["number", "read_lines", "read_sheet", "sheet_html", "sheet_page", "sheet_source"]

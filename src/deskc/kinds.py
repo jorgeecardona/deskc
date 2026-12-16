@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
 
-from deskc.spreadsheet import SHEETS
+from deskc.spreadsheet import LINES, SHEETS
 from deskc.xlsx import BOOK
 
 
@@ -51,7 +51,9 @@ SPECS: Mapping[DocumentKind, DocumentSpec] = MappingProxyType(
         DocumentKind.HTML: DocumentSpec((".html",), 0, (Keep.SCROLL, Keep.SLIDE)),
         DocumentKind.NOTEBOOK: DocumentSpec((".ipynb",), 5_000_000, (Keep.SCROLL,)),
         DocumentKind.PDF: DocumentSpec((".pdf",), 50_000_000, (Keep.SCROLL,), can_save_pdf=False),
-        DocumentKind.TABLE: DocumentSpec((*SHEETS, BOOK), 5_000_000, (Keep.SCROLL, Keep.SHEET)),
+        DocumentKind.TABLE: DocumentSpec(
+            (*SHEETS, BOOK, *LINES), 5_000_000, (Keep.SCROLL, Keep.SHEET)
+        ),
     }
 )
 

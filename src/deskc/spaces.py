@@ -4,12 +4,12 @@
 [[space]]
 name = "decisions"    # the heading in the list; lowercase letters, digits and dashes
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv or *.xlsx; "**/*.md" reads the folders below
+include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson; "**/*.md" reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
 A file of a space is shown and searched, and a person can comment on it. Markdown, Jupyter
-notebooks (``.ipynb``), PDF files, and tables (``.csv``, ``.tsv``, ``.xlsx``) are read. The agent cannot change
+notebooks (``.ipynb``), PDF files, and tables (``.csv``, ``.tsv``, ``.xlsx``, ``.jsonl``, ``.ndjson``) are read. The agent cannot change
 it. The file holds no command: ``on_event`` stays in the user's own file, because a cloned
 repository must not run anything on this computer. Any mistake refuses the whole file.
 """

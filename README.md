@@ -368,11 +368,11 @@ where they are. Nothing is copied.
 [[space]]
 name = "decisions"    # the heading in the list
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv, *.tsv or *.xlsx. "**/*.md" also reads the folders below
+include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson. "**/*.md" also reads the folders below
 order = "name"        # "name" or "updated"
 ```
 
-- Markdown, Jupyter notebooks (`*.ipynb`), PDF files, and tables (`*.csv`, `*.tsv`, `*.xlsx`) are read. They are shown, and a person can
+- Markdown, Jupyter notebooks (`*.ipynb`), PDF files, and tables (`*.csv`, `*.tsv`, `*.xlsx`, `*.jsonl`, `*.ndjson`) are read. They are shown, and a person can
   comment on them. Markdown and notebooks are searched too.
 - A notebook looks like JupyterLab, read only. Each cell is a card. In a code cell the code has an
   `In [n]:` prompt on a grey band, and below it a line, then the result with an `Out [n]:` prompt.
@@ -386,6 +386,10 @@ order = "name"        # "name" or "updated"
   separator (`,` `;` tab or `|`) and the encoding (UTF-8, UTF-16, Windows) are found from the file.
   The page draws the first 2,000 rows (fewer for a wide file) and says how many there are. Sort,
   filter and search use the drawn rows only. A file up to 5 MB is read. The agent reads its text.
+- A JSON Lines file (`*.jsonl` or `*.ndjson`) is shown the same way, one row for each line. The columns are the
+  keys of all the lines, in the order first seen. A list or an object in a cell is compact JSON, a
+  missing key is an empty cell and a `null` shows as *null*. A line that is not a JSON object is
+  left out, and the page says how many and the first line number. The limits are those of CSV.
 - An Excel workbook (`*.xlsx`) looks the same, with the sheets as tabs at the bottom, hidden sheets
   too (in italics). Print gives every sheet. Dates, percents and decimals show as Excel shows them. A formula shows the value
   Excel saved: deskc never calculates, so a file written by a script that did not calculate has

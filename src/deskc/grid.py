@@ -37,7 +37,8 @@ class Sheet:
     problem: str = ""
     numbers: tuple[int, ...] = ()
     first_column: int = 1
-    header_row: int = 1
+    header_row: int = 1  # 0: the file has no row of names
+    nulls: frozenset[tuple[int, int]] = frozenset()  # (row, column) of the cells that hold a null
 
 
 @dataclass(frozen=True)
@@ -97,9 +98,7 @@ def _head(sheet: Sheet, kinds: list[str]) -> str:
             else look
         )
         names.append(f'<th scope="col" tabindex="0" {look}>{html.escape(name)}</th>')
-    corner = (
-        f'<th class="rn" data-type="number" tabindex="0" title="File order">{sheet.header_row}</th>'
-    )
+    corner = f'<th class="rn" data-type="number" tabindex="0" title="File order">{sheet.header_row or "#"}</th>'
     return (
         f'<thead><tr class="letters"><th class="rn"></th>{marks}</tr>'
         f'<tr class="names">{corner}{"".join(names)}</tr></thead>'
@@ -112,6 +111,9 @@ def _body(sheet: Sheet, kinds: list[str]) -> str:
         line = sheet.numbers[index] if sheet.numbers else sheet.header_row + index + 1
         cells = [f'<td class="rn" data-v="{line}">{line}</td>']
         for column in range(len(sheet.columns)):
+            if (index, column) in sheet.nulls:
+                cells.append('<td class="null"></td>')
+                continue
             text = row[column] if column < len(row) else ""
             value = number(text) if kinds[column] == "number" else None
             if value is not None:
@@ -130,7 +132,8 @@ def _count(n: int, *, all_counted: bool) -> str:
 def grid(sheet: Sheet) -> str:
     """The bar, the formula bar and the table of a sheet, or a note when it has no columns."""
     if not sheet.columns:
-        return '<p class="deskc-table-note">The file is empty.</p>'
+        note = html.escape(sheet.problem or "The file is empty.")
+        return f'<p class="deskc-table-note">{note}</p>'
     rows = "row" if sheet.total == 1 and sheet.counted_all else "rows"
     columns = "column" if len(sheet.columns) == 1 else "columns"
     base = f"{_count(sheet.total, all_counted=sheet.counted_all)} {rows}, {len(sheet.columns)} {columns}"
@@ -179,6 +182,7 @@ body:has(.sheet-root){max-width:none;height:100vh;box-sizing:border-box;margin:0
   padding:0 8px;border:0;border-right:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;background:#fff;
   font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
 .deskc-table.sheet .num{text-align:right}
+.deskc-table.sheet td.null::after{content:"null";color:var(--mute,#575c5a);font-style:italic}
 .deskc-table.sheet .letters th{position:sticky;top:0;z-index:2;background:#f3f3f3;color:#555;
   text-align:center;border-color:#c6c6c6}
 .deskc-table.sheet .names th{position:sticky;top:22px;z-index:2;background:var(--soft,#e9ebe6);

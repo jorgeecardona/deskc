@@ -1251,6 +1251,30 @@ class Project:
         """
         return render_page(self.doc_path(slug))
 
+    def board_stamp(self) -> tuple[str | None, frozenset[tuple[str, int, int, int]]]:
+        """What the files of the board look like now. It is different after any of them changes.
+
+        Unlike ``snapshot`` it includes the dot folders: the copy in ``docs/.before`` says that a
+        document is unread.
+        """
+        paths = [
+            p
+            for base in (self.designs, self.docs, self.shots)
+            if base.exists()
+            for p in base.rglob("*")
+        ]
+        paths += [self.notes_path, self.root / CONFIG_FILE, self.root / "product" / "deskc.yaml"]
+        problem: str | None = None
+        if (self.root / CONFIG_FILE).is_file():
+            problem, outside = listing(self.root, self._own_slugs())
+            paths += [o.path for o in outside]
+        seen: set[tuple[str, int, int, int]] = set()
+        for path in paths:
+            with contextlib.suppress(OSError):
+                at = path.stat()
+                seen.add((str(path), at.st_mtime_ns, at.st_size, at.st_ino))
+        return problem, frozenset(seen)
+
     def snapshot(self) -> dict[str, float]:
         """Return the modification time of every file of the board under ``product/``."""
         out: dict[str, float] = {}

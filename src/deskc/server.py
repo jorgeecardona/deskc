@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import html
+import itertools
 import json
 import os
 import queue
@@ -156,6 +157,36 @@ class Feed:
                 q.put(message)
 
 
+class Shared:
+    """One answer for the requests that ask for it together, kept until its files change.
+
+    Every open page asks for the whole board, and after a restart they all ask at once. Making it
+    reads every document, so it is made once and reused while ``stamp`` gives the same value.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._turns = itertools.count()
+        self._checked = -1
+        self._stamp: object = None
+        self._body = b""
+
+    def get(self, stamp: Callable[[], object], make: Callable[[], bytes]) -> bytes:
+        """The bytes ``make`` gives for the files as they are no earlier than this call."""
+        arrived = next(self._turns)
+        with self._lock:
+            # A look at the files that began after this request arrived has seen every change
+            # made before it, so the requests that waited for that look share it.
+            if self._checked < arrived:
+                began = next(self._turns)
+                now = stamp()
+                if now != self._stamp:
+                    self._body = make()
+                    self._stamp = now
+                self._checked = began
+            return self._body
+
+
 class ProjectBoard:
     """A project with its feed and the last file snapshot the watcher took."""
 
@@ -166,6 +197,7 @@ class ProjectBoard:
         self.opened_at: float | None = None  # when the hub last opened a page for this project
         self.reports: dict[str, PageReport] = {}  # by target, what each page last reported
         self.search = SearchIndex()
+        self.listed = Shared()  # the answer of /api/board
         self.last_pass_seconds: float = 0.0  # how long the last watcher pass took
         self.last_pass_at: float = 0.0  # monotonic time of the last watcher pass
 
@@ -741,6 +773,9 @@ class HubServer(ThreadingHTTPServer):
     """The HTTP server of the hub. It holds the boards."""
 
     daemon_threads = True
+    # Connections that wait to be accepted. The default of 5 overflows when many open pages load
+    # at once, as after a restart, and the system then drops the rest.
+    request_queue_size = 128
 
     def __init__(
         self, port: int, boards: Boards, opener: Callable[[str], None] = open_browser
@@ -862,15 +897,10 @@ class Handler(BaseHTTPRequestHandler):
             return {"url": None, "error": str(exc)}
         return {"url": config.url if config else None}
 
-    def _board_get(self, board: ProjectBoard, path: str) -> None:
-        project = board.project
-        api: dict[str, Callable[[], object]] = {
-            "/api/ping": lambda: {
-                "project": project.name,
-                "root": str(project.root),
-                "version": __version__,
-            },
-            "/api/board": lambda: {
+    def _board_json(self, project: Project) -> bytes:
+        """Everything the page draws its lists from."""
+        return json.dumps(
+            {
                 "designs": [asdict(d) for d in project.load_designs()],
                 "docs": [asdict(d) for d in project.load_documents()],
                 "spaces": {"problem": project.spaces_problem()},
@@ -878,6 +908,20 @@ class Handler(BaseHTTPRequestHandler):
                 "shots": [asdict(s) for s in project.load_shots()],
                 "catalog": self._catalog_info(project),
                 "kinds": {kind: asdict(spec) for kind, spec in SPECS.items()},
+            }
+        ).encode()
+
+    def _board_get(self, board: ProjectBoard, path: str) -> None:
+        project = board.project
+        if path == "/api/board":
+            body = board.listed.get(project.board_stamp, lambda: self._board_json(project))
+            self._send(200, body, "application/json")
+            return
+        api: dict[str, Callable[[], object]] = {
+            "/api/ping": lambda: {
+                "project": project.name,
+                "root": str(project.root),
+                "version": __version__,
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],

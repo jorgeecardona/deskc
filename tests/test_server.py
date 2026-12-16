@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -1278,3 +1279,73 @@ def test_the_board_page_stops_asking_for_a_removed_space_file() -> None:
     page = (Path(server_module.__file__).parent / "static" / "index.html").read_text()
     assert 'c.what === "removed") { stopSpaceReload(c.path.slice(6));' in page
     assert "!docs.some(d => d.slug === id)) return;" in page
+
+
+def test_a_burst_of_pages_waits_in_line_while_the_hub_is_busy(tmp_path: Path) -> None:
+    server = make_server(0, Boards(Registry(tmp_path / "projects.json")))
+    assert server is not None
+    waiting: list[socket.socket] = []
+    try:
+        # Nothing accepts yet. With the default queue of 5, the seventh connect times out.
+        address = ("127.0.0.1", server.server_port)
+        waiting.extend(socket.create_connection(address, timeout=1) for _ in range(100))
+    finally:
+        for one in waiting:
+            one.close()
+        server.server_close()
+
+
+def test_requests_that_wait_together_share_one_board() -> None:
+    shared, entered = server_module.Shared(), threading.Event()
+    made: list[int] = []
+    release = threading.Event()
+
+    def make() -> bytes:
+        made.append(1)
+        entered.set()
+        release.wait(timeout=5)
+        return b"board"
+
+    got: list[bytes] = []
+    pages = [threading.Thread(target=lambda: got.append(shared.get(lambda: 1, make)))]
+    pages[0].start()
+    assert entered.wait(timeout=5)
+    pages += [
+        threading.Thread(target=lambda: got.append(shared.get(lambda: 1, make))) for _ in range(20)
+    ]
+    for page in pages[1:]:
+        page.start()
+    release.set()
+    for page in pages:
+        page.join(timeout=5)
+    assert made == [1]
+    assert got == [b"board"] * len(pages)
+
+
+def test_a_change_to_the_files_shows_in_the_next_board(hub_client: tuple[Client, Path]) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    (folder / "nb").mkdir()
+    (folder / "deskc.toml").write_text('[[space]]\nname = "n"\npath = "nb"\n')
+    project = Project("shop", folder)
+    project.write_document("plan", "# Plan\n")
+
+    def docs() -> dict[str, tuple[str, bool]]:
+        status, data = client.call("GET", "/api/board", "shop.localhost")
+        assert status == 200
+        return {d["slug"]: (d["title"], d["changed"]) for d in data["docs"]}
+
+    assert docs() == {"plan": ("Plan", False)}
+    project.write_document("plan", "# Plan two\n")
+    assert docs() == {"plan": ("Plan two", True)}
+    project.mark_read("plan")  # only the hidden copy goes
+    assert docs() == {"plan": ("Plan two", False)}
+    (folder / "nb" / "a.md").write_text("# A\n")
+    assert set(docs()) == {"plan", "n-a"}
+    (folder / "nb" / "a.md").write_text("# A, edited\n")
+    assert docs()["n-a"] == ("A, edited", False)
+    (folder / "nb" / "a.md").unlink()
+    assert set(docs()) == {"plan"}
+    (folder / "deskc.toml").write_text("not toml [")
+    _status, data = client.call("GET", "/api/board", "shop.localhost")
+    assert data["spaces"]["problem"]

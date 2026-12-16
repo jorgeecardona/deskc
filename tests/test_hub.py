@@ -164,15 +164,27 @@ def test_the_restart_command_says_which_version_runs(
     assert f"http://localhost:{hub.port()}/" in out
 
 
+def next_patch() -> str:
+    """The version one patch after the running one."""
+    major, minor, patch = hub.__version__.split(".")
+    return f"{major}.{minor}.{int(patch) + 1}"
+
+
 @pytest.mark.parametrize(
     ("installed", "upgraded"),
-    [("99.0.0", True), (hub.__version__, False), ("0.0.1", False), ("0.1.100", True)],
+    [("99.0.0", True), (hub.__version__, False), ("0.0.1", False), (next_patch(), True)],
 )
 def test_only_a_newer_install_counts_as_an_upgrade(
     installed: str,
     upgraded: bool,  # noqa: FBT001
 ) -> None:
     assert hub.is_upgraded(installed) is upgraded
+
+
+def test_versions_are_compared_as_numbers_not_as_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hub, "__version__", "0.1.99")
+    assert hub.is_upgraded("0.1.100")
+    assert not hub.is_upgraded("0.1.98")
 
 
 class FakeServer:

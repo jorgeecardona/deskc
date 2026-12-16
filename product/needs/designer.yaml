@@ -108,6 +108,9 @@ needs:
       - "test:tests/test_server.py::test_a_file_removed_while_a_space_is_sorted_by_time_does_not_fail_the_listing"
       - "test:tests/test_server.py::test_the_board_page_tries_its_first_load_again"
       - "test:tests/test_server.py::test_the_board_page_stops_asking_for_a_removed_space_file"
+      - "test:tests/test_server.py::test_a_burst_of_pages_waits_in_line_while_the_hub_is_busy"
+      - "test:tests/test_server.py::test_requests_that_wait_together_share_one_board"
+      - "test:tests/test_server.py::test_a_change_to_the_files_shows_in_the_next_board"
 
   - id: DK-7
     text: >

@@ -113,6 +113,11 @@ needs:
         date: '2026-12-16'
         quote: "the browsing of available documents gets a bit confuisng as the documents grow in number"
         locator: conversation 2026-12-16
+      - kind: primary
+        who: Jorge
+        date: '2026-12-16'
+        quote: "I want filters as well like notebooks or folders if possible or something like that"
+        locator: conversation 2026-12-16 with the lead session
 
   - id: DK-8
     text: >

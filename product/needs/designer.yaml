@@ -290,3 +290,15 @@ needs:
         quote: "noo, I was thinking could we add linting to the docs like stelint, so if anyone wants to test if the documents they are creating satisfye some rules that they could proopose then the tool would guard against something and return the error sfor the agent to change the document?>"
         locator: conversation 2026-12-17
     proofs: []
+
+  - id: DK-17
+    text: >
+      When the person scrolls a wide table sideways on a Mac, the table can scroll without the
+      browser going back or forward in its history.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "scrolling a able in a mac is horrible because it trys to go back and forth in history of the browser"
+        locator: conversation 2026-12-17
+    proofs: []

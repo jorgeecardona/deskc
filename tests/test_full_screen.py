@@ -100,7 +100,9 @@ def test_full_screen_width_button_shows_only_for_documents_not_slides() -> None:
 
 def test_full_screen_width_button_opens_the_same_menu_and_one_code_path() -> None:
     # Both buttons share one widthMenu() and one chooseWidth() code path.
-    assert "ovFsWidth.onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true))" in PAGE
+    assert (
+        "ovFsWidth.onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true))" in PAGE
+    )
     assert "const widthMenu = () => ovWidths" in PAGE
 
 
@@ -116,7 +118,7 @@ def test_the_width_menu_is_positioned_inside_ov_body_for_full_screen_visibility(
 
 
 def test_send_look_is_called_when_entering_full_screen() -> None:
-    handler = PAGE[PAGE.index('addEventListener("fullscreenchange"'):].split("});", 1)[0]
+    handler = PAGE[PAGE.index('addEventListener("fullscreenchange"') :].split("});", 1)[0]
     assert "sendLook()" in handler
 
 

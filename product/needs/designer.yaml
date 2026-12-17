@@ -225,3 +225,27 @@ needs:
       - "test:tests/test_hub.py::test_start_reports_a_taken_port_in_one_line"
       - "test:tests/test_hub.py::test_start_reports_a_hub_that_does_not_answer_in_one_line"
       - "test:tests/test_hub.py::test_the_help_lists_start_and_no_reload"
+
+  - id: DK-12
+    text: >
+      When the person reads a document in full screen, they can set how wide the margins are there,
+      without leaving full screen.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "In full mode I also want to be able to set the widening of margins for example"
+        locator: WhatsApp message 2026-12-17 10:31 CET, with two screenshots
+    proofs: []
+
+  - id: DK-13
+    text: >
+      When the person reads a notebook on the board, it looks better than it does today. They like
+      it so far; what to change is for them to choose from design options.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "also the notebook could be a bit cooler though si quite nice so far"
+        locator: WhatsApp message 2026-12-17 10:32 CET, with two screenshots
+    proofs: []

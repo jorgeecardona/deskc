@@ -278,3 +278,15 @@ needs:
         quote: "separation with color sor some differentiaoin with gray or something like that left panel is hard to read sometimes"
         locator: conversation 2026-12-17
     proofs: []
+
+  - id: DK-16
+    text: >
+      When the person has rules that documents must satisfy, the tool can check each document
+      against them and return the errors to the agent, so the agent changes the document.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "noo, I was thinking could we add linting to the docs like stelint, so if anyone wants to test if the documents they are creating satisfye some rules that they could proopose then the tool would guard against something and return the error sfor the agent to change the document?>"
+        locator: conversation 2026-12-17
+    proofs: []

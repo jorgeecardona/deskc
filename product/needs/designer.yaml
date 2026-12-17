@@ -293,8 +293,8 @@ needs:
 
   - id: DK-17
     text: >
-      When the person scrolls a wide table sideways on a Mac, the table can scroll without the
-      browser going back or forward in its history.
+      When the person scrolls sideways over a table or wide code block on a Mac, the trackpad
+      swipe does not trigger the browser's back and forward history navigation.
     sources:
       - kind: primary
         who: Jorge

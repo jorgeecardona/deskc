@@ -406,6 +406,7 @@ html{
   --mono:"JetBrains Mono",ui-monospace,"SF Mono","Cascadia Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;
   --ink:#17191b; --mute:#575c5a; --line:#c8cbc4; --faint:#dcded8; --soft:#e9ebe6; --accent:#8c2f1b;
   --paper:#f3f4f1;
+  overscroll-behavior-x:contain;
 }
 html[data-style=serif]{--font:var(--serif); --text:19px; --lead:1.62; --table:.76em}
 html[data-style=editorial]{--font:Newsreader,Charter,Georgia,serif; --head:var(--font); --tf:var(--font);
@@ -430,7 +431,7 @@ strong{font-weight:650}
 code,pre,kbd{font-family:var(--mono);font-size:.84em}
 code{background:none;border:0;padding:0}
 pre{background:none;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
-  border-radius:0;padding:12px 0;overflow:auto;line-height:1.5;margin:1.4em 0}
+  border-radius:0;padding:12px 0;overflow:auto;line-height:1.5;margin:1.4em 0;overscroll-behavior-x:contain}
 :where(pre) code{font-size:inherit}
 blockquote{margin:1.6em 0 1.6em 2em;padding:0;border:0;font-style:italic;position:relative}
 blockquote::before{content:"\\201C";position:absolute;left:-.55em;top:-.18em;font-size:2.6em;line-height:1;
@@ -442,12 +443,13 @@ figcaption,caption{font:var(--table)/1.4 var(--tf);color:var(--ink);text-align:l
 figcaption{margin-top:.6em}
 figcaption.numbered::before{counter-increment:figure;content:"Figure " counter(figure) ". ";font-weight:650;color:var(--ink)}
 table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse;
-  margin:1.8em auto;font:var(--table)/1.45 var(--tf);font-variant-numeric:tabular-nums lining-nums}
+  margin:1.8em auto;font:var(--table)/1.45 var(--tf);font-variant-numeric:tabular-nums lining-nums;overscroll-behavior-x:contain}
 caption{caption-side:top;padding-bottom:.7em}
 caption.numbered::before{counter-increment:table;content:"Table " counter(table) ". ";font-weight:650;color:var(--ink)}
 th,td{border:0;border-bottom:1px solid var(--faint);padding:.45em 1.4em .45em 0;text-align:left;vertical-align:top}
 thead th{font-weight:600;white-space:nowrap;border-top:1.6px solid var(--ink);border-bottom:1px solid var(--ink)}
 tbody tr:last-child td{border-bottom:1.6px solid var(--ink)}
+.deskc-table-scroll,.deskc-react,.nb-box,.nb-body,.sheet-tabs{overscroll-behavior-x:contain}
 @page{margin:20mm 27mm 22mm;
   @bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#575c5a}}
 @media print{

@@ -49,6 +49,14 @@ def test_recent_section_comes_before_main_items_in_the_list() -> None:
     assert idx_recent < idx_items
 
 
+def test_recent_section_comes_before_the_documents_heading() -> None:
+    # Recent sits above the "Documents" h2 so its entries are not read as part of that section.
+    replace = part('document.getElementById("side-docs").replaceChildren(', ";")
+    idx_recent = replace.index("recentItems")
+    idx_heading = replace.index('heading("h2"')
+    assert idx_recent < idx_heading
+
+
 def test_recent_heading_is_not_forced_open_when_a_document_is_shown() -> None:
     # The Recent folderHeading gets forced=false, so opening a document from it
     # does not reopen the heading when the person has closed it.
@@ -68,8 +76,14 @@ def test_the_empty_state_checks_both_items_and_recent_items() -> None:
 def test_group_or_space_heading_not_forced_when_shown_doc_is_in_recent() -> None:
     # shownInRecent is true when Recent is open and the shown document is one of the 5.
     # In that case the heading is not forced open: the person can reach the doc via Recent.
-    assert 'const shownInRecent = shown !== null && !closedFolders.has("recent") && recent5Slugs.has(shown ?? "")' in RENDER
-    assert "const forced = !!words || (members.some(d => d.slug === shown) && !shownInRecent)" in RENDER
+    assert (
+        'const shownInRecent = shown !== null && !closedFolders.has("recent") && recent5Slugs.has(shown ?? "")'
+        in RENDER
+    )
+    assert (
+        "const forced = !!words || (members.some(d => d.slug === shown) && !shownInRecent)"
+        in RENDER
+    )
 
 
 def test_heading_forced_when_recent_is_closed() -> None:
@@ -79,4 +93,7 @@ def test_heading_forced_when_recent_is_closed() -> None:
 
 def test_heading_forced_when_shown_doc_not_in_recent5() -> None:
     # recent5Slugs is a Set of the 5 slugs; if the shown doc is not in it, shownInRecent is false.
-    assert "const recent5Slugs = recentCondition ? new Set(found.slice(0, 5).map(d => d.slug)) : new Set()" in RENDER
+    assert (
+        "const recent5Slugs = recentCondition ? new Set(found.slice(0, 5).map(d => d.slug)) : new Set()"
+        in RENDER
+    )

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Each section in the document list (Recent, Documents, groups, spaces, Screenshots) sits on a grey band with a line above it, so the start and end of a section are visible at a glance.
 - A "Recent" section at the top of the document list shows the 5 most recently modified documents from groups and spaces. It follows the filter, hides while searching, and opens and closes like group headings.
 - In full screen, a Width button sits next to the Board button and opens the same Width menu. The choice takes effect right away.
 - Fixed: the Documents heading shows the number of documents that match the active filter and search, not the total.

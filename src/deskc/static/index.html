@@ -50,8 +50,9 @@
   body.embed header, body.embed #side { display:none; }
   body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
-  #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:18px 6px 6px; }
-  #side h3.group { margin-top:12px; font-weight:500; }
+  #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:14px -10px 4px; padding:4px 10px 3px; background:var(--board); border-top:1px solid var(--line); }
+  #side h3.group { margin-top:10px; font-weight:500; }
+  #side-docs > h2:first-child, #side-docs > h3.group:first-child { margin-top:0; border-top:0; }
   #side h2 small, #side h3 small { font-weight:500; }
   #side-search { display:flex; align-items:center; gap:8px; height:32px; padding:0 2px; background:none; border-bottom:1px solid var(--ink); border-radius:0; color:var(--mute); flex:none; }
   #side-search[hidden] { display:none; }
@@ -80,7 +81,7 @@
   #side .item:hover { background:var(--soft); color:var(--ink); }
   #side .item .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
   #side .item time { color:var(--mute); font-size:11.5px; white-space:nowrap; padding-top:1px; }
-  #side .item small { grid-column:1 / -1; display:block; color:var(--mute); font-size:11px; margin-top:1px; }
+  #side .item small { grid-column:1 / -1; display:block; color:var(--mute); font-size:11.5px; margin-top:2px; }
   #side .item small.snippet { white-space:normal; margin-top:2px; line-height:1.35; }
   #side mark { background:#ffe14d; color:inherit; border-radius:0; }
   #side .opts { display:flex; gap:4px; padding:0 8px 6px; flex-wrap:wrap; }
@@ -1714,8 +1715,9 @@ function renderDocList() {
   problem.className = "empty problem";
   problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
+    ...recentItems,
     heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length),
-    ...(spaces.problem ? [problem] : []), ...recentItems, ...items, ...rest);
+    ...(spaces.problem ? [problem] : []), ...items, ...rest);
   renderChips();
   if (place) {
     const at = document.querySelector(`#side [data-key="${CSS.escape(place)}"]`);

@@ -6,7 +6,7 @@
   /* --side-w: the width of the panel on the left. The script sets --side-chosen from the handle. */
   :root { --line:#c8cbc4; --ink:#17191b; --mute:#575c5a; --accent:#8c2f1b; --paper:#f3f4f1; --board:#e3e5e0; --soft:#e9ebe6; --side-w:var(--side-chosen, 264px); }
   * { box-sizing: border-box; }
-  html, body { height:100%; margin:0; overflow:hidden; font:14px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
+  html, body { height:100%; margin:0; overflow:hidden; overscroll-behavior-x:none; font:14px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); }
   header { position:fixed; inset:0 0 auto 0; z-index:10; height:48px; background:var(--paper);
            border-bottom:1px solid var(--line); padding:0 16px; display:flex; gap:12px; align-items:center; }
   header h1 { font-size:16px; margin:0; flex:1; }

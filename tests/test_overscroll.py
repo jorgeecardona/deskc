@@ -34,12 +34,23 @@ def test_page_css_contains_component_overscroll() -> None:
     )
 
 
-def test_board_page_ov_shot_has_overscroll(tmp_path: Path) -> None:
-    index = Path(__file__).parent.parent / "src" / "deskc" / "static" / "index.html"
-    text = index.read_text()
+def _board_html() -> str:
+    return (Path(__file__).parent.parent / "src" / "deskc" / "static" / "index.html").read_text()
+
+
+def test_board_page_ov_shot_has_overscroll() -> None:
+    text = _board_html()
     # The overlay viewer can scroll sideways over wide screenshots.
-    assert ".ov-shot" in text
     ov_shot_rule = next(
         line for line in text.splitlines() if ".ov-shot" in line and "overflow:auto" in line
     )
     assert "overscroll-behavior-x:contain" in ov_shot_rule
+
+
+def test_board_page_html_root_has_overscroll_none() -> None:
+    text = _board_html()
+    # The board root does not scroll; none blocks swipe-back at the top-level Chrome frame.
+    html_body_rule = next(
+        line for line in text.splitlines() if "html, body" in line and "overflow:hidden" in line
+    )
+    assert "overscroll-behavior-x:none" in html_body_rule

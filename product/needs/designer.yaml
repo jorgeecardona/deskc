@@ -249,3 +249,15 @@ needs:
         quote: "also the notebook could be a bit cooler though si quite nice so far"
         locator: WhatsApp message 2026-12-17 10:32 CET, with two screenshots
     proofs: []
+
+  - id: DK-14
+    text: >
+      When the person has many documents, the list can show a section with the documents modified
+      most recently, from every group.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "something that we really could to have is to have a list of recent documents to be able to not section in the pthe latest documents that have been modified."
+        locator: conversation 2026-12-17
+    proofs: []

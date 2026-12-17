@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- A "Recent" section at the top of the document list shows the 5 most recently modified documents from groups and spaces. It follows the filter, hides while searching, and opens and closes like group headings.
 - In full screen, a Width button sits next to the Board button and opens the same Width menu. The choice takes effect right away.
 - Fixed: the Documents heading shows the number of documents that match the active filter and search, not the total.
 - `deskc start` starts the hub without opening a browser, from any folder, and prints its address. If a hub already runs, it prints the address and version.

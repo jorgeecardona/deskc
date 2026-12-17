@@ -1650,10 +1650,31 @@ function renderDocList() {
     if (!members.length) continue;
     folder(`space:${name}`, `${name} · read-only`, members);
   }
+  // Recent section: 5 most recently modified documents, before the regular list.
+  // Shown when: no search words, more than 5 documents pass the filter, and the list has at
+  // least one group or space heading (so it surfaces items a plain scan would miss).
+  // Opening a document from Recent does not force its group or space heading back open.
+  const recentItems = [];
+  if (!words && found.length > 5 && (sets.size > 0 || found.some(d => d.space))) {
+    const recent5 = found.slice(0, 5);
+    const [recentHead, recentOpen] = folderHeading("recent", "Recent", recent5.length, false);
+    recentItems.push(recentHead);
+    if (recentOpen) {
+      for (const doc of recent5) {
+        const context = doc.group || doc.space || "";
+        const sub = [context, doc.slides ? "slides" : "", doc.changed ? "changed" : "",
+          noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · ");
+        const b = sideButton(doc.title, sub, () => openOverlay("doc", doc.slug),
+          shown === doc.slug, doc.changed, ago(doc.updated));
+        b.dataset.key = `recent:${doc.slug}`;
+        recentItems.push(b);
+      }
+    }
+  }
   // The words found in the text of the documents, when the server has answered.
   const hits = search.results?.filter(r => docs.some(d => d.slug === r.slug && inChip(d)));
   if (hits) items.splice(0, items.length, ...hits.map(resultButton));
-  if (!items.length) {
+  if (!items.length && !recentItems.length) {
     const none = document.createElement("div");
     none.className = "empty";
     none.textContent = !docs.length ? "None yet." : words.length >= 2 && !search.results ? "Searching…"
@@ -1677,7 +1698,8 @@ function renderDocList() {
   problem.className = "empty problem";
   problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
-    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length), ...(spaces.problem ? [problem] : []), ...items, ...rest);
+    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length),
+    ...(spaces.problem ? [problem] : []), ...recentItems, ...items, ...rest);
   renderChips();
   if (place) {
     const at = document.querySelector(`#side [data-key="${CSS.escape(place)}"]`);

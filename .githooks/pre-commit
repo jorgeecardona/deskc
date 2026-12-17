@@ -4,10 +4,9 @@
 # Bypass with `git commit --no-verify`.
 #
 # Two jobs only (the test suite is deferred to pre-push to keep commits quick):
-#   1. Auto-bump the patch version when the shipped Python source (src/**/*.py)
-#      changes, so __version__ in src/deskc/__init__.py -- the single source
-#      of truth (pyproject reads it via [tool.hatch.version]) -- advances with every
-#      code change. Doc/notes (incl. src/*.md)/test/example/config-only commits do not bump.
+#   1. Auto-bump the patch version when any file under src/ changes (except *.md),
+#      so __version__ in src/deskc/__init__.py advances with every shipped change,
+#      including HTML/CSS/JS pages. Test/config/notes-only commits do not bump.
 #   2. Lint the staged Python with ruff (the same linter CI runs).
 
 set -euo pipefail
@@ -16,9 +15,10 @@ cd "$(git rev-parse --show-toplevel)"
 mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACM)
 [[ ${#staged[@]} -eq 0 ]] && exit 0
 
-# 1. auto-bump patch when the shipped Python source changed -- src/**/*.py only,
-#    so notes/docs under src/ don't trigger a release.
-if printf '%s\n' "${staged[@]}" | grep -qE '^src/.*\.py$'; then
+# 1. auto-bump patch when shipped source changed -- any file under src/ except
+#    *.md, so static assets (HTML, CSS, JS) and Python both trigger a release,
+#    but notes and docs under src/ do not.
+if printf '%s\n' "${staged[@]}" | grep -E '^src/' | grep -qvE '\.md$'; then
     # ...unless the version line is already moving in this commit. `make bump TYPE=minor`
     # followed by a commit that also touches src/ would otherwise bump twice: once by
     # hand, once here. That silently skips a version, and worse, it turns a deliberate

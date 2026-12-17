@@ -1627,18 +1627,33 @@ function renderDocList() {
     b.dataset.key = `doc:${doc.slug}`;
     return b;
   };
-  const folder = (id, label, members) => {
-    const [head, open] = folderHeading(id, label, members.length, !!words || members.some(d => d.slug === shown));
-    items.push(head, ...(open ? members.map(button) : []));
-  };
+  // Build sets first so we know whether Recent will appear before defining folder().
   // A group of one document is listed like the others.
   const size = name => docs.filter(d => d.group === name).length;
   const sets = new Map();
+  for (const doc of found) {
+    if (doc.space) continue;
+    if (doc.group && size(doc.group) > 1) sets.set(doc.group, [...(sets.get(doc.group) || []), doc]);
+  }
+  // Compute Recent membership now so folder() can skip forcing open a heading when
+  // the shown document is already visible in the Recent section.
+  // Recent appears when: no search words, more than 5 docs pass the filter, and there is at
+  // least one group or space heading (so it surfaces items a plain scan would miss).
+  const recentCondition = !words && found.length > 5 && (sets.size > 0 || found.some(d => d.space));
+  const recent5Slugs = recentCondition ? new Set(found.slice(0, 5).map(d => d.slug)) : new Set();
+  // A heading is forced open only when the shown document is NOT already visible in Recent.
+  // If Recent is closed the person cannot see it there, so the heading must open to show it.
+  const shownInRecent = shown !== null && !closedFolders.has("recent") && recent5Slugs.has(shown ?? "");
+  const folder = (id, label, members) => {
+    const forced = !!words || (members.some(d => d.slug === shown) && !shownInRecent);
+    const [head, open] = folderHeading(id, label, members.length, forced);
+    items.push(head, ...(open ? members.map(button) : []));
+  };
   const items = [];
   for (const doc of found) {
     if (doc.space) continue;   // listed under the name of its space, below
-    if (doc.group && size(doc.group) > 1) sets.set(doc.group, [...(sets.get(doc.group) || []), doc]);
-    else items.push(button(doc));
+    if (doc.group && size(doc.group) > 1) continue;   // already captured in sets
+    items.push(button(doc));
   }
   // The newest group first; inside it by slug, so a name such as 01-intro sets the order.
   for (const [name, members] of sets) {
@@ -1653,9 +1668,10 @@ function renderDocList() {
   // Recent section: 5 most recently modified documents, before the regular list.
   // Shown when: no search words, more than 5 documents pass the filter, and the list has at
   // least one group or space heading (so it surfaces items a plain scan would miss).
-  // Opening a document from Recent does not force its group or space heading back open.
+  // A group or space heading is forced open for the shown document only when that document
+  // is not visible in Recent (Recent is closed, absent, or the document is not one of its 5).
   const recentItems = [];
-  if (!words && found.length > 5 && (sets.size > 0 || found.some(d => d.space))) {
+  if (recentCondition) {
     const recent5 = found.slice(0, 5);
     const [recentHead, recentOpen] = folderHeading("recent", "Recent", recent5.length, false);
     recentItems.push(recentHead);

@@ -47,7 +47,8 @@ def test_the_button_and_the_search_combine_and_an_empty_result_offers_all() -> N
 
 
 def test_a_heading_stays_open_for_the_document_shown_and_for_a_search() -> None:
-    assert "!!words || members.some(d => d.slug === shown)" in PAGE
+    # The shown document forces a heading open unless it is already visible in Recent.
+    assert "!!words || (members.some(d => d.slug === shown) && !shownInRecent)" in PAGE
     assert "const open = forced || !closedFolders.has(id);" in part("function folderHeading(")
 
 

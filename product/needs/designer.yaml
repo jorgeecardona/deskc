@@ -261,3 +261,20 @@ needs:
         quote: "something that we really could to have is to have a list of recent documents to be able to not section in the pthe latest documents that have been modified."
         locator: conversation 2026-12-17
     proofs: []
+
+  - id: DK-15
+    text: >
+      When the person reads the document list in the left panel, they can see where each section
+      starts and ends, with color, grey or a separator.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "So some color or grey or separator would be nice no? is hard to see where each secion starts and end"
+        locator: WhatsApp message 2026-12-17 17:32 CET
+      - kind: primary
+        who: Jorge
+        date: '2026-12-17'
+        quote: "separation with color sor some differentiaoin with gray or something like that left panel is hard to read sometimes"
+        locator: conversation 2026-12-17
+    proofs: []

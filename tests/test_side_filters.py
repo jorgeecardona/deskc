@@ -69,3 +69,11 @@ def test_a_redraw_keeps_the_place_of_a_person_who_uses_the_keyboard() -> None:
     # Only with the keyboard: after a press with the mouse the arrows must flip slides again.
     assert 'was.matches(":focus-visible") ? was.dataset.key : null' in body
     assert "CSS.escape(place)" in body
+
+
+def test_documents_heading_count_uses_filtered_list_not_total() -> None:
+    # DK-7 bug: with a chip filter on, the heading count must be the number of documents
+    # the filter lets through, not the total number of documents in the board.
+    body = part('document.getElementById("side-docs").replaceChildren', "\n  renderChips()")
+    assert "found.length" in body
+    assert "docs.length" not in body

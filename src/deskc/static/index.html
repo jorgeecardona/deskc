@@ -147,7 +147,11 @@
   #ov-looks b { width:60px; font-weight:600; flex:none; }
   #ov-looks button { padding:2px 9px; }
   #ov-looks button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
-  #ov-widths { position:absolute; right:14px; top:46px; z-index:20; width:260px; background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:6px; font-size:13px; }
+  #ov-widths { position:absolute; right:14px; top:0; z-index:20; width:260px; background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:6px; font-size:13px; }
+  #ov-body:fullscreen #ov-widths { top:50px; right:10px; }
+  #ov-fswidth { display:none; position:absolute; top:10px; right:85px; z-index:3; opacity:.35; }
+  #ov-fswidth:hover, #ov-fswidth:focus-visible { opacity:1; }
+  #ov-body:fullscreen #ov-fswidth { display:block; }
   #ov-widths[hidden] { display:none; }
   #ov-widths button.item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:6px 8px; border:0; border-radius:2px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
   #ov-widths button.item:hover, #ov-widths button.item:focus-visible { background:var(--soft); outline:0; }
@@ -221,7 +225,6 @@
     <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
-  <div id="ov-widths" role="menu" aria-label="Page width" hidden></div>
   <div id="ov-body"></div>
   <div id="ov-link" hidden><span></span><a target="_blank" rel="noopener noreferrer">Open in a new tab</a><button>Dismiss</button></div>
   <div id="ov-foot">
@@ -897,6 +900,15 @@ const ovBack = document.createElement("button");
 ovBack.id = "ov-fsback";
 ovBack.textContent = "Board";
 ovBack.title = "Back to the board (Esc)";
+const ovFsWidth = document.createElement("button");
+ovFsWidth.id = "ov-fswidth";
+ovFsWidth.textContent = "Width";
+ovFsWidth.title = "Page width";
+const ovWidths = document.createElement("div");
+ovWidths.id = "ov-widths";
+ovWidths.setAttribute("role", "menu");
+ovWidths.setAttribute("aria-label", "Page width");
+ovWidths.hidden = true;
 function leaveFullScreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
@@ -910,6 +922,7 @@ document.getElementById("ov-fullscreen").onclick = fullScreen;
 document.addEventListener("fullscreenchange", () => {
   document.getElementById("ov-fullscreen").setAttribute("aria-pressed", String(document.fullscreenElement === ovBody));
   layoutOverlay();
+  sendLook();
 });
 
 async function sendNote(kind) {
@@ -1082,7 +1095,8 @@ function buildOverlay() {
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
   document.getElementById("ov-looks").hidden = true;
   document.getElementById("ov-width").hidden = d.slug !== "doc" || isDeck();
-  document.getElementById("ov-widths").hidden = true;
+  ovFsWidth.hidden = d.slug !== "doc" || isDeck();
+  ovWidths.hidden = true;
   drawWidthLabel();
   document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
@@ -1116,6 +1130,8 @@ function buildOverlay() {
   }
   if (!ovLayer.isConnected) ovBody.append(ovLayer);
   if (!ovBack.isConnected) ovBody.append(ovBack);
+  if (!ovFsWidth.isConnected) ovBody.append(ovFsWidth);
+  if (!ovWidths.isConnected) ovBody.append(ovWidths);
   if (!overlay.pinning) setPinning(false);  // sets the hint for this kind of card
   renderThread();
 }
@@ -1192,16 +1208,18 @@ document.getElementById("ov-look").onclick = () => {
 };
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest("#ov-looks, #ov-look")) document.getElementById("ov-looks").hidden = true;
-  if (!e.target.closest("#ov-widths, #ov-width")) closeWidths(false);
+  if (!e.target.closest("#ov-widths, #ov-width, #ov-fswidth")) closeWidths(false);
 }, true);
 
 // The Width button and its menu. The choice is ``look.margins``, kept as before.
-const widthMenu = () => document.getElementById("ov-widths");
+const widthMenu = () => ovWidths;
 function drawWidthLabel() {
   const button = document.getElementById("ov-width");
   // The header has no room for the value on a narrow screen: the label is "Width" and the title has the value.
   button.textContent = narrow() ? "Width ▾" : `Width: ${look.margins} ▾`;
   button.title = `Page width: ${look.margins}`;
+  ovFsWidth.textContent = `Width: ${look.margins} ▾`;
+  ovFsWidth.title = `Page width: ${look.margins}`;
 }
 // A width of this many px or more cannot show in a frame this wide: the page is already full.
 function widthHasNoEffect(name) {
@@ -1240,16 +1258,20 @@ function openWidths() {
   const items = drawWidths();
   widthMenu().hidden = false;
   document.getElementById("ov-width").setAttribute("aria-expanded", "true");
+  ovFsWidth.setAttribute("aria-expanded", "true");
   (items.find((b) => b.dataset.name === look.margins) ?? items[0]).focus();
 }
 function closeWidths(refocus) {
   if (widthMenu().hidden) return;
   widthMenu().hidden = true;
-  const button = document.getElementById("ov-width");
-  button.setAttribute("aria-expanded", "false");
-  if (refocus) button.focus();
+  document.getElementById("ov-width").setAttribute("aria-expanded", "false");
+  ovFsWidth.setAttribute("aria-expanded", "false");
+  if (refocus) (document.fullscreenElement === ovBody ? ovFsWidth : document.getElementById("ov-width")).focus();
 }
 document.getElementById("ov-width").onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true));
+ovFsWidth.setAttribute("aria-haspopup", "menu");
+ovFsWidth.setAttribute("aria-expanded", "false");
+ovFsWidth.onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true));
 document.getElementById("ov-look").addEventListener("click", () => closeWidths(false));
 // Arrows move, Home and End jump, Escape closes. The board's own keys (arrows flip options) stay out.
 widthMenu().addEventListener("keydown", (e) => {
@@ -1655,7 +1677,7 @@ function renderDocList() {
   problem.className = "empty problem";
   problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
-    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : docs.length), ...(spaces.problem ? [problem] : []), ...items, ...rest);
+    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length), ...(spaces.problem ? [problem] : []), ...items, ...rest);
   renderChips();
   if (place) {
     const at = document.querySelector(`#side [data-key="${CSS.escape(place)}"]`);

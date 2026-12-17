@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- In full screen, a **Width** button sits beside the Board corner button and opens the same Width menu. The width choice takes effect immediately on entering full screen.
+- Fixed: the Documents heading count now reflects the chip filter and search, not the total number of documents.
+
 - `deskc start` starts the hub without opening a browser, from any folder, and prints its address. If a hub already runs, it prints the address and version.
 - The list on the left has a button for each kind of document (Notes, Notebooks, PDF, Tables, Slides) and one for changed documents, each with a count. Group and space headings close and open. The browser remembers both.
 - Many open tabs load together after a restart or an upgrade. The hub queues more connections and makes the board once for all the pages that ask, until a file changes.

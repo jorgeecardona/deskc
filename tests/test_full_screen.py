@@ -77,3 +77,49 @@ def test_the_button_does_not_keep_a_stale_state_after_the_browser_leaves_full_sc
 
 def test_closing_the_reader_leaves_full_screen() -> None:
     assert "leaveFullScreen();" in script_of("closeOverlay")
+
+
+# DK-12: Width button in full screen
+
+
+def test_full_screen_has_a_width_button_created_in_js() -> None:
+    assert 'ovFsWidth.id = "ov-fswidth"' in PAGE
+    assert "ovFsWidth.textContent" in PAGE
+
+
+def test_full_screen_width_button_is_appended_to_ov_body_in_build_overlay() -> None:
+    body = script_of("buildOverlay")
+    assert "ovFsWidth.isConnected" in body
+    assert "ovWidths.isConnected" in body
+
+
+def test_full_screen_width_button_shows_only_for_documents_not_slides() -> None:
+    body = script_of("buildOverlay")
+    assert 'ovFsWidth.hidden = d.slug !== "doc" || isDeck()' in body
+
+
+def test_full_screen_width_button_opens_the_same_menu_and_one_code_path() -> None:
+    # Both buttons share one widthMenu() and one chooseWidth() code path.
+    assert "ovFsWidth.onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true))" in PAGE
+    assert "const widthMenu = () => ovWidths" in PAGE
+
+
+def test_width_button_in_full_screen_is_shown_by_css_in_fullscreen_only() -> None:
+    assert "#ov-fswidth { display:none;" in PAGE
+    assert "#ov-body:fullscreen #ov-fswidth { display:block; }" in PAGE
+
+
+def test_the_width_menu_is_positioned_inside_ov_body_for_full_screen_visibility() -> None:
+    # ovWidths is appended to ovBody so it enters the full-screen element.
+    assert "ovWidths = document.createElement" in PAGE
+    assert "ovBody.append(ovWidths)" in PAGE
+
+
+def test_send_look_is_called_when_entering_full_screen() -> None:
+    handler = PAGE[PAGE.index('addEventListener("fullscreenchange"'):].split("});", 1)[0]
+    assert "sendLook()" in handler
+
+
+def test_close_widths_refocuses_the_full_screen_width_button_when_in_full_screen() -> None:
+    body = script_of("closeWidths")
+    assert "document.fullscreenElement === ovBody ? ovFsWidth" in body

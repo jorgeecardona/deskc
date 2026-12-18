@@ -314,3 +314,15 @@ needs:
         quote: "I feel plots in documents could have a more active support so we can have interactive plots or something similar no? like plotly or visx or something similar"
         locator: conversation 2026-12-18
     proofs: []
+
+  - id: DK-19
+    text: >
+      When the person reads the document list in the left panel, the age of each document
+      (such as "12 h ago") has a fixed width, so titles and ages line up in columns.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-18'
+        quote: "in the current left side panel the side of a title and its recency changes I think the date delta should have a fixe space so they could look more organized"
+        locator: conversation 2026-12-18
+    proofs: []

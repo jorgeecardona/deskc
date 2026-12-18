@@ -30,6 +30,7 @@ import uuid
 import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict
+from email.message import Message
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -677,9 +678,28 @@ def parse_host(header: str | None) -> tuple[bool, str | None]:
     return False, None
 
 
+# The log the board page shows: the last lines, and never more bytes than this.
+LOG_LINES = 200
+LOG_BYTES = 64 * 1024
+
+
 def origin_ok(origin: str | None, host: str | None) -> bool:
     """Whether a request may change something: no ``Origin``, or the page's own address."""
     return origin is None or origin == f"http://{host}"
+
+
+def board_page_asks(headers: Message) -> bool:
+    """Whether the request comes from the board page itself and not from a frame inside it.
+
+    A document runs in a sandboxed frame with an opaque origin: its requests carry ``Origin:
+    null`` and ``Sec-Fetch-Site: cross-site``, and a custom header makes the browser ask first
+    (the hub answers no). The board page sends ``X-Deskc-Board`` from its own origin.
+    """
+    if headers.get("X-Deskc-Board") != "1":
+        return False
+    if headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
+        return False
+    return origin_ok(headers.get("Origin"), headers.get("Host"))
 
 
 def agent_message(body: dict[str, Any]) -> dict[str, Any]:
@@ -934,6 +954,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path in api:
             self._json(200, api[path]())
+        elif path == "/api/logs":
+            self._send_logs()
         elif path == "/events":
             self._events(board)
         elif path == "/api/search":
@@ -1045,6 +1067,14 @@ class Handler(BaseHTTPRequestHandler):
             headers = PRINTING if printing else SANDBOXED
             bridged = with_page_bridge(page).encode()
             self._send(200, bridged, "text/html; charset=utf-8", headers)
+
+    def _send_logs(self) -> None:
+        """The end of the hub log, to the board page only. Paths in it are private."""
+        if not board_page_asks(self.headers):
+            self._send(HTTPStatus.FORBIDDEN, b"only the board page reads the log", "text/plain")
+            return
+        text = hub.read_log(LOG_LINES, LOG_BYTES)
+        self._json(200, {"version": __version__, "path": str(hub.log_path()), "text": text})
 
     def _send_pdf(self, project: Project, slug: str, token: str) -> None:
         """The bytes of a PDF of the repository, to the page that holds the token of this run."""

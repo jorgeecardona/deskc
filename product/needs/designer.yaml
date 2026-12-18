@@ -147,6 +147,10 @@ needs:
         date: '2026-12-16'
         quote: "I would like to allow the user to see the logs of desck on thw web as well with soem \"admin\" or \"settings\" menu so they can see them and I could copied them from my other laptop as well"
         locator: conversation 2026-12-16
+    proofs:
+      - "test:tests/test_logs.py::test_the_board_page_reads_the_last_lines_with_version_and_path"
+      - "test:tests/test_logs.py::test_a_sandboxed_frame_of_a_document_cannot_read_the_log"
+      - "test:tests/test_logs.py::test_a_big_log_is_cut_to_the_size_cap_on_a_line_start"
 
   - id: DK-9
     text: >

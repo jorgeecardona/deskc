@@ -154,6 +154,13 @@
   #ov-fswidth:hover, #ov-fswidth:focus-visible { opacity:1; }
   #ov-body:fullscreen #ov-fswidth { display:block; }
   #ov-widths[hidden] { display:none; }
+  #settings { position:fixed; right:14px; top:52px; z-index:40; width:min(560px, calc(100vw - 28px)); background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:10px; font-size:13px; }
+  #settings[hidden] { display:none; }
+  #settings h2 { margin:0 0 6px; font-size:14px; }
+  #settings .where { color:var(--mute); font-size:12px; margin:0 0 6px; overflow-wrap:anywhere; }
+  #settings .bar { display:flex; align-items:center; gap:8px; margin:0 0 6px; }
+  #settings .bar small { color:var(--mute); font-size:12px; flex:1; }
+  #settings pre { margin:0; height:300px; overflow:auto; padding:6px; border:1px solid var(--line); background:var(--soft); font:11px/1.4 ui-monospace, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   #ov-widths button.item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:6px 8px; border:0; border-radius:2px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
   #ov-widths button.item:hover, #ov-widths button.item:focus-visible { background:var(--soft); outline:0; }
   #ov-widths button.item[aria-checked=true] { background:var(--soft); }
@@ -211,8 +218,15 @@
   <a id="all" href="#">All projects</a>
   <div id="people"></div>
   <button id="fit">Fit</button>
+  <button id="settings-open" title="Settings and logs" aria-haspopup="dialog" aria-expanded="false">Settings</button>
   <span id="live" class="off">connecting</span>
 </header>
+<div id="settings" role="dialog" aria-label="Settings" hidden>
+  <h2>Logs</h2>
+  <p class="where" id="log-where"></p>
+  <div class="bar"><button id="log-copy" type="button">Copy</button><button id="log-refresh" type="button">Refresh</button><small>The log can show file paths.</small><button id="log-close" type="button">Close</button></div>
+  <pre id="log-text" tabindex="0" aria-label="The last lines of the hub log"></pre>
+</div>
 <nav id="side">
   <label id="side-search" hidden><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg><input id="side-find" type="search" placeholder="Search documents" aria-label="Search the text of all documents"><kbd>/</kbd></label>
   <div id="side-chips" role="group" aria-label="Show one kind of document" hidden></div>
@@ -1269,6 +1283,42 @@ function closeWidths(refocus) {
   ovFsWidth.setAttribute("aria-expanded", "false");
   if (refocus) (document.fullscreenElement === ovBody ? ovFsWidth : document.getElementById("ov-width")).focus();
 }
+// Settings: the end of the hub log. The header tells the hub this is the board page itself.
+const settingsBox = document.getElementById("settings");
+async function loadLogs() {
+  const text = document.getElementById("log-text");
+  try {
+    const r = await fetch("/api/logs", { headers: { "X-Deskc-Board": "1" }, cache: "no-store" });
+    if (!r.ok) throw new Error(`the hub answered ${r.status}`);
+    const d = await r.json();
+    document.getElementById("log-where").textContent = `deskc ${d.version}. Log: ${d.path}`;
+    text.textContent = d.text || "(the log is empty)";
+    text.scrollTop = text.scrollHeight;
+  } catch (e) {
+    text.textContent = `Could not read the log: ${e.message}`;
+  }
+}
+function closeSettings() {
+  settingsBox.hidden = true;
+  document.getElementById("settings-open").setAttribute("aria-expanded", "false");
+}
+document.getElementById("settings-open").onclick = () => {
+  if (!settingsBox.hidden) return closeSettings();
+  settingsBox.hidden = false;
+  document.getElementById("settings-open").setAttribute("aria-expanded", "true");
+  loadLogs();
+};
+document.getElementById("log-refresh").onclick = loadLogs;
+document.getElementById("log-close").onclick = closeSettings;
+document.getElementById("log-copy").onclick = async (e) => {
+  const button = e.currentTarget;
+  const text = document.getElementById("log-text").textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+  catch { button.textContent = "Select and copy by hand"; document.getElementById("log-text").focus(); }
+  setTimeout(() => { button.textContent = "Copy"; }, 1500);
+};
+settingsBox.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSettings(); document.getElementById("settings-open").focus(); } });
+
 document.getElementById("ov-width").onclick = () => (widthMenu().hidden ? openWidths() : closeWidths(true));
 ovFsWidth.setAttribute("aria-haspopup", "menu");
 ovFsWidth.setAttribute("aria-expanded", "false");

@@ -99,6 +99,21 @@ def log_path() -> Path:
     return state_dir() / "hub.log"
 
 
+def read_log(lines: int, limit: int) -> str:
+    """The last ``lines`` lines of the hub log, at most ``limit`` bytes. Empty without a log."""
+    try:
+        with log_path().open("rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            file.seek(max(0, size - limit))
+            data = file.read()
+    except OSError:
+        return ""
+    text = data.decode("utf-8", errors="replace")
+    if size > limit and "\n" in text:
+        text = text.partition("\n")[2]  # the first line is cut in the middle
+    return "\n".join(text.splitlines()[-lines:])
+
+
 def write(running: Hub) -> None:
     """Save the state file of the hub."""
     path = state_dir() / "hub.json"

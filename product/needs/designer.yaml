@@ -337,4 +337,9 @@ needs:
         date: '2026-12-18'
         quote: "changes in a document should collect like a git repo so the user can see a history of changes no?"
         locator: conversation 2026-12-18
+      - kind: primary
+        who: Jorge
+        date: '2026-12-18'
+        quote: "similar to google docs"
+        locator: conversation 2026-12-18
     proofs: []

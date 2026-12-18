@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The age in the document list ("12 h ago", "4 d ago") has a fixed width and is right-aligned, so the titles and the ages line up. A long title is still cut.
 - The document list does not draw an empty "Documents" heading when every document is in a group or space.
 - The first heading of the document list has space above it, away from the filter buttons.
 - A git `commit-msg` hook (`make install-hooks`) refuses a commit message with a Co-Authored-By line.

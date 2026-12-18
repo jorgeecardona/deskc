@@ -1,4 +1,4 @@
-"""The document list: space above the first heading, no empty Documents heading (DK-15)."""
+"""The document list: space above the first heading, no empty Documents heading (DK-15), fixed age (DK-19)."""
 
 import subprocess
 from pathlib import Path
@@ -23,6 +23,16 @@ def test_the_first_heading_has_clear_space_above_it() -> None:
 def test_the_documents_heading_is_drawn_only_when_something_needs_it() -> None:
     assert "const showDocuments = !!hits || !!words || loose > 0 || nothing;" in PAGE
     assert "...(showDocuments ? [heading(" in PAGE
+
+
+def test_the_age_has_a_fixed_width_and_is_right_aligned() -> None:
+    age = rule("#side .item time")
+    assert "width:64px" in age
+    assert "text-align:right" in age
+
+
+def test_a_long_title_is_cut_and_does_not_push_the_age() -> None:
+    assert "grid-template-columns:minmax(0, 1fr) auto" in rule("#side .item")
 
 
 def run_hook(tmp_path: Path, message: str) -> subprocess.CompletedProcess[str]:

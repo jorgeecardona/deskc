@@ -326,3 +326,15 @@ needs:
         quote: "in the current left side panel the side of a title and its recency changes I think the date delta should have a fixe space so they could look more organized"
         locator: conversation 2026-12-18
     proofs: []
+
+  - id: DK-20
+    text: >
+      When a document changes, the person can see a history of its changes, as in a git
+      repository, and read what it said before.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-18'
+        quote: "changes in a document should collect like a git repo so the user can see a history of changes no?"
+        locator: conversation 2026-12-18
+    proofs: []

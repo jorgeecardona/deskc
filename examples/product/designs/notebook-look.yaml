@@ -1,0 +1,32 @@
+view: web:/notebook/bike-rentals
+title: Notebook look
+chosen: null
+options:
+- id: a-warm-refined
+  file: notebook-look/a-warm-refined.html
+  note: "A: Warm refined \u2014 the incremental option. Same structure as today (white\
+    \ boxes, left TOC, blue In / orange Out prompts) but warmer tones (#f5f4f2 page,\
+    \ #f0ede8 code rows), always-visible Copy button, section h2s with a bottom rule.\
+    \ Closest to today; ships with one CSS pass. S."
+  state: proposed
+  serves: []
+  width: 1280
+- id: b-dark-code
+  file: notebook-look/b-dark-code.html
+  note: 'B: Dark code, light prose. Markdown cells stay white. Code cells get a true
+    dark background (#1e1e1e, VSCode-style) with syntax colors adapted for dark, so
+    code is high-contrast and stands out from the reading text. Outputs stay on a
+    light background. M to build: needs a second Prism/highlight.js theme and colour
+    overrides for In/Out prompts on dark.'
+  state: proposed
+  serves: []
+  width: 1280
+- id: c-minimal-paper
+  file: notebook-look/c-minimal-paper.html
+  note: "C: Minimal / paper. No boxes anywhere. Markdown cells are plain flowing serif\
+    \ text with no border. Code cells have only a 3px left bar and a very light tint\
+    \ \u2014 no box, no shadow. Outputs separated by a dashed line. Reads like a printed\
+    \ document with inline code passages. S to build."
+  state: proposed
+  serves: []
+  width: 1280

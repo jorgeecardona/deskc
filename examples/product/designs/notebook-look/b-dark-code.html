@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.6 "Inter",system-ui,sans-serif;background:#f4f5f7;color:#1a1a1a;min-height:100vh}
+code,pre{font-family:"JetBrains Mono","Fira Mono",monospace}
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;padding:2rem 1.2rem;border-right:1px solid #dee1e7;background:#ebedf2}
+.toc-label{font:600 11px/1 sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8c93a0;margin-bottom:1rem}
+.toc a{display:block;font-size:13px;color:#4b5260;padding:.35em 0;border-left:2px solid transparent;padding-left:.7em;margin-left:-.7em;line-height:1.4}
+.toc a:hover{border-color:#2563eb;color:#111}
+.main{max-width:800px;padding:2.5rem 3rem;margin:0 auto}
+h1{font:700 1.6rem/1.2 sans-serif;margin-bottom:2rem;color:#111}
+/* markdown cells — white, light */
+.md{background:#fff;border:1px solid #dee1e7;border-radius:8px;margin:1.4em 0;padding:1.1em 1.4em;position:relative}
+.md h2{font:600 1.1rem/1.3 sans-serif;color:#111;margin:0 0 .5em}
+.md p{color:#333;font-size:.95rem;line-height:1.65}
+.md .tog-btn{position:absolute;top:.6em;right:.7em;font:11px/1.8 sans-serif;padding:0 .6em;background:#f4f5f7;border:1px solid #dee1e7;border-radius:4px;color:#8c93a0;cursor:pointer}
+/* code cells — dark */
+.cell{border-radius:8px;margin:1.4em 0;overflow:hidden;border:1px solid #111}
+.in-row{display:grid;grid-template-columns:4.5em 1fr;column-gap:.6em;background:#1e1e1e;box-shadow:inset 3px 0 0 #3794ff;padding:.7em 1em;align-items:start;position:relative}
+.in-row .copy{position:absolute;top:.5em;right:.7em;font:11px/1.8 sans-serif;padding:0 .6em;background:#2d2d2d;border:1px solid #444;border-radius:4px;color:#8a8a8a;cursor:pointer}
+.prompt{font:600 .76em/2 monospace;text-align:right;white-space:nowrap;color:#3794ff;padding-top:.1em}
+.prompt.out{color:#ce9178}
+.code{font-size:.83em;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:#d4d4d4}
+/* dark syntax */
+.kw{color:#569cd6}.str{color:#ce9178}.cm{color:#6a9955;font-style:italic}.fn{color:#dcdcaa}.num{color:#b5cea8}
+/* output — light */
+.out-row{display:grid;grid-template-columns:4.5em 1fr;column-gap:.6em;background:#fff;border-top:1px solid #dee1e7;padding:.7em 1em;align-items:start}
+.out-body{font:.83em/1.6 "JetBrains Mono","Fira Mono",monospace;white-space:pre-wrap;color:#222}
+/* table */
+.nb-table{border-collapse:collapse;font-size:.82em;width:100%}
+.nb-table th{background:#f4f5f7;padding:.4em .8em;text-align:left;border-bottom:1px solid #dee1e7;font-weight:600;color:#333}
+.nb-table td{padding:.4em .8em;border-bottom:1px solid #eaecf0;font-variant-numeric:tabular-nums}
+.nb-table tr:last-child td{border-bottom:0}
+.nb-table td:nth-child(2),.nb-table td:nth-child(3){text-align:right}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc">
+  <div class="toc-label">Contents</div>
+  <a href="#s1">What does weekly rental demand look like?</a>
+  <a href="#s2">Which weeks had the highest demand?</a>
+  <a href="#s3">Findings</a>
+</nav>
+<main class="main">
+  <h1>City Bike Rentals — Weekly Patterns</h1>
+
+  <div class="md" id="s1">
+    <button class="tog-btn">Markdown</button>
+    <h2>What does weekly rental demand look like?</h2>
+    <p>We have one year of daily rental counts for a city bike-share system. This section loads the data and plots the average rentals by day of week to see the weekly pattern.</p>
+  </div>
+
+  <div class="cell">
+    <div class="in-row">
+      <span class="prompt">In [1]:</span>
+      <button class="copy">Copy</button>
+      <pre class="code"><span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+
+<span class="cm"># System-wide rentals, one row per day</span>
+df = pd.read_csv(<span class="str">"rentals_2024.csv"</span>, parse_dates=[<span class="str">"date"</span>])
+df[<span class="str">"dow"</span>] = df[<span class="str">"date"</span>].dt.day_name()
+df[<span class="str">"week"</span>] = df[<span class="str">"date"</span>].dt.isocalendar().week
+<span class="fn">print</span>(df.shape, df.dtypes)</pre>
+    </div>
+    <div class="out-row">
+      <span class="prompt out"></span>
+      <div class="out-body">(366, 5)
+date       datetime64[ns]
+rentals           float64
+temp_avg          float64
+dow                object
+week                int32
+dtype: object</div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <div class="in-row">
+      <span class="prompt">In [2]:</span>
+      <button class="copy">Copy</button>
+      <pre class="code">daily_avg = (
+    df.groupby(<span class="str">"dow"</span>)[<span class="str">"rentals"</span>]
+    .mean()
+    .reindex([<span class="str">"Monday"</span>,<span class="str">"Tuesday"</span>,<span class="str">"Wednesday"</span>,<span class="str">"Thursday"</span>,<span class="str">"Friday"</span>,<span class="str">"Saturday"</span>,<span class="str">"Sunday"</span>])
+)
+<span class="fn">print</span>(daily_avg.round(<span class="num">0</span>).to_string())</pre>
+    </div>
+    <div class="out-row">
+      <span class="prompt out"></span>
+      <div class="out-body">Monday      3241.0
+Tuesday     3183.0
+Wednesday   3349.0
+Thursday    3412.0
+Friday      3681.0
+Saturday    4921.0
+Sunday      4713.0</div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <div class="in-row">
+      <span class="prompt">In [3]:</span>
+      <button class="copy">Copy</button>
+      <pre class="code"><span class="cm"># Bar chart of average rentals by day of week</span>
+fig, ax = plt.subplots(figsize=(<span class="num">8</span>, <span class="num">3.5</span>))
+days = [<span class="str">"Mon"</span>,<span class="str">"Tue"</span>,<span class="str">"Wed"</span>,<span class="str">"Thu"</span>,<span class="str">"Fri"</span>,<span class="str">"Sat"</span>,<span class="str">"Sun"</span>]
+vals = [<span class="num">3241</span>,<span class="num">3183</span>,<span class="num">3349</span>,<span class="num">3412</span>,<span class="num">3681</span>,<span class="num">4921</span>,<span class="num">4713</span>]
+colors = [<span class="str">"#3794ff"</span> <span class="kw">if</span> v &lt; <span class="num">4000</span> <span class="kw">else</span> <span class="str">"#569cd6"</span> <span class="kw">for</span> v <span class="kw">in</span> vals]
+ax.bar(days, vals, color=colors, width=<span class="num">0.6</span>, zorder=<span class="num">2</span>)
+ax.set_ylabel(<span class="str">"Avg rentals"</span>)
+ax.yaxis.set_major_formatter(<span class="str">"{x:,.0f}"</span>)
+plt.tight_layout()
+plt.savefig(<span class="str">"dow_avg.png"</span>, dpi=<span class="num">150</span>)</pre>
+    </div>
+    <div class="out-row">
+      <span class="prompt out"></span>
+      <div class="out-body" style="padding:.5em 0">
+        <svg viewBox="0 0 540 220" width="540" height="220" font-family="sans-serif" font-size="12">
+          <rect width="540" height="220" fill="#fff"/>
+          <line x1="52" y1="20" x2="52" y2="185" stroke="#dee1e7" stroke-width="1"/>
+          <line x1="52" y1="185" x2="530" y2="185" stroke="#dee1e7" stroke-width="1"/>
+          <line x1="52" y1="148" x2="530" y2="148" stroke="#eaecf0" stroke-dasharray="3,3"/>
+          <line x1="52" y1="111" x2="530" y2="111" stroke="#eaecf0" stroke-dasharray="3,3"/>
+          <line x1="52" y1="74" x2="530" y2="74" stroke="#eaecf0" stroke-dasharray="3,3"/>
+          <line x1="52" y1="37" x2="530" y2="37" stroke="#eaecf0" stroke-dasharray="3,3"/>
+          <text x="48" y="189" text-anchor="end" fill="#8c93a0">0</text>
+          <text x="48" y="152" text-anchor="end" fill="#8c93a0">1,250</text>
+          <text x="48" y="115" text-anchor="end" fill="#8c93a0">2,500</text>
+          <text x="48" y="78" text-anchor="end" fill="#8c93a0">3,750</text>
+          <text x="48" y="41" text-anchor="end" fill="#8c93a0">5,000</text>
+          <rect x="60" y="78" width="52" height="107" fill="#3794ff" rx="2"/>
+          <rect x="128" y="80" width="52" height="105" fill="#3794ff" rx="2"/>
+          <rect x="196" y="75" width="52" height="110" fill="#3794ff" rx="2"/>
+          <rect x="264" y="72" width="52" height="113" fill="#3794ff" rx="2"/>
+          <rect x="332" y="64" width="52" height="121" fill="#3794ff" rx="2"/>
+          <rect x="400" y="23" width="52" height="162" fill="#569cd6" rx="2"/>
+          <rect x="468" y="30" width="52" height="155" fill="#569cd6" rx="2"/>
+          <text x="86" y="200" text-anchor="middle" fill="#4b5260">Mon</text>
+          <text x="154" y="200" text-anchor="middle" fill="#4b5260">Tue</text>
+          <text x="222" y="200" text-anchor="middle" fill="#4b5260">Wed</text>
+          <text x="290" y="200" text-anchor="middle" fill="#4b5260">Thu</text>
+          <text x="358" y="200" text-anchor="middle" fill="#4b5260">Fri</text>
+          <text x="426" y="200" text-anchor="middle" fill="#4b5260">Sat</text>
+          <text x="494" y="200" text-anchor="middle" fill="#4b5260">Sun</text>
+          <text x="295" y="215" text-anchor="middle" fill="#4b5260" font-size="11">Average rentals by day of week — 2024</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="md" id="s2">
+    <button class="tog-btn">Markdown</button>
+    <h2>Which weeks had the highest demand?</h2>
+    <p>Weekends push the weekly totals up. Here we find the ten weeks with the most total rentals and check whether the busiest individual day falls on a weekend.</p>
+  </div>
+
+  <div class="cell">
+    <div class="in-row">
+      <span class="prompt">In [4]:</span>
+      <button class="copy">Copy</button>
+      <pre class="code">weekly = (
+    df.groupby(<span class="str">"week"</span>)
+    .agg(
+        total=(<span class="str">"rentals"</span>, <span class="str">"sum"</span>),
+        peak_day_rentals=(<span class="str">"rentals"</span>, <span class="str">"max"</span>),
+        mean_daily=(<span class="str">"rentals"</span>, <span class="str">"mean"</span>),
+        days=(<span class="str">"rentals"</span>, <span class="str">"count"</span>),
+    )
+    .reset_index()
+    .sort_values(<span class="str">"total"</span>, ascending=<span class="kw">False</span>)
+    .head(<span class="num">10</span>)
+    .assign(
+        total=<span class="kw">lambda</span> x: x[<span class="str">"total"</span>].map(<span class="str">"{:,.0f}"</span>.format),
+        peak_day_rentals=<span class="kw">lambda</span> x: x[<span class="str">"peak_day_rentals"</span>].map(<span class="str">"{:,.0f}"</span>.format),
+        mean_daily=<span class="kw">lambda</span> x: x[<span class="str">"mean_daily"</span>].map(<span class="str">"{:,.0f}"</span>.format),
+    )
+)
+<span class="fn">print</span>(weekly.to_string(index=<span class="kw">False</span>))</pre>
+    </div>
+    <div class="out-row">
+      <span class="prompt out"></span>
+      <div class="out-body" style="padding:.5em 0">
+        <table class="nb-table">
+          <thead><tr><th>Week</th><th>Total</th><th>Peak day</th><th>Mean/day</th><th>Days</th></tr></thead>
+          <tbody>
+            <tr><td>28</td><td>35,210</td><td>7,840</td><td>5,030</td><td>7</td></tr>
+            <tr><td>29</td><td>34,880</td><td>7,620</td><td>4,983</td><td>7</td></tr>
+            <tr><td>27</td><td>34,110</td><td>7,490</td><td>4,873</td><td>7</td></tr>
+            <tr><td>30</td><td>33,750</td><td>7,310</td><td>4,821</td><td>7</td></tr>
+            <tr><td>26</td><td>32,980</td><td>7,180</td><td>4,711</td><td>7</td></tr>
+            <tr><td>31</td><td>31,440</td><td>6,920</td><td>4,491</td><td>7</td></tr>
+            <tr><td>25</td><td>30,620</td><td>6,710</td><td>4,374</td><td>7</td></tr>
+            <tr><td>32</td><td>29,880</td><td>6,540</td><td>4,269</td><td>7</td></tr>
+            <tr><td>33</td><td>28,490</td><td>6,120</td><td>4,070</td><td>7</td></tr>
+            <tr><td>24</td><td>27,340</td><td>5,980</td><td>3,906</td><td>7</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="md" id="s3">
+    <button class="tog-btn">Markdown</button>
+    <h2>Findings</h2>
+    <p>Demand peaks in summer weeks 26–32, with week 28 at the top (35,210 total rentals). Saturday and Sunday carry the week: average weekend demand is 52% higher than the weekday average. Cold-weather weeks (1–8 and 44–52) see totals below 15,000.</p>
+  </div>
+
+</main>
+</div>
+</body>
+</html>

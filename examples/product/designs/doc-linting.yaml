@@ -1,0 +1,33 @@
+view: web:/docs/linting
+title: Document linting
+chosen: null
+options:
+- id: a-toml-rules
+  file: doc-linting/a-toml-rules.html
+  note: "A: Declarative TOML rules. A person writes rules in deskc.toml as TOML tables\
+    \ \u2014 id, check type, pattern, message, level. No code runs. Close to Vale's\
+    \ YAML style rules. Build size S."
+  state: proposed
+  serves:
+  - DK-16
+  width: 1280
+- id: b-python-rules
+  file: doc-linting/b-python-rules.html
+  note: "B: Python rule functions. A person writes rules as Python functions in a\
+    \ .deskc_rules.py file \u2014 each function receives the document content and\
+    \ returns a list of violations. Close to markdownlint's JS custom rules. Build\
+    \ size M. Requires trusting the rule file."
+  state: proposed
+  serves:
+  - DK-16
+  width: 1280
+- id: c-llm-judged
+  file: doc-linting/c-llm-judged.html
+  note: 'C: Plain English rules returned to the agent. A person writes rules as sentences
+    in deskc.toml. write_document returns them alongside the result; the agent checks
+    its own document and rewrites if needed. deskc calls no model and has no API key.
+    Build size S. deskc cannot verify the agent checked.'
+  state: proposed
+  serves:
+  - DK-16
+  width: 1280

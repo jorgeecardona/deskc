@@ -1,0 +1,26 @@
+view: web:/reader
+title: Width menu
+chosen: null
+options:
+- id: a-width-button
+  file: width-menu/a-width-button.html
+  note: 'A: a separate Width button with the current value in its label. The menu
+    lists five steps, each with a small drawing of the page. Closest to the issue
+    as filed. Aa keeps only Style and Text.'
+  state: proposed
+  serves: []
+  width: 640
+- id: b-notion-switch
+  file: width-menu/b-notion-switch.html
+  note: 'B: Notion style. One popover under Aa with plain words: Font, Text size,
+    and a Full width switch. Fewer choices (the document''s width, or the full window).
+    The least to learn, but no Narrow or Wide.'
+  state: proposed
+  serves: []
+- id: c-slider
+  file: width-menu/c-slider.html
+  note: 'C: Width button with a slider and a live page drawing, plus a checkbox "Use
+    the author''s width". Obsidian users ask for a slider. Finest control, but more
+    to build and to test with a keyboard.'
+  state: proposed
+  serves: []

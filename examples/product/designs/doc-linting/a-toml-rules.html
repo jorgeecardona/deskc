@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option A: Declarative TOML rules</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; font-size: 15px; line-height: 1.6; color: #1a1a1a; background: #fff; padding: 40px 48px 64px; max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 2px 8px; border-radius: 3px; background: #e8f0fe; color: #2b5bdb; margin-bottom: 24px; vertical-align: middle; margin-left: 10px; }
+  h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: #555; margin: 28px 0 8px; }
+  p { margin-bottom: 12px; color: #333; }
+  pre { background: #f4f4f5; border-radius: 6px; padding: 14px 16px; font-size: 13px; line-height: 1.55; overflow-x: auto; margin-bottom: 14px; border: 1px solid #e4e4e7; }
+  code { font-family: 'Cascadia Code', 'Fira Mono', monospace; }
+  .kw { color: #0066bb; font-weight: 600; }
+  .str { color: #2a7a2a; }
+  .cmt { color: #888; font-style: italic; }
+  .num { color: #c05000; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #777; margin-bottom: 5px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .box { border: 1px solid #e4e4e7; border-radius: 8px; padding: 16px 18px; }
+  .box h3 { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .yes { color: #166534; }
+  .no  { color: #bb2200; }
+  ul { padding-left: 18px; }
+  li { margin-bottom: 4px; color: #333; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 12px; margin-right: 6px; }
+  .chip-s { background: #dcfce7; color: #166534; }
+  .chip-risk-low { background: #e0f2fe; color: #075985; }
+  .footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid #e4e4e7; display: flex; gap: 14px; align-items: flex-start; }
+  .recommended { background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 4px; white-space: nowrap; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<h1>Option A: Declarative TOML rules<span class="tag">closest to: Vale YAML style rules</span></h1>
+<p>A person adds <code>[[lint]]</code> tables to <code>deskc.toml</code>. Each table names a built-in check type, a message, and a level. No code runs. The agent gets lint errors appended to the tool return string, the same place diagram and script errors appear today.</p>
+
+<h2>How a person writes rules</h2>
+<div class="label">deskc.toml</div>
+<pre><code><span class="cmt"># Existing [[space]] tables are unchanged. Add [[lint]] tables below.</span>
+
+<span class="kw">[[lint]]</span>
+<span class="num">id</span>      = <span class="str">"needs-title"</span>
+<span class="num">message</span> = <span class="str">"Every document must start with a '# Title' heading."</span>
+<span class="num">level</span>   = <span class="str">"error"</span>
+<span class="num">check</span>   = <span class="str">"first-line-heading"</span>   <span class="cmt"># built-in: first line must start with "# "</span>
+
+<span class="kw">[[lint]]</span>
+<span class="num">id</span>      = <span class="str">"has-summary"</span>
+<span class="num">message</span> = <span class="str">"A report must contain a '## Summary' section."</span>
+<span class="num">level</span>   = <span class="str">"error"</span>
+<span class="num">check</span>   = <span class="str">"heading-exists"</span>
+<span class="num">heading</span> = <span class="str">"Summary"</span>
+
+<span class="kw">[[lint]]</span>
+<span class="num">id</span>      = <span class="str">"no-todo"</span>
+<span class="num">message</span> = <span class="str">"Do not leave TODO in a document."</span>
+<span class="num">level</span>   = <span class="str">"warning"</span>
+<span class="num">check</span>   = <span class="str">"pattern-absent"</span>
+<span class="num">pattern</span> = <span class="str">'\bTODO\b'</span>             <span class="cmt"># TOML single-quoted string: backslashes are literal</span>
+
+<span class="kw">[[lint]]</span>
+<span class="num">id</span>      = <span class="str">"slide-word-limit"</span>
+<span class="num">message</span> = <span class="str">"A slide must have at most 40 words."</span>
+<span class="num">level</span>   = <span class="str">"warning"</span>
+<span class="num">check</span>   = <span class="str">"slide-max-words"</span>
+<span class="num">max</span>     = <span class="num">40</span>
+</code></pre>
+
+<h2>What the agent receives when two rules fail</h2>
+<p>Lint errors are appended to the existing tool return string, in the same position as diagram or script errors today.</p>
+<pre><code>wrote document quarterly-review
+Read it: http://localhost:4731#doc/quarterly-review
+
+Lint errors — fix and rewrite:
+- [error]   needs-title: Every document must start with a '# Title' heading.
+- [warning] no-todo: Do not leave TODO in a document. (line 14)
+</code></pre>
+
+<div class="label">As a frozen dataclass</div>
+<pre><code><span class="kw">@dataclass</span>(frozen=True)
+<span class="kw">class</span> LintViolation:
+    rule_id:  str          <span class="cmt"># "needs-title"</span>
+    level:    str          <span class="cmt"># "error" | "warning"</span>
+    message:  str          <span class="cmt"># the message text from deskc.toml</span>
+    location: str | None   <span class="cmt"># "line 14", "slide 3", or None</span>
+
+<span class="kw">@dataclass</span>(frozen=True)
+<span class="kw">class</span> LintResult:
+    violations: tuple[LintViolation, ...]
+
+<span class="cmt"># When "needs-title" and "no-todo" fail:</span>
+LintResult(violations=(
+    LintViolation(<span class="str">"needs-title"</span>, <span class="str">"error"</span>,   <span class="str">"Every document must start with a '# Title' heading."</span>, None),
+    LintViolation(<span class="str">"no-todo"</span>,    <span class="str">"warning"</span>, <span class="str">"Do not leave TODO in a document."</span>,                   <span class="str">"line 14"</span>),
+))
+</code></pre>
+
+<h2>Space files (files in a deskc.toml space, edited on disk)</h2>
+<p>The agent can edit space files on disk using its file tools. The person can too. After editing such a file, the agent calls <code>lint_file</code> with the path to get violations back:</p>
+<pre><code><span class="cmt"># Agent edits docs/decisions/0012-auth.md, then checks it:</span>
+lint_file(path=<span class="str">"docs/decisions/0012-auth.md"</span>)
+
+<span class="cmt"># Returns the same LintResult shape:</span>
+LintResult(violations=(
+    LintViolation(<span class="str">"needs-title"</span>, <span class="str">"error"</span>, <span class="str">"Every document must start with a '# Title' heading."</span>, None),
+))
+
+<span class="cmt"># Returned as text:</span>
+<span class="str">"docs/decisions/0012-auth.md: 1 lint error\n- [error] needs-title: Every document must start with a '# Title' heading."</span>
+</code></pre>
+<p>The person also sees a warning badge on the file card in the board list when lint_file reports violations. The hub re-runs the check each time the file changes on disk.</p>
+
+<div class="row">
+  <div class="box">
+    <h3>What can be expressed</h3>
+    <ul>
+      <li class="yes">✓ First-line heading</li>
+      <li class="yes">✓ Named section must exist (e.g. Summary)</li>
+      <li class="yes">✓ Pattern must or must not appear (regex)</li>
+      <li class="yes">✓ Slide word count limit</li>
+      <li class="no">✗ Cross-document checks (rule applies to one doc at a time)</li>
+      <li class="no">✗ Checks that need previous version</li>
+      <li class="no">✗ Arbitrary logic or branching</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Risk and build size</h3>
+    <ul>
+      <li><span class="chip chip-risk-low">Risk: low</span> No code runs. Rules are data.</li>
+      <li><span class="chip chip-s">Build: S</span> ~5 check types, one TOML parse pass, appended string in write_document and propose_option, plus a lint_file tool.</li>
+      <li>No new dependency. Pure Python.</li>
+      <li>Closest prior art: <strong>Vale</strong> (YAML style rules: extends, message, level, tokens).</li>
+    </ul>
+  </div>
+</div>
+
+<div class="footer">
+  <span class="recommended">Recommended</span>
+  <p>Covers the most common needs — title, section presence, banned words, slide length. Zero security risk. Smallest build. Most teams will not need anything beyond this.</p>
+</div>
+
+</body>
+</html>

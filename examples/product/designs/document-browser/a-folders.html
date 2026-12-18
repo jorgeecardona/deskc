@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:14px system-ui,sans-serif;color:#222;background:#faf8f3;display:flex;height:640px}
+nav{width:300px;border-right:1px solid #ddd;padding:12px;overflow:auto;background:#fff}
+input{width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #ccc;border-radius:6px;margin-bottom:10px}
+h4{margin:12px 0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#888}
+.recent a{display:block;padding:3px 6px;color:#333;text-decoration:none;border-radius:4px}
+.recent a:hover,.doc:hover{background:#f0ece2}
+details{margin:2px 0}summary{cursor:pointer;padding:4px 6px;border-radius:4px;font-weight:600;list-style:none}
+summary::before{content:"▸ ";color:#888}details[open]>summary::before{content:"▾ "}
+summary span{float:right;color:#999;font-weight:400;font-size:12px}
+details details{margin-left:14px}
+.doc{display:block;padding:3px 6px 3px 22px;color:#333;border-radius:4px}
+.doc.on{background:#e7efe0;font-weight:600}
+.doc small{color:#999;float:right}
+main{flex:1;padding:28px 40px;color:#555}
+</style></head><body>
+<nav>
+<input placeholder="Search the text of all documents">
+<h4>Recent</h4>
+<div class="recent"><a>Width menu issue</a><a>DK-6 plan</a><a>Release notes 0.1.89</a></div>
+<h4>Documents · 38</h4>
+<details open><summary>Plans <span>9</span></summary>
+ <details open><summary>launch-plan <span>4</span></summary>
+  <a class="doc on">DK-6 plan <small>Dec 16</small></a><a class="doc">Rollout <small>Dec 12</small></a><a class="doc">Risks <small>Dec 10</small></a><a class="doc">Timeline <small>Dec 9</small></a></details>
+ <details><summary>reader <span>5</span></summary></details></details>
+<details><summary>Decisions (docs/adr) <span>14</span></summary></details>
+<details><summary>Notebooks <span>6</span></summary></details>
+<details><summary>Tables and PDF files <span>9</span></summary></details>
+</nav>
+<main><h2 style="color:#222">DK-6 plan</h2><p>The page of the open document.</p></main>
+</body></html>

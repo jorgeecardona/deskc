@@ -1,0 +1,35 @@
+view: web:/board/documents-list
+title: Browsing many documents
+chosen: null
+options:
+- id: a-folders
+  file: document-browser/a-folders.html
+  note: 'A: folders. The list on the left becomes a tree: one folder per space and
+    per group, each with a count, closed by default except the one you read. Recent
+    documents sit in a small row above the tree. Familiar from a file explorer. Needs
+    a click to open a folder, so a document in a closed folder is not in sight.'
+  state: proposed
+  serves:
+  - DK-7
+  width: 900
+- id: b-index-page
+  file: document-browser/b-index-page.html
+  note: 'B: an index page. A "Documents" button opens one full page: a table of all
+    documents with title, kind (note, notebook, PDF, table), group, who changed it
+    last and when. Filter chips by kind and group, sort by any column, a search box
+    on top. The left list shrinks to the open document''s group. Best to scan 40+
+    documents at once. One more page to open.'
+  state: proposed
+  serves:
+  - DK-7
+  width: 900
+- id: c-switcher
+  file: document-browser/c-switcher.html
+  note: 'C: a quick switcher. Ctrl+K (or the search box) opens a centred panel: type
+    a few letters of a title, Enter opens it. With nothing typed it shows recent documents,
+    then pinned ones. The left list stays short: only pinned and recent documents.
+    Fastest if you know the name. Weak if you do not know what you look for.'
+  state: proposed
+  serves:
+  - DK-7
+  width: 900

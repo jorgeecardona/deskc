@@ -302,3 +302,15 @@ needs:
         quote: "scrolling a able in a mac is horrible because it trys to go back and forth in history of the browser"
         locator: conversation 2026-12-17
     proofs: []
+
+  - id: DK-18
+    text: >
+      When the person reads a document with a plot, they can hover, zoom or pick values in it,
+      and the agent that writes the document has a simple way to ask for such a plot.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-18'
+        quote: "I feel plots in documents could have a more active support so we can have interactive plots or something similar no? like plotly or visx or something similar"
+        locator: conversation 2026-12-18
+    proofs: []

@@ -52,7 +52,7 @@
   body.embed #viewport { inset:0; }
   #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:14px -10px 4px; padding:4px 10px 3px; background:var(--board); border-top:1px solid var(--line); }
   #side h3.group { margin-top:10px; font-weight:500; }
-  #side-docs > h2:first-child, #side-docs > h3.group:first-child { margin-top:0; border-top:0; }
+  #side-docs > h2:first-child, #side-docs > h3.group:first-child { margin-top:10px; border-top:0; }
   #side h2 small, #side h3 small { font-weight:500; }
   #side-search { display:flex; align-items:center; gap:8px; height:32px; padding:0 2px; background:none; border-bottom:1px solid var(--ink); border-radius:0; color:var(--mute); flex:none; }
   #side-search[hidden] { display:none; }
@@ -1656,6 +1656,7 @@ function renderDocList() {
     if (doc.group && size(doc.group) > 1) continue;   // already captured in sets
     items.push(button(doc));
   }
+  const loose = items.length;
   // The newest group first; inside it by slug, so a name such as 01-intro sets the order.
   for (const [name, members] of sets) {
     folder(`group:${name}`, name, members.sort((a, b) => a.slug.localeCompare(b.slug)));
@@ -1691,7 +1692,8 @@ function renderDocList() {
   // The words found in the text of the documents, when the server has answered.
   const hits = search.results?.filter(r => docs.some(d => d.slug === r.slug && inChip(d)));
   if (hits) items.splice(0, items.length, ...hits.map(resultButton));
-  if (!items.length && !recentItems.length) {
+  const nothing = !items.length && !recentItems.length;
+  if (nothing) {
     const none = document.createElement("div");
     none.className = "empty";
     none.textContent = !docs.length ? "None yet." : words.length >= 2 && !search.results ? "Searching…"
@@ -1705,6 +1707,9 @@ function renderDocList() {
     }
     items.push(none);
   }
+  // The Documents heading is for documents listed directly under it, for a search and for the
+  // empty states. Otherwise it would be an empty band above the next heading.
+  const showDocuments = !!hits || !!words || loose > 0 || nothing;
   const rest = [];
   if (shots.length) {
     rest.push(heading("h2", "Screenshots", shots.length));
@@ -1716,7 +1721,7 @@ function renderDocList() {
   problem.textContent = spaces.problem ? "deskc.toml: " + spaces.problem : "";
   document.getElementById("side-docs").replaceChildren(
     ...recentItems,
-    heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length),
+    ...(showDocuments ? [heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length)] : []),
     ...(spaces.problem ? [problem] : []), ...items, ...rest);
   renderChips();
   if (place) {

@@ -15,9 +15,9 @@ setup: ## one-time dev setup after cloning: sync deps + install git hooks
 	uv sync
 	$(MAKE) install-hooks
 
-install-hooks: ## point git at the tracked .githooks/ (pre-commit + pre-push)
+install-hooks: ## point git at the tracked .githooks/ (pre-commit + commit-msg + pre-push)
 	git config core.hooksPath .githooks
-	chmod +x .githooks/pre-commit .githooks/pre-push scripts/bump-version scripts/check-version-bump scripts/check-version-ahead
+	chmod +x .githooks/pre-commit .githooks/pre-push .githooks/commit-msg scripts/bump-version scripts/check-version-bump scripts/check-version-ahead
 	@echo "hooks installed: core.hooksPath -> .githooks"
 
 format: ## auto-format + autofix lint (ruff)

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# commit-msg -- refuse a commit message that has a Co-Authored-By line.
+# Activated via `make install-hooks`. Bypass with `git commit --no-verify`.
+
+if grep -qi '^[[:space:]]*co-authored-by:' "$1"; then
+  echo "commit-msg: remove the Co-Authored-By line from the commit message." >&2
+  exit 1
+fi

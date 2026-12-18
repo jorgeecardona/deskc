@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The document list does not draw an empty "Documents" heading when every document is in a group or space.
+- The first heading of the document list has space above it, away from the filter buttons.
+- A git `commit-msg` hook (`make install-hooks`) refuses a commit message with a Co-Authored-By line.
 - Scrolling sideways over a table or code block no longer triggers browser back/forward navigation on Mac.
 - Each section in the document list (Recent, Documents, groups, spaces, Screenshots) sits on a grey band with a line above it, so the start and end of a section are visible at a glance.
 - A "Recent" section at the top of the document list shows the 5 most recently modified documents from groups and spaces. It follows the filter, hides while searching, and opens and closes like group headings.

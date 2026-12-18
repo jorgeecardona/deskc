@@ -70,7 +70,7 @@ def test_the_documents_count_in_the_heading_is_not_doubled() -> None:
 
 def test_the_empty_state_checks_both_items_and_recent_items() -> None:
     # An empty message is only shown when neither list has entries.
-    assert "if (!items.length && !recentItems.length)" in RENDER
+    assert "const nothing = !items.length && !recentItems.length;" in RENDER
 
 
 def test_group_or_space_heading_not_forced_when_shown_doc_is_in_recent() -> None:

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- The `:::` hint of `write_document` shows once for a document, not once for the opening line and again for the closing line.
 - `write_document` adds a one-line hint, only when something looks wrong: a code block name that is a typo of `mermaid`, `react`, `table` or `ask`, an unknown `[!WORD]` alert, a line that starts with `:::`, or money drawn as math.
 - `help("documents")` lists the names of the code blocks that deskc draws (`mermaid`, `react`, `table`, `ask`), from the same list the page uses.
 - `patch_document` takes `section`: a heading (or a slide number) that limits the change to that part. A text that is in several parts is then found once. A wrong heading lists the headings.

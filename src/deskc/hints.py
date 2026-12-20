@@ -79,6 +79,9 @@ SHORT_NAME = 3  # a block name this short only counts a typo of one letter
 SHOWN = 30  # characters of a formula to show in a hint
 
 
+COLON_HINT = "deskc has no ::: blocks. Use > [!NOTE]."
+
+
 def distance(a: str, b: str) -> int:
     """The number of letters to insert, delete or change to turn ``a`` into ``b``."""
     row = list(range(len(b) + 1))
@@ -118,7 +121,8 @@ def hints(markdown: str) -> list[str]:
                     f"Write ```{block} to draw it."
                 )
         elif line.startswith(":::"):
-            found.append("deskc has no ::: blocks. Use > [!NOTE].")
+            if COLON_HINT not in found:
+                found.append(COLON_HINT)
         elif (alert := ALERT.match(line)) and alert[1].upper() not in ALERTS:
             found.append(
                 f'"[!{alert[1]}]" is not an alert. Use [!NOTE], [!TIP], [!IMPORTANT], '

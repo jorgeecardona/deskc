@@ -42,8 +42,8 @@ def test_an_unknown_alert_gets_a_hint() -> None:
     assert hints("> [!note]\n> x\n> [!WARNING]\n") == []
 
 
-def test_a_colon_block_gets_a_hint() -> None:
-    assert hints("::: note\nx\n:::\n") == ["deskc has no ::: blocks. Use > [!NOTE]."] * 2
+def test_a_colon_block_gets_one_hint() -> None:
+    assert hints("::: note\nx\n:::\n") == ["deskc has no ::: blocks. Use > [!NOTE]."]
 
 
 def test_money_read_as_math_gets_a_hint() -> None:

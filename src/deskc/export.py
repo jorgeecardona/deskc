@@ -8,6 +8,7 @@ export, and ``ExportError`` says so.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import shutil
 import signal
@@ -16,6 +17,7 @@ import tempfile
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -74,12 +76,21 @@ def find_browser(env: Mapping[str, str] | None = None) -> Path | None:
     return next((Path(f) for f in BROWSER_FILES if Path(f).is_file()), None)
 
 
-def page_url(base: str, slug: str, *, paper: str = "a4", style: str | None = None) -> str:
+def page_url(
+    base: str,
+    slug: str,
+    *,
+    paper: str = "a4",
+    style: str | None = None,
+    look: dict[str, str] | None = None,
+) -> str:
     """The address of the page that prints, for the browser. ``base`` is the board's address."""
     if paper not in PAPERS:
         msg = f"paper must be one of {', '.join(PAPERS)}"
         raise ExportError(msg)
     query = f"print=1&export=1&paper={paper}" + (f"&style={style}" if style else "")
+    if look:  # a notebook in the look the person chose; the page checks it again
+        query += "&nb=" + quote(json.dumps(look, separators=(",", ":")))
     return f"{base.rstrip('/')}/docs/{slug}.html?{query}"
 
 

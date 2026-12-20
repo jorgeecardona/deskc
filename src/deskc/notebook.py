@@ -13,6 +13,7 @@ import re
 import secrets
 from typing import Any, cast
 
+from deskc.notebook_look import look_css
 from deskc.render import markdown_html
 
 MAX_TEXT = 20_000  # characters of one output; the rest is cut
@@ -22,24 +23,41 @@ RULE = re.compile(r"^-{10,}\s*$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 IMAGES = ("image/png", "image/jpeg", "image/svg+xml")
 
-NOTEBOOK_STYLE = """<style>
-html{--nb-in:#1f6fb5; --nb-out:#c2410c; --nb-box:#eceef2; --nb-edge:#c9ccd2; --nb-err:#fdecea;
-  --nb-warn:#fff6ed; --nb-card:#fff; --nb-gutter:4.8em}
-.nb-cell,.nb-md{position:relative;background:var(--nb-card);border:1px solid var(--nb-edge);
-  border-radius:6px;margin:1.3em 0;overflow:hidden}
-.nb-md{border-color:var(--faint);padding:1em 1.4em}
+STRUCTURE = """
+html{--paper:var(--nb-page); --ink:var(--nb-ink); --mute:var(--nb-mute); --nb-gutter:4.8em;
+  --nb-err:#fdecea; --nb-warn:#fff6ed}
+.nb-cell,.nb-md{position:relative;background:var(--nb-cell-bg);border:var(--nb-cell-border);
+  border-radius:var(--nb-radius);box-shadow:var(--nb-shadow);margin:var(--nb-gap) 0;overflow:hidden;
+  font-size:calc(1em*var(--nb-zoom))}
+.nb-md{background:var(--nb-md-bg);border:var(--nb-md-border);padding:var(--nb-md-pad);
+  font-family:var(--nb-text)}
+.nb-md :is(h1,h2,h3,h4){font-family:var(--nb-head)}
+.nb-md h2{padding-bottom:.3em;border-bottom:var(--nb-h2-rule)}
 .nb-row{display:grid;grid-template-columns:var(--nb-gutter) minmax(0,1fr);column-gap:.6em;
   align-items:start;padding:.75em 1em}
-.nb-row.in{background:var(--nb-box);box-shadow:inset 3px 0 0 var(--nb-in)}
-.nb-row.out{border-top:1px solid var(--nb-edge)}
+.nb-row.in{background:var(--nb-box);color:var(--nb-code);box-shadow:inset 3px 0 0 var(--nb-accent);
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+.nb-row.out{background:var(--nb-outbg);border-top:var(--nb-out-line)}
 .nb-row.out+.nb-row.out{border-top:0;padding-top:0}
-.nb-prompt{font:600 .78em/2 var(--mono);text-align:right;white-space:nowrap;color:var(--nb-in)}
+.nb-prompt,.nb-box pre,.nb-box code,.nb-body pre,.nb-body code{font-family:var(--nb-mono)}
+.nb-prompt{font-weight:600;font-size:.78em;line-height:2;text-align:right;white-space:nowrap;
+  color:var(--nb-accent)}
 .nb-prompt.out{color:var(--nb-out)}
 .nb-box{min-width:0;overflow:auto}
 .nb-box pre,.nb-body pre{margin:0;padding:0;border:0;background:none;font-size:.84em;
   white-space:pre-wrap;overflow-wrap:anywhere}
 .nb-box pre{min-height:1.5em;padding-right:4.2em}
-.nb-body{min-width:0;overflow:auto}
+.nb-box code{color:var(--nb-code)}
+.nb-box .hljs-comment,.nb-box .hljs-quote{color:var(--nb-c-comment)}
+.nb-box .hljs-keyword,.nb-box .hljs-selector-tag,.nb-box .hljs-doctag{color:var(--nb-c-keyword)}
+.nb-box .hljs-string,.nb-box .hljs-regexp,.nb-box .hljs-template-tag{color:var(--nb-c-string)}
+.nb-box .hljs-number,.nb-box .hljs-literal,.nb-box .hljs-symbol,.nb-box .hljs-bullet,
+.nb-box .hljs-attr,.nb-box .hljs-attribute,.nb-box .hljs-property{color:var(--nb-c-number)}
+.nb-box .hljs-title,.nb-box .hljs-section,.nb-box .hljs-selector-id,
+.nb-box .hljs-selector-class{color:var(--nb-c-title)}
+.nb-box .hljs-built_in,.nb-box .hljs-type,.nb-box .hljs-name,.nb-box .hljs-meta,
+.nb-box .hljs-variable,.nb-box .hljs-template-variable{color:var(--nb-c-builtin)}
+.nb-body{min-width:0;overflow:auto;color:var(--nb-ink)}
 .nb-body pre.err{background:var(--nb-err);padding:.6em .8em;color:#000;border-radius:0 3px 3px 0;
   border-left:3px solid #d92d20}
 .nb-body pre.warn{background:var(--nb-warn);padding:.6em .8em;color:#000;border-radius:0 3px 3px 0;
@@ -50,18 +68,23 @@ html{--nb-in:#1f6fb5; --nb-out:#c2410c; --nb-box:#eceef2; --nb-edge:#c9ccd2; --n
 .nb-view>:last-child{margin-bottom:0}
 .nb-md .nb-src{display:none;margin:2.2em 0 0;border:0;padding:0 4.2em 0 0;white-space:pre-wrap}
 .nb-tog{appearance:none;position:absolute;top:.5em;right:.6em;margin:0;cursor:pointer;
-  font:12px/1.6 var(--sans);color:var(--mute);border:1px solid var(--nb-edge);border-radius:4px;
+  font:12px/1.6 var(--sans);color:var(--nb-mute);border:1px solid var(--nb-edge);border-radius:4px;
   padding:0 .7em;background:var(--nb-card)}
 .nb-tog::before{content:"Markdown"}
 .nb-tog:checked::before{content:"Preview"}
-.nb-tog:hover{color:var(--ink)}
+.nb-tog:hover{color:var(--nb-ink)}
 .nb-tog:checked~.nb-view{display:none}
 .nb-tog:checked~.nb-src{display:block}
-@media (max-width:640px){
+"""
+
+NOTEBOOK_STYLE = (
+    "<style>"
+    + look_css()
+    + STRUCTURE
+    + """@media (max-width:640px){
   .nb-row{grid-template-columns:minmax(0,1fr);row-gap:.2em;padding:.6em .8em}
   .nb-prompt{text-align:left;line-height:1.6}
   .nb-box pre{font-size:.76em;padding-right:3.6em}
-  .nb-md{padding:.9em 1em}
 }
 </style>
 <script>
@@ -73,6 +96,7 @@ addEventListener("message",function(e){
   });
 });
 </script>"""
+)
 
 # The base style of an HTML output: a data frame as a clean table, numbers right-aligned.
 FRAME_STYLE = (

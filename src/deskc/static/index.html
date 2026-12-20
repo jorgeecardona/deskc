@@ -180,6 +180,21 @@
   #settings .where { color:var(--mute); font-size:12px; margin:0 0 6px; overflow-wrap:anywhere; }
   #settings .bar { display:flex; align-items:center; gap:8px; margin:0 0 6px; }
   #settings .bar small { color:var(--mute); font-size:12px; flex:1; }
+  #settings { max-height:calc(100vh - 70px); overflow:auto; }
+  #settings .nb-themes { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:0 0 8px; }
+  #settings .nbp { all:unset; box-sizing:border-box; cursor:pointer; padding:6px; border:2px solid var(--line); border-radius:4px; background:var(--nb-page); color:var(--nb-ink); font:11px/1.35 var(--nb-text); display:block; }
+  #settings .nbp[aria-checked=true] { border-color:var(--ink); }
+  #settings .nbp:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .nbp b { display:block; font:600 12px/1.3 var(--nb-head); margin:0 0 4px; }
+  .nbp .md { background:var(--nb-md-bg); border:var(--nb-md-border); padding:3px 5px; margin:0 0 4px; border-radius:var(--nb-radius); }
+  .nbp .cell { background:var(--nb-cell-bg); border:var(--nb-cell-border); border-radius:var(--nb-radius); overflow:hidden; box-shadow:var(--nb-shadow); }
+  .nbp .in { background:var(--nb-box); color:var(--nb-code); box-shadow:inset 3px 0 0 var(--nb-accent); padding:3px 6px; font:10px/1.4 ui-monospace, Menlo, monospace; }
+  .nbp .in i { font-style:normal; color:var(--nb-c-keyword); }
+  .nbp .out { background:var(--nb-outbg); border-top:var(--nb-out-line); padding:3px 6px; font:10px/1.4 ui-monospace, Menlo, monospace; color:var(--nb-ink); }
+  .nbp small { display:block; color:var(--nb-mute); margin-top:4px; font-size:10px; }
+  #settings .nb-set { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:0 0 12px; }
+  #settings .nb-set label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--mute); }
+  #settings .nb-set input[type=color] { width:44px; height:26px; padding:0; }
   #settings pre { margin:0; height:300px; overflow:auto; padding:6px; border:1px solid var(--line); background:var(--soft); font:11px/1.4 ui-monospace, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   #ov-widths button.item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:6px 8px; border:0; border-radius:2px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
   #ov-widths button.item:hover, #ov-widths button.item:focus-visible { background:var(--soft); outline:0; }
@@ -242,6 +257,16 @@
   <span id="live" class="off">connecting</span>
 </header>
 <div id="settings" role="dialog" aria-label="Settings" hidden>
+  <h2>Notebook look</h2>
+  <p class="where">Applies to every notebook on this board, in this browser. A change shows at once.</p>
+  <div id="nb-themes" class="nb-themes" role="radiogroup" aria-label="Notebook theme"></div>
+  <div class="nb-set">
+    <label>Accent colour<input id="nb-accent" type="color" value="#1a68ad"></label>
+    <label>Code font<select id="nb-mono"></select></label>
+    <label>Text font<select id="nb-text"></select></label>
+    <label>Text size<select id="nb-size"></select></label>
+    <button id="nb-reset" type="button">Reset</button>
+  </div>
   <h2>Logs</h2>
   <p class="where" id="log-where"></p>
   <div class="bar"><button id="log-copy" type="button">Copy</button><button id="log-refresh" type="button">Refresh</button><small>The log can show file paths.</small><button id="log-close" type="button">Close</button></div>
@@ -364,6 +389,9 @@ function remember(key, value) {
 function recall(key) {
   try { return JSON.parse(localStorage.getItem(`deskc.${key}`)); } catch { return null; }
 }
+// The look of notebooks (DK-23): one choice for all of them, kept in this browser.
+let nbLook = (() => { const r = recall("notebook"); return r && typeof r === "object" && !Array.isArray(r) ? r : {}; })();
+const nbParam = () => Object.keys(nbLook).length ? "&nb=" + encodeURIComponent(JSON.stringify(nbLook)) : "";
 const lastView = recall("view");   // read before the first draw saves the starting view
 let viewTimer = 0;
 
@@ -530,7 +558,7 @@ function placeLoose() {
 }
 
 // The address of a document's page, in the style the reader chose, so it does not flash.
-const docUrl = (slug) => `/docs/${slug}.html?v=${Date.now()}&style=${STYLES[look.style]}`;
+const docUrl = (slug) => `/docs/${slug}.html?v=${Date.now()}&style=${STYLES[look.style]}${nbParam()}`;
 
 // The page of a document that is open is drawn again.
 function reloadOpenDoc(slug) {
@@ -1308,7 +1336,51 @@ function closeWidths(refocus) {
   ovFsWidth.setAttribute("aria-expanded", "false");
   if (refocus) (document.fullscreenElement === ovBody ? ovFsWidth : document.getElementById("ov-width")).focus();
 }
-// Settings: the end of the hub log. The header tells the hub this is the board page itself.
+// Settings: the look of notebooks, then the end of the hub log.
+function sendNotebookLook() {
+  for (const f of overlay.frames.values()) f.contentWindow?.postMessage({ deskc: "nb-look", look: nbLook }, "*");
+}
+let nbChoices = null;
+const nbField = (id) => document.getElementById(id);
+function nbSave() { remember("notebook", nbLook); sendNotebookLook(); nbDraw(); }
+function nbPreview(t) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "nbp"; b.dataset.theme = t.key;
+  b.setAttribute("role", "radio");
+  for (const [k, v] of Object.entries(t.vars)) b.style.setProperty(k, v);
+  const part = (cls, text) => Object.assign(document.createElement("div"), { className: cls, textContent: text });
+  const title = Object.assign(document.createElement("b"), { textContent: t.name });
+  const md = part("md", "Notes for the reader");
+  const cell = part("cell", ""), code = part("in", "total = sum(rows)"), out = part("out", "42");
+  cell.append(code, out);
+  const note = Object.assign(document.createElement("small"), { textContent: t.note });
+  b.append(title, md, cell, note);
+  b.onclick = () => { if (t.key === nbChoices.default) delete nbLook.theme; else nbLook.theme = t.key; nbSave(); };
+  return b;
+}
+function nbDraw() {
+  if (!nbChoices) return;
+  const now = nbLook.theme || nbChoices.default;
+  for (const b of nbField("nb-themes").children) b.setAttribute("aria-checked", String(b.dataset.theme === now));
+  const theme = nbChoices.themes.find(t => t.key === now) || nbChoices.themes[0];
+  nbField("nb-accent").value = nbLook.accent || theme.vars["--nb-accent"];
+  for (const [id, key] of [["nb-mono", "mono"], ["nb-text", "text"], ["nb-size", "size"]])
+    nbField(id).value = nbLook[key] || nbChoices[key === "size" ? "sizes" : key][key === "size" ? 1 : 0].key;
+}
+async function nbStart() {
+  if (nbChoices) return nbDraw();
+  try { nbChoices = await (await fetch("/api/notebook-looks")).json(); } catch { return; }
+  nbField("nb-themes").replaceChildren(...nbChoices.themes.map(nbPreview));
+  for (const [id, key, list, base] of [["nb-mono", "mono", nbChoices.mono, 0], ["nb-text", "text", nbChoices.text, 0], ["nb-size", "size", nbChoices.sizes, 1]]) {
+    const select = nbField(id);
+    select.replaceChildren(...list.map(o => Object.assign(document.createElement("option"), { value: o.key, textContent: o.name })));
+    select.onchange = () => { if (select.value === list[base].key) delete nbLook[key]; else nbLook[key] = select.value; nbSave(); };
+  }
+  nbField("nb-accent").oninput = (e) => { nbLook.accent = e.target.value; remember("notebook", nbLook); sendNotebookLook(); };
+  nbField("nb-reset").onclick = () => { nbLook = {}; nbSave(); };
+  nbDraw();
+}
+// The end of the hub log. The header tells the hub this is the board page itself.
 const settingsBox = document.getElementById("settings");
 async function loadLogs() {
   const text = document.getElementById("log-text");
@@ -1331,6 +1403,7 @@ document.getElementById("settings-open").onclick = () => {
   if (!settingsBox.hidden) return closeSettings();
   settingsBox.hidden = false;
   document.getElementById("settings-open").setAttribute("aria-expanded", "true");
+  nbStart();
   loadLogs();
 };
 document.getElementById("log-refresh").onclick = loadLogs;
@@ -1364,7 +1437,7 @@ document.getElementById("ov-save").onclick = async () => {
   const paper = /^en-(US|CA)\b/.test(navigator.language) ? "letter" : "a4";
   button.disabled = true; button.textContent = "Making PDF…";
   try {
-    const reply = await fetch("/api/export", { method: "POST", body: JSON.stringify({ slug, paper, style: STYLES[look.style] }) });
+    const reply = await fetch("/api/export", { method: "POST", body: JSON.stringify({ slug, paper, style: STYLES[look.style], nb: nbLook }) });
     if (!reply.ok) return alert("No PDF: " + ((await reply.json().catch(() => ({}))).error || reply.status));
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await reply.blob());
@@ -1515,7 +1588,7 @@ histButton.onclick = () => {
   histLoad().then(histDraw);
 };
 
-document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1&style=${STYLES[look.style]}`, "_blank");
+document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1&style=${STYLES[look.style]}${nbParam()}`, "_blank");
 document.getElementById("ov-remove").onclick = async () => {
   const id = overlay.current, isDoc = overlay.design === "doc";
   const question = isDoc ? "Remove this document from the board? Its file moves to product/docs/.trash."
@@ -1584,6 +1657,7 @@ window.addEventListener("message", (e) => {
   else if (e.data.deskc === "ready" && current) {
     if (isDeck() && keeps("slide")) showSlide({ n: overlay.slide });
     sendLook();
+    sendNotebookLook();
     drawPins();
     if (overlay.design === "doc") {
       const y = keeps("scroll") ? recall(`at.${overlay.current}`) : null;

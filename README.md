@@ -447,6 +447,12 @@ order = "name"        # "name" or "updated"
   An error has a pale red box and `stderr` text a pale orange one. A text cell shows its rendered
   markdown, and its **Markdown** button shows the source. Nothing runs. An HTML output (a pandas
   table) is shown in a frame that fits its content and runs no script of the notebook.
+- The look of notebooks is a setting. Open **Settings**, then **Notebook look**. Pick one of three
+  themes: Warm (the default), Dark code (dark code cells) or Paper (no boxes, serif text). You can
+  also change the accent colour, the code font (monospace only), the text font and the text size.
+  **Reset** goes back to the default. The choice is kept in this browser and used by all
+  notebooks. An open notebook changes at once. Print and Save PDF keep the theme but print code
+  cells light, so a dark theme prints readable. A table output keeps its own light style.
 - A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
   comment on them. The text of a PDF is not searched yet.
 - A CSV or TSV file is shown as a spreadsheet: column letters, row numbers, a formula bar that shows

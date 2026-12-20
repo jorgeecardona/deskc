@@ -49,6 +49,7 @@ from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.kinds import SPECS, DocumentKind, kind_of
 from deskc.log import LOG
+from deskc.notebook_look import clean_look, looks_for_board
 from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
@@ -580,6 +581,20 @@ addEventListener("scroll", () => {
   moved = setTimeout(() => parent.postMessage({ deskc: "at", y: Math.round(scrollY) }, "*"), 200);
 }, { passive: true });
 addEventListener("load", () => parent.postMessage({ deskc: "ready" }, "*"));
+// The notebook look (DK-23): a theme, fonts and size are attributes, the accent a variable.
+// The styles of every choice are in the notebook page, so a change needs no reload.
+function applyNotebookLook(look) {
+  const root = document.documentElement;
+  for (const key of ["theme", "mono", "text", "size"]) {
+    const value = look && look[key];
+    if (typeof value === "string" && /^[a-z]{1,12}$/.test(value)) root.setAttribute("data-nb-" + key, value);
+    else root.removeAttribute("data-nb-" + key);
+  }
+  if (look && /^#[0-9a-f]{6}$/i.test(look.accent)) root.style.setProperty("--nb-accent", look.accent);
+  else root.style.removeProperty("--nb-accent");
+  dispatchEvent(new Event("resize"));
+}
+if (window.deskcNotebookLook) applyNotebookLook(window.deskcNotebookLook);
 addEventListener("message", (e) => {
   const m = e.data;
   if (e.source !== parent || !m) return;
@@ -597,6 +612,7 @@ addEventListener("message", (e) => {
     dispatchEvent(new Event("resize"));  // the contents list finds its room
     dispatchEvent(new Event("deskc-moved"));  // pin markers follow
   }
+  if (m.deskc === "nb-look") applyNotebookLook(m.look);
   if (m.deskc === "pin-mode") { pinning = m.on; document.documentElement.style.cursor = m.on ? "crosshair" : ""; }
   if (m.deskc === "pins") {
     if (draft?.quote && !m.draft) getSelection().removeAllRanges();
@@ -954,6 +970,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
             "/api/shots": lambda: [asdict(s) for s in project.load_shots()],
             "/api/catalog": lambda: self._catalog_info(project),
+            "/api/notebook-looks": looks_for_board,
         }
         if path == "/":
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -996,6 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
                 path,
                 printing=query.get("print") == ["1"],
                 style=style if style in READER_STYLES else None,
+                look=notebook_look_of(query.get("nb", [""])[0]),
                 token=query.get("t", [""])[0],
                 paper=query.get("paper", [""])[0] if query.get("export") == ["1"] else None,
             )
@@ -1007,6 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
         *,
         printing: bool,
         style: str | None = None,
+        look: dict[str, str] | None = None,
         token: str = "",
         paper: str | None = None,
     ) -> None:
@@ -1027,19 +1046,22 @@ class Handler(BaseHTTPRequestHandler):
                 page = with_page_bridge(with_report(source, version_of(source)))
                 self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
-            self._document_page(project, path, printing=printing, style=style, paper=paper)
+            self._document_page(
+                project, path, printing=printing, style=style, look=look, paper=paper
+            )
         elif path.startswith("/docs/") and path.endswith(".pdf"):
             self._send_pdf(project, path.removeprefix("/docs/").removesuffix(".pdf"), token)
         else:
             self._not_found()
 
-    def _document_page(
+    def _document_page(  # noqa: PLR0913 (the page and how it is shown)
         self,
         project: Project,
         path: str,
         *,
         printing: bool,
         style: str | None,
+        look: dict[str, str] | None = None,
         paper: str | None = None,
     ) -> None:
         """A document as the page the board shows, or the page that prints."""
@@ -1051,6 +1073,8 @@ class Handler(BaseHTTPRequestHandler):
             needs_data = "<script" in page or has_react(page)  # before the board adds its own
             if style:  # before the first paint, so a reader's choice does not flash
                 page += f"<script>document.documentElement.dataset.style = '{style}';</script>"
+            if look and "nb-cell" in page:  # a notebook, in the look the reader chose
+                page += f"<script>window.deskcNotebookLook = {json.dumps(look)};</script>"
             if printing:
                 # The browser prints the title where it would print the address.
                 page = with_title(page, load_document(project.doc_path(slug)).title)
@@ -1268,7 +1292,8 @@ class Handler(BaseHTTPRequestHandler):
         base = f"http://{self.headers.get('Host')}"
         reader = style if isinstance(style, str) and style in READER_STYLES else None
         try:
-            data = to_pdf(page_url(base, slug, paper=paper, style=reader))
+            look = notebook_look_of(json.dumps(body.get("nb")))
+            data = to_pdf(page_url(base, slug, paper=paper, style=reader, look=look))
         except ExportError as exc:
             LOG.warning("[%s] export of %s failed: %s", project.name, slug, exc)
             self._json(503, {"error": str(exc)})
@@ -1431,6 +1456,14 @@ def make_server(
     try:
         return HubServer(port, boards, opener)
     except OSError:
+        return None
+
+
+def notebook_look_of(raw: str) -> dict[str, str] | None:
+    """The valid notebook look in ``raw`` (JSON text from an address), or None if it has none."""
+    try:
+        return clean_look(json.loads(raw)) or None
+    except ValueError:
         return None
 
 

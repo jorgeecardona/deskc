@@ -347,3 +347,15 @@ needs:
         quote: "similar to google docs"
         locator: conversation 2026-12-18
     proofs: []
+
+  - id: DK-21
+    text: >
+      When an agent writes a document, it has a defined extension of markdown with which the
+      document gives a better reading experience than plain markdown does.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-20'
+        quote: "wow, crazy idea should we define some extension of markdown that would allow documents to have a better UX?"
+        locator: conversation 2026-12-20
+    proofs: []

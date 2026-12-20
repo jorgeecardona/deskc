@@ -601,7 +601,7 @@ def lint_file(path: str) -> str:
         )
     if not load_levels(root):
         return "no lint rule is on. Add a [lint] table to deskc.toml (help lint)"
-    found = lint_text(target.read_text(encoding="utf-8"), root)
+    found = lint_text(target.read_text(encoding="utf-8"), root, written=False)
     return found.lstrip("\n") or f"{path}: no lint problems"
 
 

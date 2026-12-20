@@ -191,3 +191,35 @@ def test_lint_file_with_no_rules_says_so(session: Path) -> None:
 
 def test_the_tool_is_listed() -> None:
     assert "lint_file" in mcp_server.TOOLS
+
+
+def test_no_todo_ignores_indented_code() -> None:
+    text = "# T\n\ntext\n\n    TODO in code\n    more FIXME\n\n\tXXX tab code\n\nTODO prose\n"
+    assert found(text, "no-todo") == [(10, "TODO prose")]
+
+
+def test_an_indented_line_without_a_blank_before_is_prose() -> None:
+    assert found("# T\n\ntext\n    TODO still the paragraph\n", "no-todo") == [
+        (4, "TODO still the paragraph")
+    ]
+
+
+def test_a_list_continuation_indented_four_spaces_is_not_code() -> None:
+    text = "# T\n\n- item\n\n    TODO inside the item\n\n1. step\n\n\tFIXME in the step\n"
+    assert found(text, "no-todo") == [(5, "TODO inside the item"), (9, "FIXME in the step")]
+
+
+def test_code_after_a_list_is_code_once_a_paragraph_ends_the_list() -> None:
+    text = "# T\n\n- item\n\nplain\n\n    TODO code\n"
+    assert found(text, "no-todo") == []
+
+
+def test_lint_file_ends_with_its_own_sentence(session: Path) -> None:
+    (session / "docs").mkdir()
+    (session / "docs" / "a.md").write_text("# A\n\nTODO now\n")
+    (session / "deskc.toml").write_text(
+        '[[space]]\nname = "docs"\npath = "docs"\n\n[lint]\nno-todo = "error"\n'
+    )
+    out = mcp_server.lint_file("docs/a.md")
+    assert out.endswith("\nThe file has 1 lint error(s). Fix them and run lint_file again.")
+    assert "was written" not in out

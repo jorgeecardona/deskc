@@ -7,7 +7,8 @@ heading-levels = "warn"
 ```
 
 A rule that is not in the table does not run. With no ``[lint]`` table nothing runs. A rule reads
-the prose of the document: fenced code blocks and inline code are never checked. No rule runs
+the prose of the document: fenced code blocks, indented code blocks and inline code are never
+checked. No rule runs
 code from the repository.
 """
 
@@ -27,6 +28,8 @@ MOST = 10  # violations shown for one rule; the rest are counted
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 INLINE_CODE = re.compile(r"(`+)(.+?)\1")
+INDENTED = re.compile(r"^(?: {4}|\t)")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])\s")
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+\S")
 TODO = re.compile(r"\b(?:TODO|FIXME|XXX)\b")
 EM_DASH = "\u2014"
@@ -56,18 +59,39 @@ Rule = Callable[[list[Line]], list[Violation]]
 
 
 def prose_lines(markdown: str) -> list[Line]:
-    """The lines of ``markdown`` outside fenced code blocks, with inline code blanked."""
+    """The lines of ``markdown`` outside code blocks, with inline code blanked.
+
+    Fenced blocks and indented blocks (4 spaces or a tab after a blank line) are skipped. An
+    indented line inside a list item continues the item: it is prose, not code.
+    """
     found: list[Line] = []
     fence = ""
+    after_blank = True
+    in_code = False
+    in_list = False
     for number, raw in enumerate(markdown.split("\n"), 1):
         opener = FENCE.match(raw)
         if fence:
             if opener and opener[1][0] == fence[0] and len(opener[1]) >= len(fence):
                 fence = ""
             continue
+        if not raw.strip():
+            after_blank = True
+            continue
+        indented = bool(INDENTED.match(raw))
+        if indented and (in_code or (after_blank and not in_list)):
+            in_code = True
+            after_blank = False
+            continue
+        in_code = False
+        after_blank = False
         if opener:
             fence = opener[1]
             continue
+        if LIST_ITEM.match(raw):
+            in_list = True
+        elif not indented:
+            in_list = False
         prose = INLINE_CODE.sub(lambda m: " " * len(m[0]), raw)
         found.append(Line(number, prose, raw))
     return found
@@ -196,11 +220,12 @@ def check(markdown: str, levels: dict[str, str]) -> list[Violation]:
     return sorted(found, key=lambda v: (v.line, v.rule))
 
 
-def report(violations: list[Violation]) -> str:
+def report(violations: list[Violation], *, written: bool = True) -> str:
     """The violations as result lines, each starting with a newline. Empty when there are none.
 
     At most ``MOST`` lines for one rule. When any violation is an error, a last line says the
-    document was written but has errors to fix.
+    document was written but has errors to fix. With ``written`` false (a file edited on disk),
+    the last line says the file has errors and to run ``lint_file`` again.
     """
     out: list[str] = []
     shown: dict[str, int] = {}
@@ -218,11 +243,13 @@ def report(violations: list[Violation]) -> str:
         out.append(
             f"The document was written, but it has {errors} lint error(s). "
             "Fix them and write it again."
+            if written
+            else f"The file has {errors} lint error(s). Fix them and run lint_file again."
         )
     return "".join(f"\n{line}" for line in out)
 
 
-def lint_text(markdown: str, root: Path) -> str:
+def lint_text(markdown: str, root: Path, *, written: bool = True) -> str:
     """The lint lines for ``markdown`` under the ``deskc.toml`` of ``root``.
 
     "" when no rule is on or nothing is wrong. A mistake in ``[lint]`` is one line that says so.
@@ -231,4 +258,4 @@ def lint_text(markdown: str, root: Path) -> str:
         levels = load_levels(root)
     except ValueError as exc:
         return f"\nLint did not run. {exc}"
-    return report(check(markdown, levels)) if levels else ""
+    return report(check(markdown, levels), written=written) if levels else ""

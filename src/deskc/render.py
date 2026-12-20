@@ -361,6 +361,11 @@ _MARKDOWN = (
 )
 
 
+def markdown_tokens(text: str) -> list[Token]:
+    """The tokens of a markdown text, as the board reads it."""
+    return _MARKDOWN.parse(text)
+
+
 def _double_inline(self: object, tokens: Sequence[Token], idx: int, *rest: object) -> str:
     """``$$x$$`` inside a line: a formula that stays in the line, drawn in its big form."""
     del self, rest

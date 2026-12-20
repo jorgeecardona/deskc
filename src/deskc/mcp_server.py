@@ -23,6 +23,7 @@ from deskc import __version__, catalog, hub, pages
 from deskc.asks import ask_errors
 from deskc.data import data_files, data_stamp
 from deskc.help import topic_list, topic_text
+from deskc.hints import hints
 from deskc.kinds import DocumentKind
 from deskc.links import broken_links
 from deskc.log import LOG
@@ -257,7 +258,8 @@ def write_document(  # noqa: PLR0913 (the tool's arguments)
     )
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
-    return f"wrote document {slug}{link}{_document_check(slug)}"
+    advice = "".join(f"\nHint: {line}" for line in hints(body)) if html is None else ""
+    return f"wrote document {slug}{link}{_document_check(slug)}{advice}"
 
 
 CHECK_SECONDS = 6.0  # how long a write waits for the board to draw the document

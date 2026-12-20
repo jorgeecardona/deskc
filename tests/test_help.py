@@ -1,5 +1,6 @@
 """The ``help`` tool answers from the sections of README.md, through the MCP ``tools/call`` path."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -81,3 +82,17 @@ def test_a_summary_is_the_first_sentence_as_plain_text() -> None:
         "A react block shows a live component."
     )
     assert len(summary("word " * 80)) <= 110
+
+
+def test_the_block_names_of_help_are_those_the_renderer_draws() -> None:
+    """``help("documents")`` and the renderer read ``BLOCK_NAMES``: one list (DK-21)."""
+    from deskc.render import BLOCK_NAMES, markdown_html
+
+    line = next(
+        row for row in topic_text("documents").splitlines() if row.startswith("Blocks that deskc")
+    )
+    listed = tuple(re.findall(r"`(\w+)`", line))
+    assert listed == BLOCK_NAMES
+    for name in ("mermaid", "react", "table", "ask", "text", "python", "toml", "mermaidd"):
+        drawn = f'<pre class="{name}">' in markdown_html(f"```{name}\nx\n```\n")
+        assert drawn == (name in listed), name

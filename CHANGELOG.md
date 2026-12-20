@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- `help("documents")` lists the names of the code blocks that deskc draws (`mermaid`, `react`, `table`, `ask`), from the same list the page uses.
 - `patch_document` takes `section`: a heading (or a slide number) that limits the change to that part. A text that is in several parts is then found once. A wrong heading lists the headings.
 - When `patch_document` or `patch_option` finds the text in more than one place, the error lists the line number and the text of each place, so you can add words to find the right one.
 - The age in the document list ("12 h ago", "4 d ago") has a fixed width and is right-aligned, so the titles and the ages line up. A long title is still cut.

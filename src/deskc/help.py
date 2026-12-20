@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from deskc.render import BLOCK_NAMES
+
 # The topic names an agent can ask for, and the README heading of each. A test checks that every
 # heading is in the README, so renaming one there fails the build instead of the tool.
 TOPICS: dict[str, str] = {
@@ -87,7 +89,11 @@ def topic_text(topic: str, readme: str | None = None) -> str:
     found = {s.title: s for s in sections(readme if readme is not None else readme_text())}
     if heading is None or heading not in found:
         raise ValueError(f"unknown topic {topic!r}. Topics: {', '.join(TOPICS)}")
-    return f"# {heading}\n\n{found[heading].text}"
+    text = f"# {heading}\n\n{found[heading].text}"
+    if heading == TOPICS["documents"]:
+        names = ", ".join(f"`{name}`" for name in BLOCK_NAMES)
+        text += f"\n\nBlocks that deskc draws (the name of a code block): {names}. Other names are code."
+    return text
 
 
 def summary(text: str) -> str:

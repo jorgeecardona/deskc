@@ -331,10 +331,15 @@ MARKDOWN_CSS = """
 """
 
 
+# The code blocks that deskc draws. Any other name is plain code. ``help("documents")`` lists them
+# from here (DK-21).
+BLOCK_NAMES = ("mermaid", "react", "table", "ask")
+
+
 def _highlight(code: str, language: str, attrs: str) -> str:
-    """A mermaid, react, table or ask block as the element a runner draws. "" leaves other code alone."""
+    """A block named in ``BLOCK_NAMES`` as the element a runner draws. "" leaves other code alone."""
     del attrs
-    if language not in ("mermaid", "react", "table", "ask"):
+    if language not in BLOCK_NAMES:
         return ""
     return f'<pre class="{language}">{html.escape(code)}</pre>'
 

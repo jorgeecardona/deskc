@@ -40,6 +40,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from deskc import __version__, catalog, hub
 from deskc.asks import ASK_RUNNER, has_ask, with_answers
+from deskc.charts import chart_runner, has_chart
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
 from deskc.events import Notifier
@@ -656,9 +657,12 @@ def with_page_bridge(page: str) -> str:
     asks = ASK_RUNNER if has_ask(page) else ""
     pictures = IMAGE_ZOOM if "<img" in page else ""
     react = REACT_RUNNER if has_react(page) else ""
+    charts = chart_runner(with_bundle=not react) if has_chart(page) else ""
     formulas = MATH_RUNNER if has_math(page) else ""
     code = CODE_RUNNER if has_code(page) else ""
-    return page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + formulas + code
+    return (
+        page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + charts + formulas + code
+    )
 
 
 def parse_host(header: str | None) -> tuple[bool, str | None]:

@@ -22,6 +22,7 @@ from typing import Any, TextIO, cast
 
 from deskc import __version__, catalog, hub, pages
 from deskc.asks import ask_errors
+from deskc.charts import chart_errors
 from deskc.data import data_files, data_stamp
 from deskc.help import topic_list, topic_text
 from deskc.hints import hints
@@ -66,7 +67,11 @@ A shared board of design options and documents. People watch it live in a browse
   html: <pre><code class="language-python">.
 - Several documents of one piece of work share a group (write_document group="launch-plan"): the
   board lists them under that name. Link them to each other.
-- For something interactive or a rich chart, write a ```react block in markdown (in html, also in
+- For a line, bar, area or scatter chart that a person hovers and filters, add the data with
+  add_data and write a ```chart block: `type: line`, `data: sales.csv`, `x: month`,
+  `y: [north, south]`, optionally `title`, `x_label`, `y_label`, `color`, `format` (such as
+  ',.0f'), `height`. A wrong option or column is returned with the valid ones. help("charts").
+- For something else interactive or a rich chart, write a ```react block in markdown (in html, also in
   an option: <script type="text/react">). Write one component, `export default` it, and use
   ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
   legend, scale, shape, text, tooltip, xychart), d3-array, d3-format, d3-time-format. Nothing else
@@ -330,9 +335,13 @@ def _option_check(design: str, option_id: str) -> str:
 def _broken_tables(page: str) -> str:
     """The table blocks that could not be drawn, in words. "" when all drew."""
     out = ""
-    for what, problems in (("table", table_errors(page)), ("ask", ask_errors(page))):
+    for what, problems in (
+        ("table", table_errors(page)),
+        ("chart", chart_errors(page)),
+        ("ask", ask_errors(page)),
+    ):
         if problems:
-            out += f"\nAn {what} block could not be drawn: " + "; ".join(problems)
+            out += f"\nThe {what} block could not be drawn: " + "; ".join(problems)
     return out
 
 

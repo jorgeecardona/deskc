@@ -22,6 +22,7 @@ TOPICS: dict[str, str] = {
     "math": "Math",
     "react": "React",
     "tables": "Tables",
+    "charts": "Charts",
     "questions": "Questions",
     "slides": "Slides",
     "pdf": "Save a document as a PDF file",

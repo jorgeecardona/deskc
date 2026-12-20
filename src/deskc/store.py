@@ -29,6 +29,7 @@ from typing import Any, cast
 import yaml
 
 from deskc.asks import Ask, asks_of, draw_asks
+from deskc.charts import draw_charts
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.fonts import FONTS_CSS
 from deskc.history import DiffLine, History, Version, diff_lines
@@ -567,7 +568,7 @@ def render_page(path: Path, data: Path | None = None) -> str:
     meta, body = split_document(path)
 
     def draw(fragment: str) -> str:
-        return draw_asks(draw_tables(fragment, folder))
+        return draw_asks(draw_charts(draw_tables(fragment, folder), folder))
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))

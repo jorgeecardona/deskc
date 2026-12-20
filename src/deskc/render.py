@@ -333,7 +333,7 @@ MARKDOWN_CSS = """
 
 # The code blocks that deskc draws. Any other name is plain code. ``help("documents")`` lists them
 # from here (DK-21).
-BLOCK_NAMES = ("mermaid", "react", "table", "ask")
+BLOCK_NAMES = ("mermaid", "react", "table", "chart", "ask")
 
 
 def _highlight(code: str, language: str, attrs: str) -> str:

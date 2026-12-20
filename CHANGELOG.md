@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A document can have a `chart` block: a line, bar, area or scatter chart from a data file, with a tooltip on hover, a legend that hides series, arrow keys, light and dark colours, and it prints.
 - A document has a **History** button: versions grouped by day and author, a name for a version, a comparison with added and removed lines, and restore. The agent has `list_versions`, `name_version`, `restore_version` and `read_document` with `version`.
 - A syntax error inside an arrow function component in a `react` block now shows its own line, not line 1.
 

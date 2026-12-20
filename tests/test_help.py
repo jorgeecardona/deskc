@@ -93,6 +93,6 @@ def test_the_block_names_of_help_are_those_the_renderer_draws() -> None:
     )
     listed = tuple(re.findall(r"`(\w+)`", line))
     assert listed == BLOCK_NAMES
-    for name in ("mermaid", "react", "table", "ask", "text", "python", "toml", "mermaidd"):
+    for name in ("mermaid", "react", "table", "chart", "ask", "text", "python", "toml", "mermaidd"):
         drawn = f'<pre class="{name}">' in markdown_html(f"```{name}\nx\n```\n")
         assert drawn == (name in listed), name

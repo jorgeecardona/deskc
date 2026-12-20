@@ -344,6 +344,35 @@ columns:
 - A comment on a row can lose its words after a sort. The agent is told when that happens.
 - In an HTML document, write `<pre class="table">` with the same lines.
 
+### Charts
+
+A `chart` block draws a data file as a line, bar, area or scatter chart. Hover shows the values.
+Click a name in the legend to hide or show a series. Arrow keys move along the chart.
+
+````markdown
+```chart
+type: line
+data: sales.csv
+x: month
+y: [north, south]
+title: Units sold per month
+y_label: Units
+```
+````
+
+- `data` is a file added with `add_data` (CSV, or JSON as a list of objects). Or write `rows:`
+  with a short list, such as `rows: [{m: Jan, v: 3}, {m: Feb, v: 5}]`.
+- `type` is `line` (the default), `bar`, `area` or `scatter`.
+- `x` is one column. `y` is one column or a list of columns, one series each.
+- `color` is a column that splits one `y` column into series. Use it for a scatter chart.
+- `title`, `x_label`, `y_label`, `height` (pixels, 120 to 1200, default 320) are optional.
+- `format` is a d3 number format for the values, such as `,.0f`, `$,.2f` or `.0%`.
+- A wrong option, column or file is returned by `write_document` with the valid ones.
+- The chart is drawn with the visx files that a `react` block loads, so it adds no library. It
+  follows the width of the document, has light and dark colours, and prints as it is. A table of
+  the data is under "Data".
+- At most 5,000 rows. In an HTML document, write `<pre class="chart">` with the same lines.
+
 ### Questions
 
 An `ask` block puts a question in a document. The person picks and presses Send. The agent reads the

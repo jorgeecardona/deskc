@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from deskc.kinds import SPACE_SUFFIXES, space_limit
+from deskc.lint import parse_levels
 
 CONFIG_FILE = "deskc.toml"
 MAX_SPACES = 20
@@ -110,8 +111,13 @@ def parse_config(text: str) -> tuple[Space, ...]:
             raise ConfigError(
                 "on_event cannot be set in a repository. Put it in ~/.config/deskc/config.yaml"
             )
-        if key != "space":
-            raise ConfigError(f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]]")
+        if key == "lint":
+            try:
+                parse_levels(raw["lint"])
+            except ValueError as exc:
+                raise ConfigError(str(exc)) from exc
+        elif key != "space":
+            raise ConfigError(f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]] or [lint]")
     tables: object = raw.get("space", [])
     if not isinstance(tables, list):
         raise ConfigError("space must be written [[space]]")

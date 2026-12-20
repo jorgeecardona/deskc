@@ -29,6 +29,7 @@ TOPICS: dict[str, str] = {
     "options": "Compare options",
     "feedback": "Feedback",
     "spaces": "Files of the repository",
+    "lint": "Lint rules",
     "screenshots": "Screenshots",
     "real-pages": "Real pages",
     "catalog": "Component catalog",

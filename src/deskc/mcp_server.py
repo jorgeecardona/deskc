@@ -28,10 +28,12 @@ from deskc.help import topic_list, topic_text
 from deskc.hints import hints
 from deskc.kinds import DocumentKind
 from deskc.links import broken_links
+from deskc.lint import lint_text, load_levels
 from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.reports import can_break, describe, parse_report, version_of
 from deskc.sections import part_of
+from deskc.spaces import load_config, scan
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
 from deskc.tables import table_errors
 
@@ -280,7 +282,8 @@ def write_document(  # noqa: PLR0913 (the tool's arguments)
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
     advice = "".join(f"\nHint: {line}" for line in hints(body)) if html is None else ""
-    return f"wrote document {slug}{link}{_document_check(slug)}{advice}"
+    rules = lint_text(body, SESSION.project.root) if html is None else ""
+    return f"wrote document {slug}{link}{_document_check(slug)}{advice}{rules}"
 
 
 CHECK_SECONDS = 6.0  # how long a write waits for the board to draw the document
@@ -579,7 +582,27 @@ def patch_document(slug: str, find: str, replace: str, section: str | None = Non
     LOG.info("agent patched document %s", slug)
     SESSION.project.patch_document(slug, find, replace, section, AUTHOR["name"])
     show(f"doc/{slug}", f"changed {slug}")
-    return f"patched document {slug}{_document_check(slug)}"
+    doc = next(d for d in SESSION.project.load_documents() if d.slug == slug)
+    rules = ""
+    if doc.format is not DocumentKind.HTML:
+        rules = lint_text(SESSION.project.read_document(slug), SESSION.project.root)
+    return f"patched document {slug}{_document_check(slug)}{rules}"
+
+
+def lint_file(path: str) -> str:
+    """The lint lines for one markdown file of a ``deskc.toml`` space, read from disk."""
+    root = SESSION.project.root.resolve()
+    target = (root / path).resolve()
+    known = {o.path.resolve() for o in scan(root, load_config(root), set())}
+    if target not in known or target.suffix != ".md":
+        raise ValueError(
+            f"{path} is not a markdown file of a space in deskc.toml. Check the path "
+            "(help spaces says which folders are spaces)"
+        )
+    if not load_levels(root):
+        return "no lint rule is on. Add a [lint] table to deskc.toml (help lint)"
+    found = lint_text(target.read_text(encoding="utf-8"), root)
+    return found.lstrip("\n") or f"{path}: no lint problems"
 
 
 def _when(at: float) -> str:
@@ -671,6 +694,16 @@ TOOLS: dict[str, Tool] = {
             {"slug": _STR, "section": _STR, "version": _INT},
             ("slug",),
             read_document,
+            read_only=True,
+        ),
+        Tool(
+            "lint_file",
+            "Check a markdown file of a deskc.toml space against the lint rules of its [lint] "
+            "table (help lint). Call it after you edit the file on disk. Pass the path from the "
+            "repository root. It returns one line for each problem, with the fix.",
+            {"path": _STR},
+            ("path",),
+            lint_file,
             read_only=True,
         ),
         Tool(

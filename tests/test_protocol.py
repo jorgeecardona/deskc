@@ -48,6 +48,7 @@ def test_tools_list_has_no_choose_tool() -> None:
         "get_choices",
         "get_feedback",
         "help",
+        "lint_file",
         "list_artifacts",
         "list_stories",
         "list_versions",

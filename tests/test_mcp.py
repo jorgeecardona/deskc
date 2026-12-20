@@ -41,6 +41,7 @@ def test_tools_and_errors(tmp_path: Path) -> None:
         "get_choices",
         "get_feedback",
         "help",
+        "lint_file",
         "list_artifacts",
         "list_stories",
         "list_versions",

@@ -480,6 +480,37 @@ order = "name"        # "name" or "updated"
 - The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
 - Images with a relative path in these documents are not shown yet.
 
+## Lint rules
+
+Add a `[lint]` table to `deskc.toml` to make deskc check each markdown document against named
+rules. Nothing is checked until you add the table.
+
+```toml
+[lint]
+no-todo = "error"
+heading-levels = "warn"
+no-em-dash = "off"
+```
+
+Each rule is `"error"`, `"warn"` or `"off"`. A rule that is not in the table does not run. An
+unknown rule name is reported with the list of rules.
+
+| Rule | It reports |
+| --- | --- |
+| `no-todo` | TODO, FIXME or XXX as a whole word in prose |
+| `heading-levels` | no `#` title line, a second `#` line, or a heading that skips a level (`#` then `###`) |
+| `no-em-dash` | the character U+2014 in prose |
+
+- Fenced code blocks and inline code are not checked.
+- `write_document` and `patch_document` end their result with one line for each problem:
+  `Lint no-todo, line 12: "TODO fix this". Do the work or remove the word.` A warning says
+  `(warn)` after the rule name.
+- The document is always written. When a rule is `"error"`, the result also says the document
+  has errors to fix, so the agent writes it again.
+- `lint_file(path)` returns the same lines for a markdown file of a space that the agent edited on
+  disk. The path starts at the repository root.
+- HTML documents are not checked. The board shows nothing new.
+
 ## Tell another tool
 
 The agent sees your note on its next tool call, or while it waits in `wait_for_feedback`. To reach
@@ -527,6 +558,7 @@ The command gets one event as JSON on stdin:
   return one part: the text under a heading, or one slide.
 - `list_versions`, `name_version`, `restore_version`: the history of a document (see Document
   history). `read_document` takes `version` to read an older one.
+- `lint_file`: check a markdown file of a space against the `[lint]` rules (see Lint rules).
 - `add_image`: copy a picture file in for a document.
 - `point_at`: show on the board which card the agent is looking at.
 

@@ -50,7 +50,7 @@ A shared board of design options and documents. People watch it live in a browse
   For slides, pass slides=true: markdown with a line '---' between slides, or html with one
   <section> per slide (1280x720). Keep a slide short. A note on slides says which slide.
   Use propose_option only when the person has something to choose. Change a part of a document
-  with patch_document instead of sending it all again. Link one document to another with
+  with patch_document instead of sending it all again (section= limits it to one heading). Link one document to another with
   [words](other-slug.md): a large piece of work can be several linked documents. The tools that write a document or an
   option say what the page could not draw (a broken diagram, a script error, a slide that is too
   long): fix it.
@@ -544,10 +544,13 @@ def patch_option(design: str, option_id: str, find: str, replace: str) -> str:
     return f"patched option {option_id} of design {design}{_option_check(design, option_id)}"
 
 
-def patch_document(slug: str, find: str, replace: str) -> str:
-    """Replace one exact piece of a document. ``find`` must appear exactly once."""
+def patch_document(slug: str, find: str, replace: str, section: str | None = None) -> str:
+    """Replace one exact piece of a document. ``find`` must appear exactly once.
+
+    ``section`` limits the search to one heading's part (DK-22).
+    """
     LOG.info("agent patched document %s", slug)
-    SESSION.project.patch_document(slug, find, replace)
+    SESSION.project.patch_document(slug, find, replace, section)
     show(f"doc/{slug}", f"changed {slug}")
     return f"patched document {slug}{_document_check(slug)}"
 
@@ -792,8 +795,10 @@ TOOLS: dict[str, Tool] = {
             "patch_document",
             "Replace one exact piece of a document or slides without sending the whole text. "
             "find is text of the stored source (markdown or html) and must appear exactly once, "
-            "else the call fails and says how many times it matched.",
-            {"slug": _STR, "find": _STR, "replace": _STR},
+            "else the call fails and lists the line of each match. section (a heading, or a "
+            "slide number) limits the change to that part, so a text that is in several parts "
+            "is found once; a wrong heading lists the headings.",
+            {"slug": _STR, "find": _STR, "replace": _STR, "section": _STR},
             ("slug", "find", "replace"),
             patch_document,
             read_only=False,

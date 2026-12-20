@@ -35,6 +35,7 @@ from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
 from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
+from deskc.sections import part_of
 from deskc.slides import SECTION, deck_page, split_slides
 from deskc.spaces import CONFIG_FILE, Outside, listing
 from deskc.spreadsheet import sheet_page, sheet_source
@@ -338,21 +339,25 @@ FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
 MATCH_LINE_WIDTH = 80
 
 
-def match_lines(text: str, find: str, *, shown: int = 10) -> str:
+def match_lines(
+    text: str, find: str, *, within: tuple[int, int] | None = None, shown: int = 10
+) -> str:
     """The line number and text of each match of ``find``, to add to an error (DK-22).
 
-    Returns an empty string when ``find`` is empty or does not match. A line longer than 80
-    characters is cut, and so is a list of more than ``shown`` matches.
+    Returns an empty string when ``find`` is empty or does not match. ``within`` limits the
+    search to a range of characters, and the line numbers are still those of ``text``. A line
+    longer than 80 characters is cut, and so is a list of more than ``shown`` matches.
     """
+    start, end = within or (0, len(text))
     starts: list[int] = []
-    at = text.find(find) if find else -1
+    at = text.find(find, start, end) if find else -1
     while at != -1:
         starts.append(at)
-        at = text.find(find, at + 1)
+        at = text.find(find, at + 1, end)
     lines = text.split("\n")
     rows: list[str] = []
-    for start in starts[:shown]:
-        number = text.count("\n", 0, start)
+    for found in starts[:shown]:
+        number = text.count("\n", 0, found)
         line = lines[number].strip()
         if len(line) > MATCH_LINE_WIDTH:
             line = line[: MATCH_LINE_WIDTH - 3] + "..."
@@ -1240,24 +1245,44 @@ class Project:
         if old != path:
             old.unlink(missing_ok=True)
 
-    def patch_document(self, slug: str, find: str, replace: str) -> None:
+    def patch_document(
+        self, slug: str, find: str, replace: str, section: str | None = None
+    ) -> None:
         """Replace one piece of a document without sending it all again.
 
-        ``find`` must appear exactly once, so the change cannot land in the wrong place.
+        ``find`` must appear exactly once, so the change cannot land in the wrong place. With
+        ``section`` (a heading, or a slide number on slides) it must appear exactly once in that
+        part, and the rest of the document is not searched (DK-22).
+
+        Raises:
+            ValueError: ``find`` does not match once, or ``section`` is not a heading of the
+                document. The message lists the matches, or the headings.
         """
         self._own(slug)
         path = self.doc_path(slug)
         if not path.exists():
             raise ValueError(f"there is no document {slug!r}")
-        body = split_document(path)[1]
-        count = body.count(find) if find else 0
+        meta, body = split_document(path)
+        as_html = kind_of(path) is DocumentKind.HTML
+        start, end, where = 0, len(body), f"document {slug}"
+        if section:
+            part = part_of(body, section, as_html=as_html, slides=bool(meta.get("slides")))
+            if body.count(part) != 1:
+                raise ValueError(f"the part {section!r} appears twice: add more text to find")
+            start = body.index(part)
+            end = start + len(part)
+            where = f"section {section!r} of document {slug}"
+        chunk = body[start:end]
+        count = chunk.count(find) if find else 0
         if count != 1:
             raise ValueError(
-                f"find must match exactly once in document {slug}, but it matches {count} times"
-                + match_lines(body, find)
+                f"find must match exactly once in {where}, but it matches {count} times"
+                + match_lines(body, find, within=(start, end))
             )
         self.write_document(
-            slug, body.replace(find, replace, 1), as_html=kind_of(path) is DocumentKind.HTML
+            slug,
+            body[:start] + chunk.replace(find, replace, 1) + body[end:],
+            as_html=as_html,
         )
 
     def move_document(self, slug: str, x: int, y: int) -> None:

@@ -209,7 +209,11 @@ agent for a document. It opens as one page, and its link can be bookmarked.
   document is listed like the others.
 - Link: `http://<project>.localhost:8765/#doc/<name>`.
 - After the agent rewrites a document, new and changed parts are marked until you close it.
-- The agent can change one part (`patch_document`) without sending the whole document.
+- The agent can change one part (`patch_document`) without sending the whole document. If the
+  text is in more than one place, the error lists the line of each match. `section` (a heading, or
+  a slide number) limits the change to that part. A wrong heading lists the headings.
+- For a table that changes a lot, use a `table` block with `add_data` and `key:`, not a markdown
+  table: `patch_document` finds a row by its text.
 - With the board open, the agent is told about a broken diagram, a script error or a slide that is
   too long, right after it writes. The same for HTML design options.
 - A long document lists its headings beside the text when the window is wide enough.

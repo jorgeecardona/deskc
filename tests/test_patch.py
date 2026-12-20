@@ -93,3 +93,50 @@ def test_an_option_patch_lists_its_matches(project: Project) -> None:
         project.patch_option("home", "a", "<p>x</p>", "y")
     assert "line 1: <p>x</p>" in str(error.value)
     assert "line 2: <p>x</p>" in str(error.value)
+
+
+ROWS = "# Plan\n\n## Costs\n\n| a | 10 |\n\n## Sales\n\n| a | 10 |\n\n## Notes\n\nText\n"
+
+
+def test_a_section_limits_the_patch_to_its_part(project: Project) -> None:
+    """The same row in two sections is found once in the one asked for (DK-22)."""
+    project.write_document("plan", ROWS)
+    project.patch_document("plan", "| a | 10 |", "| a | 12 |", "Sales")
+    assert project.read_document("plan") == ROWS.replace(
+        "## Sales\n\n| a | 10 |", "## Sales\n\n| a | 12 |"
+    )
+
+
+def test_a_section_with_two_matches_lists_them(project: Project) -> None:
+    project.write_document(
+        "plan", ROWS.replace("## Sales\n\n| a | 10 |", "## Sales\n\n| a | 10 |\n| a | 10 |")
+    )
+    with pytest.raises(ValueError, match="in section 'Sales' of document plan") as error:
+        project.patch_document("plan", "| a | 10 |", "x", "Sales")
+    assert "line 9: | a | 10 |" in str(error.value)
+    assert "line 10: | a | 10 |" in str(error.value)
+    assert "line 5" not in str(error.value)
+
+
+def test_a_text_outside_the_section_is_not_found(project: Project) -> None:
+    project.write_document("plan", ROWS)
+    with pytest.raises(ValueError, match=r"in section 'Notes'.*matches 0 times"):
+        project.patch_document("plan", "| a | 10 |", "x", "Notes")
+
+
+def test_an_unknown_section_lists_the_headings(project: Project) -> None:
+    project.write_document("plan", ROWS)
+    with pytest.raises(
+        ValueError, match=r"no heading 'Nope'. The headings: Plan; Costs; Sales; Notes"
+    ):
+        project.patch_document("plan", "Text", "x", "Nope")
+
+
+def test_a_section_works_through_the_tool(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project.write_document("plan", ROWS)
+    monkeypatch.setattr(mcp_server.SESSION, "project", project)
+    monkeypatch.setattr(mcp_server.SESSION, "registration", None)
+    mcp_server.patch_document("plan", "| a | 10 |", "| a | 7 |", section="Costs")
+    assert project.read_document("plan").count("| a | 7 |") == 1

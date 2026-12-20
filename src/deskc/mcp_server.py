@@ -16,6 +16,7 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO, cast
 
@@ -121,6 +122,7 @@ INVALID_PARAMS = -32602
 
 AGENT_ID = f"agent-{os.getpid()}"
 AGENT_NAME = os.environ.get("DESKC_AGENT", "Claude")
+AUTHOR = {"name": os.environ.get("DESKC_AGENT", "agent")}  # the client's name, once it says it
 AGENT_COLOR = "#d9772b"
 
 
@@ -166,6 +168,7 @@ _STR = {"type": "string"}
 _STR_LIST = {"type": "array", "items": _STR}
 _WIDTH = {"type": "integer", "minimum": MIN_WIDTH, "maximum": MAX_WIDTH}
 _BOOL = {"type": "boolean"}
+_INT = {"type": "integer", "minimum": 1}
 _SECONDS = {"type": "integer", "minimum": 1, "maximum": 300}
 WAIT_STEP = 0.5
 
@@ -227,10 +230,16 @@ def help_text(topic: str | None = None) -> str:
     return topic_text(topic) if topic else topic_list()
 
 
-def read_document(slug: str, section: str | None = None) -> str:
-    """The source of one document: markdown, or HTML. ``section`` asks for one part of it."""
+def read_document(slug: str, section: str | None = None, version: int | None = None) -> str:
+    """The source of one document: markdown, or HTML. ``section`` asks for one part of it.
+
+    ``version`` reads an older version from the history of the document (see ``list_versions``).
+    """
     LOG.info("agent read document %s", slug)
     text = SESSION.project.read_document(slug)
+    if version is not None:
+        SESSION.project.list_versions(slug)  # keeps a hand edit as a version first
+        text = SESSION.project.read_version(slug, version)
     if section:
         doc = next(d for d in SESSION.project.load_documents() if d.slug == slug)
         text = part_of(text, section, as_html=doc.format is DocumentKind.HTML, slides=doc.slides)
@@ -254,7 +263,14 @@ def write_document(  # noqa: PLR0913 (the tool's arguments)
         raise ValueError("pass markdown or html, one of the two")
     LOG.info("agent wrote document %s", slug)
     SESSION.project.write_document(
-        slug, body, title, as_html=html is not None, slides=slides, group=group, width=width
+        slug,
+        body,
+        title,
+        as_html=html is not None,
+        slides=slides,
+        group=group,
+        width=width,
+        author=AUTHOR["name"],
     )
     show(f"doc/{slug}", f"wrote {slug}", attention=True)
     link = f"\nRead it: {SESSION.registration.url}#doc/{slug}" if SESSION.registration else ""
@@ -552,9 +568,49 @@ def patch_document(slug: str, find: str, replace: str, section: str | None = Non
     ``section`` limits the search to one heading's part (DK-22).
     """
     LOG.info("agent patched document %s", slug)
-    SESSION.project.patch_document(slug, find, replace, section)
+    SESSION.project.patch_document(slug, find, replace, section, AUTHOR["name"])
     show(f"doc/{slug}", f"changed {slug}")
     return f"patched document {slug}{_document_check(slug)}"
+
+
+def _when(at: float) -> str:
+    return datetime.fromtimestamp(at).astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def list_versions(slug: str) -> str:
+    """The history of a document: one line per version, newest first."""
+    LOG.info("agent listed versions of %s", slug)
+    versions = SESSION.project.list_versions(slug)
+    if not SESSION.project.has_history(slug):
+        return f"{slug} has no history: only markdown and HTML documents keep one"
+    lines: list[str] = []
+    for v in versions:
+        span = (
+            _when(v.started) if v.started == v.ended else f"{_when(v.started)} to {_when(v.ended)}"
+        )
+        what = f"restored from {v.restored_from}" if v.kind == "restore" else f"{v.edits} edit(s)"
+        name = f' "{v.name}"' if v.name else ""
+        lines.append(f"{v.number}: {span}, {v.author}, {what}{name}")
+    return "\n".join(lines) or f"{slug} has no versions yet"
+
+
+def restore_version(slug: str, version: int) -> str:
+    """Bring an older version back as the document. It becomes a new version."""
+    LOG.info("agent restored %s to version %s", slug, version)
+    made = SESSION.project.restore_version(slug, version, AUTHOR["name"])
+    show(f"doc/{slug}", f"restored {slug}", attention=True)
+    return f"restored {slug} to version {version}: it is now version {made.number}"
+
+
+def name_version(slug: str, version: int, name: str) -> str:
+    """Name a version, so it is kept. An empty name takes the name away."""
+    LOG.info("agent named version %s of %s", version, slug)
+    named = SESSION.project.name_version(slug, version, name)
+    return (
+        f"version {named.number} of {slug} is named {named.name!r}"
+        if named.name
+        else (f"version {named.number} of {slug} has no name")
+    )
 
 
 def point_at(target: str, note: str) -> str:
@@ -601,8 +657,9 @@ TOOLS: dict[str, Tool] = {
             "read_document",
             "The source of one document: markdown or HTML. Pass section to read only one part: "
             "a heading (the text under it), or a slide number for slides. A wrong name lists the "
-            "headings, so use it to see the outline of a long document.",
-            {"slug": _STR, "section": _STR},
+            "headings, so use it to see the outline of a long document. Pass version (a number "
+            "from list_versions) to read an older version of the document.",
+            {"slug": _STR, "section": _STR, "version": _INT},
             ("slug",),
             read_document,
             read_only=True,
@@ -629,6 +686,36 @@ TOOLS: dict[str, Tool] = {
             },
             ("slug",),
             write_document,
+            read_only=False,
+        ),
+        Tool(
+            "list_versions",
+            "The history of a document, as the board's History panel shows it: one line per "
+            "version, newest first, with its number, time, author and name. Edits by one author "
+            "less than 10 minutes apart are one version. Only markdown and HTML documents have "
+            "a history.",
+            {"slug": _STR},
+            ("slug",),
+            list_versions,
+            read_only=True,
+        ),
+        Tool(
+            "restore_version",
+            "Bring an older version of a document back (version is a number from list_versions). "
+            "It is saved as a new version, so nothing is lost. Files of the repository cannot be "
+            "restored.",
+            {"slug": _STR, "version": _INT},
+            ("slug", "version"),
+            restore_version,
+            read_only=False,
+        ),
+        Tool(
+            "name_version",
+            "Give a version of a document a name, such as 'Before the review'. A named version "
+            "is never deleted by the retention rule. An empty name takes the name away.",
+            {"slug": _STR, "version": _INT, "name": _STR},
+            ("slug", "version", "name"),
+            name_version,
             read_only=False,
         ),
         Tool(
@@ -826,6 +913,7 @@ BOARD_TOOLS = (
     "propose_story_option",
     "propose_url_option",
     "write_document",
+    "restore_version",
     "write_design_css",
     "patch_option",
     "patch_document",
@@ -915,6 +1003,9 @@ def handle(method: str, params: dict[str, Any]) -> dict[str, Any]:
     """Return the result of one request, or raise ``RpcError``."""
     if method == "initialize":
         asked = params.get("protocolVersion")
+        client = params.get("clientInfo")
+        if isinstance(client, dict) and isinstance(cast("dict[str, Any]", client).get("name"), str):
+            AUTHOR["name"] = str(cast("dict[str, Any]", client)["name"])[:40]
         return {
             "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
             "capabilities": {"tools": {"listChanged": False}},

@@ -18,6 +18,7 @@ from deskc.render import BLOCK_NAMES
 # heading is in the README, so renaming one there fails the build instead of the tool.
 TOPICS: dict[str, str] = {
     "documents": "Documents",
+    "history": "Document history",
     "math": "Math",
     "react": "React",
     "tables": "Tables",

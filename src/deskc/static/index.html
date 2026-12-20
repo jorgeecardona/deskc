@@ -147,6 +147,26 @@
   #ov-looks div { display:flex; gap:6px; align-items:center; margin:4px 0; }
   #ov-looks b { width:60px; font-weight:600; flex:none; }
   #ov-looks button { padding:2px 9px; }
+  /* History of a document (DK-20): the panel on the right, and a read-only view of one version. */
+  #ov-hist { position:absolute; top:0; right:0; bottom:0; width:360px; z-index:15; background:var(--board); border-left:1px solid var(--line); padding:14px; overflow:auto; font-size:14px; }
+  #ov-hist[hidden], #ov-diff[hidden] { display:none; }
+  #ov-hist h4 { margin:0 0 8px; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+  #ov-hist .day { font-size:12px; color:var(--mute); text-transform:uppercase; margin:12px 0 4px; letter-spacing:.04em; }
+  #ov-hist .row { display:block; width:100%; text-align:left; border:1px solid transparent; border-radius:4px; padding:5px 8px; margin:2px 0; color:var(--ink); }
+  #ov-hist .row:hover { background:var(--soft); color:var(--ink); }
+  #ov-hist .row.on { background:var(--soft); border-color:var(--ink); }
+  #ov-hist .row b { display:block; font-weight:600; }
+  #ov-hist .row small { display:block; color:var(--mute); font-size:12px; }
+  #ov-hist .note { color:var(--mute); font-size:12px; margin:10px 0 0; }
+  #ov-diff { position:absolute; top:0; left:0; bottom:0; right:360px; z-index:14; background:var(--paper); overflow:auto; padding:14px 28px; }
+  #ov-diff .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; font-size:13px; }
+  #ov-diff h3 { margin:0 0 2px; font-size:18px; }
+  #ov-diff .sub { color:var(--mute); font-size:13px; margin-bottom:10px; }
+  #ov-diff .line { display:flex; gap:8px; padding:1px 0; font:14px/1.5 ui-monospace,monospace; white-space:pre-wrap; word-break:break-word; }
+  #ov-diff .line i { font-style:normal; flex:none; width:14px; color:var(--mute); }
+  #ov-diff .line.add { background:#d4f3da; color:#0a5a1f; }
+  #ov-diff .line.del { background:#fbd9d9; color:#8a1313; text-decoration:line-through; }
+  #ov-diff .line.gap { color:var(--mute); font-style:italic; }
   #ov-looks button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
   #ov-widths { position:absolute; right:14px; top:0; z-index:20; width:260px; background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:6px; font-size:13px; }
   #ov-body:fullscreen #ov-widths { top:50px; right:10px; }
@@ -237,7 +257,7 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
-    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-history" hidden title="Earlier versions of this document" aria-pressed="false">History</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
   <div id="ov-body"></div>
@@ -1051,6 +1071,7 @@ function closeOverlay(go = true) {
   leaveFullScreen();
   cancelPin();
   dropLink();
+  histClose();
   overlay.design = null;
   if (read) markRead(read);
   overlay.frames.clear();
@@ -1105,6 +1126,9 @@ function buildOverlay() {
   document.getElementById("ov-choose").hidden = !isDesign;
   document.getElementById("ov-remove").hidden = isDesign || !!docs.find(x => x.slug === overlay.current && x.read_only);
   document.getElementById("ov-print").hidden = d.slug !== "doc";
+  const texty = d.slug === "doc" && ["markdown", "html"].includes(docs.find(x => x.slug === overlay.current)?.format);
+  histButton.hidden = !texty;
+  if (!texty || hist.slug !== overlay.current) histClose();
   document.getElementById("ov-fullscreen").hidden = d.slug !== "doc" || !document.fullscreenEnabled;
   document.getElementById("ov-save").hidden = d.slug !== "doc" || specOf(overlay.current)?.can_save_pdf === false;
   document.getElementById("ov-look").hidden = d.slug !== "doc" || isDeck();
@@ -1144,6 +1168,7 @@ function buildOverlay() {
     overlay.frames.set(o.id, f);
   }
   if (!ovLayer.isConnected) ovBody.append(ovLayer);
+  if (!histPanel.isConnected) ovBody.append(histPanel, histView);
   if (!ovBack.isConnected) ovBody.append(ovBack);
   if (!ovFsWidth.isConnected) ovBody.append(ovFsWidth);
   if (!ovWidths.isConnected) ovBody.append(ovWidths);
@@ -1350,6 +1375,146 @@ document.getElementById("ov-save").onclick = async () => {
     button.disabled = false; button.textContent = "Save PDF";
   }
 };
+// ---------- history of a document (DK-20) ----------
+const hist = { open: false, slug: null, versions: [], picked: null, against: "prev", changes: true, named: false, timer: 0 };
+const histPanel = document.createElement("div");
+histPanel.id = "ov-hist"; histPanel.hidden = true;
+const histView = document.createElement("div");
+histView.id = "ov-diff"; histView.hidden = true;
+const histButton = document.getElementById("ov-history");
+
+const histText = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || "" });
+const histClock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function histDay(at) {
+  const d = new Date(at * 1000), today = new Date(), yesterday = new Date(Date.now() - 864e5);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+}
+const histReadOnly = () => !!docs.find(x => x.slug === hist.slug && x.read_only);
+
+function histClose() {
+  hist.open = false; hist.picked = null;
+  clearInterval(hist.timer);
+  histPanel.hidden = true; histView.hidden = true;
+  histButton.setAttribute("aria-pressed", "false");
+}
+
+async function histLoad() {
+  if (!hist.open) return;
+  const r = await fetch("/api/doc/versions?slug=" + encodeURIComponent(hist.slug)).then(r => r.json()).catch(() => null);
+  if (!r || !hist.open) return;
+  const was = JSON.stringify(hist.versions);
+  hist.versions = r.versions;
+  if (JSON.stringify(r.versions) !== was) histDraw();
+}
+
+function histRow(v, n) {
+  const row = document.createElement("button");
+  row.className = "row" + (v.number === hist.picked ? " on" : "");
+  row.dataset.version = v.number;
+  const time = n === 0 ? "Current version" : (v.name ? "★ " + v.name : histClock(v.started));
+  const edits = v.kind === "restore" ? `restored from version ${v.restored_from}` : `${v.edits} edit${v.edits === 1 ? "" : "s"}`;
+  row.append(histText("b", n === 0 && v.name ? "Current version: ★ " + v.name : time));
+  const span = v.started === v.ended ? histClock(v.started) : histClock(v.started) + " to " + histClock(v.ended);
+  row.append(histText("small", `${span} · ${v.author} · ${edits}` + (v.name && n !== 0 ? " · named" : "")));
+  row.onclick = () => histPick(v.number);
+  return row;
+}
+
+function histDraw() {
+  const head = histText("h4", "Version history");
+  const close = histText("button", "Close"); close.onclick = histClose; head.append(close);
+  const filter = document.createElement("label");
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", id: "hist-named", checked: hist.named });
+  box.onchange = () => { hist.named = box.checked; histDraw(); };
+  filter.append(box, " Named versions only");
+  const list = [];
+  let day = "";
+  hist.versions.forEach((v, n) => {
+    if (hist.named && !v.name) return;
+    if (histDay(v.ended) !== day) { day = histDay(v.ended); list.push(histText("div", day, "day")); }
+    list.push(histRow(v, n));
+  });
+  const note = histText("p", "Edits by one author less than 10 minutes apart make one version. Named versions are never deleted. Restoring adds a new version; nothing is lost.", "note");
+  histPanel.replaceChildren(head, filter, ...list, note);
+  if (hist.picked !== null) histShow();
+}
+
+async function histPick(number) {
+  hist.picked = number;
+  histDraw();
+}
+
+async function histShow() {
+  const i = hist.versions.findIndex(v => v.number === hist.picked);
+  if (i < 0) { hist.picked = null; histView.hidden = true; return; }
+  const v = hist.versions[i], before = hist.versions[i + 1];
+  const isCurrent = i === 0;
+  const query = new URLSearchParams({ slug: hist.slug });
+  let lines = null, text = "";
+  if (hist.against === "current" && !isCurrent) { query.set("older", v.number); }
+  else if (before) { query.set("older", before.number); query.set("newer", v.number); }
+  if (hist.changes && query.has("older")) {
+    const r = await fetch("/api/doc/compare?" + query).then(r => r.json()).catch(() => null);
+    lines = r && r.lines;
+  } else {
+    const r = await fetch("/api/doc/version?" + new URLSearchParams({ slug: hist.slug, number: v.number })).then(r => r.json()).catch(() => null);
+    text = r ? r.text : "";
+  }
+  if (hist.picked !== v.number) return;  // the person picked another meanwhile
+  const bar = document.createElement("div"); bar.className = "bar";
+  const back = histText("button", "Back"); back.onclick = () => { hist.picked = null; histView.hidden = true; histDraw(); };
+  const restore = histText("button", "Restore this version"); restore.id = "hist-restore";
+  restore.disabled = isCurrent || histReadOnly();
+  restore.title = histReadOnly() ? "A file of the repository: deskc does not change it" : "";
+  restore.onclick = async () => {
+    await post("/api/doc/restore", { slug: hist.slug, version: v.number });
+    hist.picked = null; histView.hidden = true;
+    await histLoad(); histDraw();
+  };
+  const name = histText("button", v.name ? "★ Rename this version" : "★ Name this version"); name.id = "hist-name";
+  name.onclick = async () => {
+    const answer = prompt("Name for this version (empty removes the name)", v.name || "");
+    if (answer === null) return;
+    await post("/api/doc/name", { slug: hist.slug, version: v.number, name: answer });
+    await histLoad(); histDraw();
+  };
+  const show = document.createElement("label");
+  const shown = Object.assign(document.createElement("input"), { type: "checkbox", id: "hist-changes", checked: hist.changes });
+  shown.onchange = () => { hist.changes = shown.checked; histShow(); };
+  show.append(shown, " Show changes");
+  const against = document.createElement("select"); against.id = "hist-against";
+  against.append(new Option("against the version before", "prev"), new Option("against the document now", "current"));
+  against.value = hist.against;
+  against.onchange = () => { hist.against = against.value; histShow(); };
+  bar.append(back, restore, name, show, against);
+  const title = histText("h3", v.name ? "★ " + v.name : `${histDay(v.ended)} ${histClock(v.started)}`);
+  const sub = histText("p", `${v.author}, ${v.edits} edit${v.edits === 1 ? "" : "s"}. ` + (lines
+    ? (lines.some(l => l.op === "+" || l.op === "-") ? "Green lines were added. Red lines were removed. Nothing here can be edited." : "No change.")
+    : "The text of this version. Nothing here can be edited."), "sub");
+  const body = document.createElement("div"); body.id = "hist-text";
+  if (lines) {
+    for (const l of lines) {
+      const line = document.createElement("div");
+      line.className = "line " + ({ "+": "add", "-": "del", "~": "gap" }[l.op] || "same");
+      line.append(histText("i", l.op === " " ? "" : l.op === "~" ? "" : l.op), histText("span", l.text));
+      body.append(line);
+    }
+  } else body.append(histText("pre", text));
+  histView.replaceChildren(bar, title, sub, body);
+  histView.hidden = false;
+}
+
+histButton.onclick = () => {
+  if (hist.open) return histClose();
+  hist.open = true; hist.slug = overlay.current; hist.picked = null;
+  histButton.setAttribute("aria-pressed", "true");
+  histPanel.hidden = false;
+  hist.timer = setInterval(histLoad, 3000);
+  histLoad().then(histDraw);
+};
+
 document.getElementById("ov-print").onclick = () => window.open(`/docs/${overlay.current}.html?print=1&style=${STYLES[look.style]}`, "_blank");
 document.getElementById("ov-remove").onclick = async () => {
   const id = overlay.current, isDoc = overlay.design === "doc";

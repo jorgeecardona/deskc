@@ -12,6 +12,7 @@ import pytest
 def no_user_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the person's own ``~/.config/deskc`` out of the tests: it can run a command."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("DESKC_STATE", str(tmp_path / "state"))  # where document history goes
 
 
 FAKE_BROWSER = """#!{python}

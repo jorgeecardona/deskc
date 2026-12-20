@@ -225,6 +225,33 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - **Full screen** (or `F`) shows the document full screen, to show it to other people. `Esc`, or the **Board** button in the top right corner, comes back. A document with slides keeps its arrow keys. The button is hidden in a browser that cannot show full screen.
 - **Save PDF** makes a PDF file of it on A4 (Letter in a US browser) with page numbers, and downloads it. It needs Chrome, Chromium or Edge on this computer. **Print** opens the print dialog of your browser instead. **Remove** moves its file to `product/docs/.trash/`.
 
+### Document history
+
+Use this to see what a document said before, compare two versions, or bring one back. Open a
+document and press **History**.
+
+deskc keeps a version of every markdown and HTML document each time it changes: a
+`write_document`, a `patch_document`, a restore, or a change to the file made outside deskc
+(for a file of a space too). Edits by one author less than 10 minutes apart are one version, so
+ten patches make one row. The author is the agent's client name, `person`, or `file`.
+
+- The panel lists versions, newest first, grouped by day. Click one to read it. **Show changes**
+  marks added lines in green and removed lines in red, against the version before or against the
+  document now.
+- **Name this version** gives it a name, such as "Before the review". A named version is never
+  deleted.
+- **Restore this version** makes it the document. It is saved as a new version, so nothing is
+  lost. A file of a space cannot be restored: deskc does not change it.
+- Notebooks, PDF files and tables have no history.
+
+The agent has `list_versions`, `read_document` with `version`, `name_version` and
+`restore_version`.
+
+Versions are in deskc's state folder (`DESKC_STATE`, else `~/.local/state/deskc/history`), not in
+the repository, so a commit never publishes a draft. Retention: every version of the last 30
+days is kept. Older unnamed versions are folded to the last one of each day. A document keeps at
+most 300 unnamed versions. Named versions stay.
+
 ### Math
 
 Write math as LaTeX: `$x^2$` or `\(x^2\)` in a line, and `$$` or `\[` `\]` on their own lines for a
@@ -463,6 +490,8 @@ The command gets one event as JSON on stdin:
   on the board (see Feedback below).
 - `read_document`, `write_document`: pages to read, in markdown or HTML. `read_document` can
   return one part: the text under a heading, or one slide.
+- `list_versions`, `name_version`, `restore_version`: the history of a document (see Document
+  history). `read_document` takes `version` to read an older one.
 - `add_image`: copy a picture file in for a document.
 - `point_at`: show on the board which card the agent is looking at.
 
@@ -521,7 +550,7 @@ bridge, and they need the catalog to be running.
 
 - One server on `127.0.0.1`. Remote collaborators need a tunnel. There is no login.
 - Saving a design rewrites its YAML file and drops its comments.
-- Last write wins. No undo.
+- Last write wins. A markdown or HTML document has a history to restore from.
 - Many live pages on screen at a low zoom can be slow.
 
 ## Links

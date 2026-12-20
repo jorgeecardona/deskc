@@ -260,6 +260,7 @@ def publish_file_changes(board: ProjectBoard) -> None:
         if now.get(name) != before.get(name):
             what = "added" if name not in before else "removed" if name not in now else "changed"
             changes.append({"path": name, "what": what})
+    board.project.note_file_edits([c["path"] for c in changes if c["what"] != "removed"])
     if changes:
         LOG.info(
             "[%s] %d file(s) changed (%d pages open)",
@@ -931,7 +932,7 @@ class Handler(BaseHTTPRequestHandler):
             }
         ).encode()
 
-    def _board_get(self, board: ProjectBoard, path: str) -> None:
+    def _board_get(self, board: ProjectBoard, path: str) -> None:  # noqa: C901 (one branch per route)
         project = board.project
         if path == "/api/board":
             body = board.listed.get(project.board_stamp, lambda: self._board_json(project))
@@ -954,6 +955,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path in api:
             self._json(200, api[path]())
+        elif path.startswith("/api/doc/") and path.removeprefix("/api/doc/") in (
+            "versions",
+            "compare",
+            "version",
+        ):
+            self._history_get(project, path.removeprefix("/api/doc/"))
         elif path == "/api/logs":
             self._send_logs()
         elif path == "/events":
@@ -1305,6 +1312,41 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("not a report of this board")
         board.reports[target] = parse_report(body)
 
+    def _history_get(self, project: Project, what: str) -> None:
+        """The versions of a document, or the lines that differ between two of them (DK-20)."""
+        query = parse_qs(urlsplit(self.path).query)
+        slug = query.get("slug", [""])[0]
+        try:
+            if what == "versions":
+                listed = project.list_versions(slug) if project.has_history(slug) else []
+                self._json(200, {"versions": [asdict(v) for v in listed]})
+                return
+            if what == "version":
+                self._json(200, {"text": project.read_version(slug, int(query["number"][0]))})
+                return
+            older = int(query.get("older", [""])[0])
+            newer = query.get("newer", [""])[0]
+            lines = project.compare_versions(slug, older, int(newer) if newer else None)
+            self._json(200, {"lines": [asdict(line) for line in lines]})
+        except (KeyError, ValueError):
+            self._json(404, {"error": "no such document or version"})
+
+    def _history_post(self, project: Project, body: dict[str, Any]) -> None:
+        """The person named a version, or restored one."""
+        slug, number = str(body["slug"]), int(body["version"])
+        if self.path == "/api/doc/name":
+            project.name_version(slug, number, str(body.get("name", "")))
+            LOG.info("[%s] person named version %d of %s", project.name, number, slug)
+        else:
+            made = project.restore_version(slug, number, "person")
+            LOG.info(
+                "[%s] person restored %s to version %d (now %d)",
+                project.name,
+                slug,
+                number,
+                made.number,
+            )
+
     def _board_post(  # noqa: C901 (one branch per route)
         self, board: ProjectBoard, body: dict[str, Any]
     ) -> dict[str, Any] | None:
@@ -1318,6 +1360,8 @@ class Handler(BaseHTTPRequestHandler):
             self._move(project, body)
         elif self.path in ("/api/doc/read", "/api/doc/delete", "/api/shot/delete"):
             self._card_post(project, body)
+        elif self.path in ("/api/doc/name", "/api/doc/restore"):
+            self._history_post(project, body)
         elif self.path == "/api/note":
             kind = str(body.get("kind", "note"))
             if kind not in ("note", "changes"):

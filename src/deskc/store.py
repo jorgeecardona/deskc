@@ -14,6 +14,7 @@ input.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import html
 import json
 import os
@@ -30,6 +31,8 @@ import yaml
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
 from deskc.fonts import FONTS_CSS
+from deskc.history import DiffLine, History, Version, diff_lines
+from deskc.hub import state_dir
 from deskc.kinds import DocumentKind, kind_of
 from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
@@ -1221,6 +1224,8 @@ class Project:
         slides: bool | None = None,
         group: str | None = None,
         width: str | None = None,
+        author: str = "agent",
+        restored_from: int | None = None,
     ) -> None:
         """Create or replace a document. The position (``x``, ``y``) of an existing one is kept.
 
@@ -1229,6 +1234,9 @@ class Project:
         keeps its group, "" takes it out of one, a name (lower case letters, digits, dashes)
         puts it in one. ``width`` (narrow, normal, wide or full) is how wide the text runs: None
         keeps it, "" goes back to normal.
+
+        The text is also kept as a version of the document's history under ``author``. A restore
+        passes ``restored_from``, the number of the version it brings back.
         """
         if not body.strip():
             raise ValueError("document is empty")
@@ -1241,12 +1249,20 @@ class Project:
             raise ValueError("HTML slides are <section> elements, one per slide, not a full page")
         if old.exists() and split_document(old)[1] != body:
             self._keep_read_version(old)
+        if old.exists():
+            self._sync_history(slug, old)  # what was there before deskc history, or a hand edit
         write_atomic(path, join_document(path, meta, body))
         if old != path:
             old.unlink(missing_ok=True)
+        self._record(slug, body, author, as_html=as_html, restored_from=restored_from)
 
     def patch_document(
-        self, slug: str, find: str, replace: str, section: str | None = None
+        self,
+        slug: str,
+        find: str,
+        replace: str,
+        section: str | None = None,
+        author: str = "agent",
     ) -> None:
         """Replace one piece of a document without sending it all again.
 
@@ -1283,7 +1299,96 @@ class Project:
             slug,
             body[:start] + chunk.replace(find, replace, 1) + body[end:],
             as_html=as_html,
+            author=author,
         )
+
+    # ---------- history of a document (DK-20) ----------
+
+    @property
+    def history(self) -> History:
+        """The versions of this project's documents, in the hub's state folder."""
+        tag = hashlib.sha1(str(self.root).encode(), usedforsecurity=False).hexdigest()[:8]
+        return History(state_dir() / "history" / f"{self.name}-{tag}")
+
+    def has_history(self, slug: str) -> bool:
+        """Whether ``slug`` is a markdown or HTML document. Notebooks, PDF and tables have none."""
+        path = self.doc_path(slug)
+        return path.exists() and kind_of(path) in (DocumentKind.MARKDOWN, DocumentKind.HTML)
+
+    def _record(
+        self,
+        slug: str,
+        body: str,
+        author: str,
+        *,
+        as_html: bool,
+        restored_from: int | None = None,
+    ) -> None:
+        # A full disk or a locked state folder must not stop a write of the document.
+        with contextlib.suppress(OSError):
+            self.history.record(slug, body, author, html=as_html, restored_from=restored_from)
+
+    def _sync_history(self, slug: str, path: Path) -> None:
+        """Keep the text now in the file when history has not seen it: a hand edit, or the start."""
+        if kind_of(path) not in (DocumentKind.MARKDOWN, DocumentKind.HTML):
+            return
+        with contextlib.suppress(OSError, ValueError):
+            first = not self.history.versions(slug)
+            self.history.record(
+                slug,
+                split_document(path)[1],
+                "earlier" if first else "file",
+                html=kind_of(path) is DocumentKind.HTML,
+                now=path.stat().st_mtime if first else None,
+            )
+
+    def note_file_edits(self, names: list[str]) -> None:
+        """Keep a version for each document whose file changed outside deskc.
+
+        ``names`` are keys of ``snapshot``: ``docs/<file>`` or ``space/<id>``.
+        """
+        for name in names:
+            slug = name.removeprefix("space/") if name.startswith("space/") else ""
+            if name.startswith("docs/") and "/" not in name[5:]:
+                slug = Path(name).stem
+            if slug and slug in {d.slug for d in self.load_documents()}:
+                path = self.doc_path(slug)
+                if path.is_file():
+                    self._sync_history(slug, path)
+
+    def list_versions(self, slug: str) -> list[Version]:
+        """The versions of a document, newest first. Raises ``KeyError`` for an unknown one."""
+        path = self.doc_path(slug)
+        if not path.exists():
+            raise KeyError(slug)
+        self._sync_history(slug, path)
+        return list(reversed(self.history.versions(slug)))
+
+    def read_version(self, slug: str, number: int) -> str:
+        """The text of one version. Raises ``KeyError`` if there is no such version."""
+        return self.history.text(slug, number)
+
+    def name_version(self, slug: str, number: int, name: str) -> Version:
+        """Name a version, so it is kept. An empty name takes the name away."""
+        return self.history.name(slug, number, name)
+
+    def restore_version(self, slug: str, number: int, author: str = "agent") -> Version:
+        """Bring a version back as the document. It becomes a new version: nothing is lost.
+
+        Raises:
+            KeyError: there is no such version.
+            ValueError: the document is a file of the repository, which deskc does not change.
+        """
+        text = self.history.text(slug, number)
+        was_html = next(v.html for v in self.history.versions(slug) if v.number == number)
+        self.write_document(slug, text, as_html=was_html, author=author, restored_from=number)
+        return self.history.versions(slug)[-1]
+
+    def compare_versions(self, slug: str, older: int, newer: int | None = None) -> list[DiffLine]:
+        """The lines that changed from version ``older`` to ``newer`` (None: the document now)."""
+        before = self.history.text(slug, older)
+        after = self.read_document(slug) if newer is None else self.history.text(slug, newer)
+        return diff_lines(before, after)
 
     def move_document(self, slug: str, x: int, y: int) -> None:
         """Write the canvas position of a document into its file.

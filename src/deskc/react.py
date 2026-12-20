@@ -21,7 +21,7 @@ REACT_RUNNER = f"""<script src="{REACT_URL}"></script>
 .deskc-react{{margin:16px 0;overflow-x:auto}}
 .deskc-react[data-deskc-broken]{{text-align:left;background:#fdf1f0;padding:10px}}
 .deskc-react[data-deskc-broken]::before{{content:"React error: " attr(data-deskc-broken);
-  display:block;color:#b3261e;font:13px/1.4 system-ui;white-space:pre-wrap}}
+  display:block;color:#b3261e;font:13px/1.4 ui-monospace,monospace;white-space:pre-wrap}}
 </style>
 <script>
 // After the diagrams, so that print, pins and the report wait for both.
@@ -48,8 +48,30 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
     mounts.push(mount);
     if (source.closest("head")) document.body.append(mount);
     else source.replaceWith(mount);
-    const broke = (error) =>
-      mount.setAttribute("data-deskc-broken", String(error?.message || error).slice(0, 300));
+    const broke = (error) => {{
+      const lines = source.textContent.split("\\n");
+      let why = String(error?.message || error);
+      const loc = error?.loc;
+      // A syntax error: the line before, the line, and a caret under the column.
+      if (loc && lines[loc.line - 1] !== undefined) {{
+        const show = [];
+        if (loc.line > 1) show.push(lines[loc.line - 2]);
+        show.push(lines[loc.line - 1], " ".repeat(Math.max(loc.column, 0)) + "^");
+        why = `${{why.replace(/ \\(\\d+:\\d+\\)$/, "")}} (line ${{loc.line}})\\n${{show.join("\\n")}}`;
+      }} else {{
+        // A runtime error: the frame in the block. new Function puts 2 header lines before the code.
+        const at = /react-block-\\d+\\.js:(\\d+):(\\d+)/.exec(error?.stack || "");
+        const text = at && lines[Number(at[1]) - 3];
+        if (text !== undefined && text !== "" && at) why += `\\nline ${{Number(at[1]) - 2}}: ${{text.trim()}}`;
+      }}
+      // Sucrase gives no position for this one, so the line is found in the source.
+      const xlink = /\\s(xlink|xml|xmlns):[a-z]+=/i;
+      if (why.startsWith("Expected either /> or > at the end of the tag") && xlink.test(source.textContent)) {{
+        const row = lines.findIndex((l) => xlink.test(l));
+        why = `JSX has no "xlink:href". Write href (or xlinkHref).\\nline ${{row + 1}}: ${{lines[row].trim()}}`;
+      }}
+      mount.setAttribute("data-deskc-broken", why.slice(0, 600));
+    }};
     try {{
       const {{ code }} = kit.transform(source.textContent,
         {{ transforms: ["jsx", "typescript", "imports"], jsxRuntime: "automatic", production: true }});

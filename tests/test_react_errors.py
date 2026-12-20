@@ -53,3 +53,33 @@ def test_xlink_href_says_what_to_write() -> None:
 def test_a_runtime_error_shows_the_line() -> None:
     text = broken_text(RUNTIME)
     assert "line 3: return <p>{rows[3].name}</p>;" in text
+
+
+@pytest.mark.parametrize(
+    ("source", "row", "text"),
+    [
+        ("export default () => {\n  const a = ;\n  return <p/>;\n};\n", 2, "  const a = ;"),
+        ("export default (props) => {\n  const a = ;\n  return <p/>;\n};\n", 2, "  const a = ;"),
+        (
+            "const C = () => {\n  const a = ;\n  return <p/>;\n};\nexport default C;\n",
+            2,
+            "  const a = ;",
+        ),
+        ("export default async () => {\n  const a = ;\n  return <p/>;\n};\n", 2, "  const a = ;"),
+        (
+            "export default function C() {\n  const f = () => {\n    const a = ;\n  };\n  return <p/>;\n}\n",
+            3,
+            "    const a = ;",
+        ),
+        ("export default () => (\n  <div>\n    {1 +}\n  </div>\n);\n", 3, "    {1 +}"),
+        (
+            "export default () => {\n  return (\n    <div>\n      <p>x</div>\n  );\n};\n",
+            5,
+            "      <p>x</div>",
+        ),
+    ],
+)
+def test_a_syntax_error_in_an_arrow_shows_its_own_line(source: str, row: int, text: str) -> None:
+    shown = broken_text(source)
+    assert f"(line {row})" in shown
+    assert text in shown

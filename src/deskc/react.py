@@ -39,6 +39,38 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
       + ` and @visx/ ${{visx.join(", ")}}`);
   }};
   let n = 0;
+  // Sucrase tries an arrow function twice and reports the failure of the second try: always at the
+  // "=>" (line 1 for the first arrow). An async arrow is read once, so the same error then has its
+  // real position. Each "=>" error is retried with "async " before that arrow (a column shift of 6).
+  const compile = (text) => {{
+    const run = (t) => kit.transform(t, {{ transforms: ["jsx", "typescript", "imports"], jsxRuntime: "automatic", production: true }});
+    try {{ return run(text); }} catch (first) {{
+      const rows = text.split("\\n");
+      const shifted = [];  // [line, column] of each "async " put in
+      let error = first;
+      for (let i = 0; i < 10; i++) {{
+        const loc = error?.loc;
+        const row = loc && rows[loc.line - 1];
+        if (!row || !row.startsWith("=>", loc.column - 1)) break;
+        let at = loc.column - 1;
+        while (at > 0 && row[at - 1] === " ") at--;
+        if (row[at - 1] === ")") {{
+          for (let depth = 0; at > 0; at--) {{
+            depth += row[at - 1] === ")" ? 1 : row[at - 1] === "(" ? -1 : 0;
+            if (!depth) {{ at--; break; }}
+          }}
+        }} else while (at > 0 && /[\\w$]/.test(row[at - 1])) at--;
+        rows[loc.line - 1] = row.slice(0, at) + "async " + row.slice(at);
+        shifted.push([loc.line, at]);
+        try {{ run(rows.join("\\n")); throw first; }} catch (next) {{ if (next === first) throw first; error = next; }}
+      }}
+      if (error === first || !error.loc) throw first;
+      let {{ line, column }} = error.loc;
+      for (const [l, c] of shifted) if (l === line && c < column - 1) column -= 6;
+      error.loc = {{ line, column }};
+      throw error;
+    }}
+  }};
   const mounts = [];
   for (const source of document.querySelectorAll('pre.react, script[type="text/react"]')) {{
     const mount = document.createElement("div");
@@ -73,8 +105,7 @@ window.deskcReady = Promise.resolve(window.deskcReady).then(async () => {{
       mount.setAttribute("data-deskc-broken", why.slice(0, 600));
     }};
     try {{
-      const {{ code }} = kit.transform(source.textContent,
-        {{ transforms: ["jsx", "typescript", "imports"], jsxRuntime: "automatic", production: true }});
+      const {{ code }} = compile(source.textContent);
       const module = {{ exports: {{}} }};
       new Function("require", "module", "exports", "React", `${{code}}\\n//# sourceURL=react-block-${{++n}}.js`)(
         need, module, module.exports, React);

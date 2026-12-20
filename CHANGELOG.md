@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A syntax error inside an arrow function component in a `react` block now shows its own line, not line 1.
 
 - A broken `react` block now shows the line that failed (with a caret under a syntax error), and says to write `href` when the block uses `xlink:href`.
 - The `:::` hint of `write_document` shows once for a document, not once for the opening line and again for the closing line.

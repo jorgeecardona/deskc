@@ -359,3 +359,16 @@ needs:
         quote: "wow, crazy idea should we define some extension of markdown that would allow documents to have a better UX?"
         locator: conversation 2026-12-20
     proofs: []
+
+  - id: DK-22
+    text: >
+      When an agent changes one part of a document with patch_document, a text that matches in
+      more than one place does not stop it: the error shows where each match is, and the agent
+      can limit the change to one section.
+    sources:
+      - kind: secondary
+        who: pm session, from the lead's scan of 1,642 session files
+        date: '2026-12-20'
+        quote: "484 patch_document calls on one page, 17.8% failed with 'find matched N times'"
+        locator: examples/product/docs/dk-21-prototypical-problems.md
+    proofs: []

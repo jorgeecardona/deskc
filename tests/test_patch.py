@@ -59,3 +59,37 @@ def test_any_tool_error_is_an_answer(tmp_path: Path, monkeypatch: pytest.MonkeyP
     )
     assert result["isError"]
     assert "Error" in result["content"][0]["text"]
+
+
+def test_two_matches_are_listed_with_their_lines(project: Project) -> None:
+    """The error says where each match is, so the agent can add words to ``find`` (DK-22)."""
+    project.write_document("plan", "# Plan\n\n| a | Cost: 10 |\n\nText\n\n| b | Cost: 10 |\n")
+    with pytest.raises(ValueError, match="matches") as error:
+        project.patch_document("plan", "Cost: 10", "Cost: 12")
+    message = str(error.value)
+    assert "matches 2 times" in message
+    assert "line 3: | a | Cost: 10 |" in message
+    assert "line 7: | b | Cost: 10 |" in message
+
+
+def test_one_match_and_no_match_list_no_lines(project: Project) -> None:
+    project.write_document("plan", "# Plan\n\nCost: 10\n")
+    with pytest.raises(ValueError, match="matches 0 times") as none:
+        project.patch_document("plan", "Cost: 99", "x")
+    assert "line" not in str(none.value).split("matches 0 times")[1]
+    project.patch_document("plan", "Cost: 10", "Cost: 12")
+    assert "Cost: 12" in project.read_document("plan")
+
+
+def test_many_matches_are_cut_after_ten(project: Project) -> None:
+    project.write_document("plan", "# Plan\n\n" + "x\n" * 12)
+    with pytest.raises(ValueError, match="and 2 more"):
+        project.patch_document("plan", "x", "y")
+
+
+def test_an_option_patch_lists_its_matches(project: Project) -> None:
+    project.propose_option("home", "a", "<p>x</p>\n<p>x</p>", "n", view="web:/")
+    with pytest.raises(ValueError, match="matches") as error:
+        project.patch_option("home", "a", "<p>x</p>", "y")
+    assert "line 1: <p>x</p>" in str(error.value)
+    assert "line 2: <p>x</p>" in str(error.value)

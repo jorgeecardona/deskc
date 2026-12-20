@@ -335,6 +335,33 @@ H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.IGNORECASE | re.DOTALL)
 FULL_PAGE = re.compile(r"\s*<(!doctype|html)\b", re.IGNORECASE)
 
 
+MATCH_LINE_WIDTH = 80
+
+
+def match_lines(text: str, find: str, *, shown: int = 10) -> str:
+    """The line number and text of each match of ``find``, to add to an error (DK-22).
+
+    Returns an empty string when ``find`` is empty or does not match. A line longer than 80
+    characters is cut, and so is a list of more than ``shown`` matches.
+    """
+    starts: list[int] = []
+    at = text.find(find) if find else -1
+    while at != -1:
+        starts.append(at)
+        at = text.find(find, at + 1)
+    lines = text.split("\n")
+    rows: list[str] = []
+    for start in starts[:shown]:
+        number = text.count("\n", 0, start)
+        line = lines[number].strip()
+        if len(line) > MATCH_LINE_WIDTH:
+            line = line[: MATCH_LINE_WIDTH - 3] + "..."
+        rows.append(f"  line {number + 1}: {line}")
+    if len(starts) > shown:
+        rows.append(f"  and {len(starts) - shown} more")
+    return "\n" + "\n".join(rows) if rows else ""
+
+
 def split_document(path: Path) -> tuple[dict[str, Any], str]:
     """The settings and the body of a markdown or HTML document file."""
     kind = kind_of(path)
@@ -1041,6 +1068,7 @@ class Project:
         if count != 1:
             raise ValueError(
                 f"find must match exactly once in option {option_id}, but it matches {count} times"
+                + match_lines(page, find)
             )
         write_atomic(path, page.replace(find, replace, 1))
 
@@ -1226,6 +1254,7 @@ class Project:
         if count != 1:
             raise ValueError(
                 f"find must match exactly once in document {slug}, but it matches {count} times"
+                + match_lines(body, find)
             )
         self.write_document(
             slug, body.replace(find, replace, 1), as_html=kind_of(path) is DocumentKind.HTML

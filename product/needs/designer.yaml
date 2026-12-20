@@ -372,3 +372,15 @@ needs:
         quote: "484 patch_document calls on one page, 17.8% failed with 'find matched N times'"
         locator: examples/product/docs/dk-21-prototypical-problems.md
     proofs: []
+
+  - id: DK-23
+    text: >
+      The notebook look is a setting: the person picks a theme (the three looks on the board,
+      or any other) and can change it to their liking.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-20'
+        quote: "for notebook I like the 3 but I want this to be a setting so the user can pick any theme or even change it to their liking"
+        locator: conversation 2026-12-20
+    proofs: []

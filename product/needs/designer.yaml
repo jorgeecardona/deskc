@@ -503,6 +503,16 @@ needs:
         date: '2026-12-21'
         quote: "Just a bit. I would like to be able to see the formulas in latex, no? Like the markdown documents allow us to show formulas in either inline math or block math. I would like the same here."
         locator: conversation 2026-12-21, screenshot of Bessel.H1Close in 0.1.133 (the explanation shows c·|y|^κ as plain text); his message ended with "And maybe", cut off
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "can you style the cards differently? You're using exactly the same style as any other AI product generated ever in history."
+        locator: conversation 2026-12-21, on the cards of 0.1.133 (rounded white cards, coloured left bar, pill badges and chips)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "when I say something between A and C is because I wanted something between A and C. This is mostly just A. I want something that also reads as an article."
+        locator: conversation 2026-12-21, on the 0.1.133 page: too close to A, not enough like a math article
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

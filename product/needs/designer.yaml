@@ -513,6 +513,11 @@ needs:
         date: '2026-12-21'
         quote: "when I say something between A and C is because I wanted something between A and C. This is mostly just A. I want something that also reads as an article."
         locator: conversation 2026-12-21, on the 0.1.133 page: too close to A, not enough like a math article
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I never say that I need a paper."
+        locator: conversation 2026-12-21, on the lean-article-style options (amsthm, Tufte, journal): they imitate a printed paper, which he did not ask for; he asked for a page that reads in order, as you go through
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

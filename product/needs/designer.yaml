@@ -463,3 +463,14 @@ needs:
         quote: "read and explore large Lean proofs locally in deskc (our own projects, plus Alpoge's RH proof, compact edition ~113k lines)"
         locator: cabildo DM 27091
     proofs: []
+
+  - id: DK-28
+    text: >
+      The search box finds words inside the text of a PDF, not only the file name of the PDF.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "is it big? because that would be nice to have"
+        locator: conversation 2026-12-21, on adding a PDF reader so the search finds PDF text
+    proofs: []

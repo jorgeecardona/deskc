@@ -462,6 +462,11 @@ needs:
         date: '2026-12-21'
         quote: "like a reading site"
         locator: conversation 2026-12-21, answer to: reading site (statement and Lean side by side) or atlas (search over a map)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I have no clue relly, not sure whats best ;)"
+        locator: conversation 2026-12-21, on the lean-proofs options A, B, C; pm picked the lead's recommendation: A first, then B
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

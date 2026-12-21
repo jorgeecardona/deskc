@@ -525,12 +525,22 @@ needs:
 
   - id: DK-30
     text: >
-      A link to a design opens that design: its options are visible together and easy to pick,
-      without the canvas of every document and design on the board.
+      A link to a design opens that design in the reading pane, next to the side list: its options
+      are visible together and easy to pick, without the canvas of every document and design.
     sources:
       - kind: primary
         who: Jorge
         date: '2026-12-21'
         quote: "when I click in the link, it doesn't go to the page you think is going, it just goes to the full board that's pointless. This link should go to the particular document where the three options are easily visible or easily selectable. Right now you are sending me to nothing to a big board with all the documents, which is pointless to me."
         locator: conversation 2026-12-21, on the link http://examples.localhost:8765/#lean-page-look
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "That's like a board of documents. I pfft who cares about that."
+        locator: conversation 2026-12-21
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I have the browsing list for a reason. I browse the documents in the side panel, not in the board."
+        locator: conversation 2026-12-21, he reads in the side panel and the reading pane; the canvas is not how he works
     proofs: []

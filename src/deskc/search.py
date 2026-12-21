@@ -1,14 +1,21 @@
-"""Search the text of every document of a project."""
+"""Search the text of every document of a project, with room for typos."""
 
 from __future__ import annotations
 
+import contextlib
+import re
+import threading
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from deskc.data import newest
+
 if TYPE_CHECKING:
-    from deskc.store import Document, Project
+    from deskc.store import Project
 
 MIN_QUERY = 2  # characters
 MAX_QUERY = 100
@@ -16,11 +23,21 @@ MAX_WORDS = 6
 MAX_RESULTS = 50
 SNIPPET = 90  # characters, about
 _SKIPPED = {"script", "style", "title"}
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+TITLE_WEIGHT, HEADING_WEIGHT, BODY_WEIGHT = 3, 2, 1
+# How close a word of a document is to a word of the query. An exact word is above a part of a
+# word, and that is above a typo.
+EXACT, PREFIX, PART, ONE_EDIT, TWO_EDITS = 1.0, 0.9, 0.7, 0.5, 0.4
+MIN_PART = 3  # letters: a shorter query word is an exact word or the start of one
+MIN_TYPO = 4  # letters in a query word for 1 edit
+MIN_TWO_TYPOS = 8  # letters in a query word for 2 edits
+MISS_ONE = 2  # words in a query from which a document may miss one
+_TOKEN = re.compile(r"\w+")
 
 
 @dataclass(frozen=True)
 class Hit:
-    """A document that holds every word of the query.
+    """A document that holds the words of the query, or all but one of them.
 
     ``marks`` are ``(start, end)`` offsets in ``snippet`` of the words found there.
     """
@@ -39,29 +56,43 @@ class _Text(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.headings: list[str] = []
         self._skip = 0
+        self._heading = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:  # noqa: ARG002
         if tag in _SKIPPED:
             self._skip += 1
+        if tag in _HEADINGS:
+            self._heading += 1
         self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIPPED and self._skip:
             self._skip -= 1
+        if tag in _HEADINGS and self._heading:
+            self._heading -= 1
+            self.headings.append(" ")
         self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
         if not self._skip:
             self.parts.append(data)
+            if self._heading:
+                self.headings.append(data)
+
+
+def page_parts(page: str) -> tuple[str, str]:
+    """Return the text of an HTML page and the text of its headings, spaces collapsed."""
+    parser = _Text()
+    parser.feed(page)
+    parser.close()
+    return " ".join("".join(parser.parts).split()), " ".join("".join(parser.headings).split())
 
 
 def page_text(page: str) -> str:
     """Return the readable text of an HTML page with its spaces collapsed."""
-    parser = _Text()
-    parser.feed(page)
-    parser.close()
-    return " ".join("".join(parser.parts).split())
+    return page_parts(page)[0]
 
 
 def fold(text: str) -> tuple[str, list[int]]:
@@ -78,6 +109,38 @@ def fold(text: str) -> tuple[str, list[int]]:
     return "".join(out), origin
 
 
+def fold_text(text: str) -> str:
+    """``text`` lower-cased with no accents. Same as ``fold`` without where each letter came from."""
+    return text.lower() if text.isascii() else fold(text)[0]
+
+
+def edit_limit(word: str) -> int:
+    """How many edits a query word may be away from a word of a document."""
+    return 0 if len(word) < MIN_TYPO else 1 if len(word) < MIN_TWO_TYPOS else 2
+
+
+def distance(a: str, b: str, limit: int) -> int:
+    """Edits to turn ``a`` into ``b``: insert, delete, change, or swap two neighbours.
+
+    Gives ``limit + 1`` as soon as it is clear the answer is above ``limit``.
+    """
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    before: list[int] | None = None
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        new = [i]
+        for j, cb in enumerate(b, 1):
+            best = min(row[j] + 1, new[j - 1] + 1, row[j - 1] + (ca != cb))
+            if before is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                best = min(best, before[j - 2] + 1)
+            new.append(best)
+        if min(new) > limit:
+            return limit + 1
+        before, row = row, new
+    return row[-1]
+
+
 def words_of(query: str) -> list[str]:
     """The words to look for: folded, no repeats, at most ``MAX_WORDS``. Empty when too short."""
     query = query.strip()[:MAX_QUERY]
@@ -85,17 +148,6 @@ def words_of(query: str) -> list[str]:
         return []
     words = dict.fromkeys(fold(w)[0] for w in query.split())
     return [w for w in words if w][:MAX_WORDS]
-
-
-def _spans(folded: str, words: list[str]) -> list[tuple[int, int]]:
-    """Where each word occurs in ``folded``, sorted, as ``(start, end)``."""
-    found: list[tuple[int, int]] = []
-    for word in words:
-        at = folded.find(word)
-        while at >= 0:
-            found.append((at, at + len(word)))
-            at = folded.find(word, at + len(word))
-    return sorted(found)
 
 
 def _merge(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -110,59 +162,246 @@ def _merge(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 def snippet_of(text: str, spans: list[tuple[int, int]]) -> tuple[str, tuple[tuple[int, int], ...]]:
     """About ``SNIPPET`` characters of ``text`` around the first span, cut between words."""
-    first = spans[0][0]
+    first = spans[0][0] if spans else 0
     start = max(0, first - SNIPPET // 3)
     end = min(len(text), start + SNIPPET)
     if start > 0:
         space = text.find(" ", start, first)
         start = space + 1 if space >= 0 else start
     if end < len(text):
-        space = text.rfind(" ", max(spans[0][1], end - 20), end)
+        space = text.rfind(" ", max(spans[0][1] if spans else 0, end - 20), end)
         end = space if space >= 0 else end
-    marks = tuple((s - start, min(e, end) - start) for s, e in spans if s >= start and s < end)
+    marks = tuple((s - start, min(e, end) - start) for s, e in spans if start <= s < end)
     shown = ("… " if start else "") + text[start:end] + (" …" if end < len(text) else "")
     shift = 2 if start else 0
     return shown, tuple((s + shift, e + shift) for s, e in marks)
 
 
+@dataclass
+class _Entry:
+    """What the index keeps of one document."""
+
+    title: str
+    updated: float
+    stamp: tuple[int, int, float]
+    text: str
+    folded: str
+    folded_title: str
+    words: dict[str, int]  # each word of the document and its best weight
+
+
 class SearchIndex:
-    """The text of the documents of one project, kept until a document changes."""
+    """The words of the documents of one project, kept until a document changes.
+
+    A word of the query matches a word of a document when it is the same, the start of it, a
+    part of it (from 3 letters), or 1 edit away (2 edits from 8 letters; two letters swapped is
+    1 edit). A query word of 1 or 2 letters is the same or the start only. Words of 3 letters
+    or fewer never match with an edit, so ``cat`` does not find ``car``.
+
+    A document is found when it holds every word. With 2 or more words, a document with all
+    but one of them is found too, after all the others. A word counts 3 in the title, 2 in a
+    heading and 1 elsewhere, less for a part of a word and less again for a typo.
+    """
 
     def __init__(self) -> None:
-        self._cache: dict[str, tuple[float, str, str, list[int]]] = {}
+        self._lock = threading.RLock()
+        self._entries: dict[str, _Entry] = {}
+        self._posting: dict[str, dict[str, int]] = {}  # word -> document -> weight
+        self._sorted: list[str] | None = None
+        self._by_length: dict[int, list[str]] = {}
+        self._near: dict[str, dict[str, float]] = {}  # query word -> words of documents
+        self._found: dict[str, dict[str, float]] = {}  # query word -> document -> score
 
-    def _text(self, project: Project, doc: Document) -> tuple[str, str, list[int]]:
-        kept = self._cache.get(doc.slug)
-        if kept and kept[0] == doc.updated:
-            return kept[1:]
-        text = page_text(project.render_document(doc.slug))
-        folded, origin = fold(text)
-        self._cache[doc.slug] = (doc.updated, text, folded, origin)
-        return text, folded, origin
+    # -- keeping the index up to date ----------------------------------------------------------
+
+    def _listing(self, project: Project) -> dict[str, tuple[Path, tuple[int, int, float]]]:
+        """Every document file and what it looks like now. Cheap: no file is read."""
+        data: dict[str, float] = {}
+        with contextlib.suppress(OSError):
+            for folder in (project.docs / "data").iterdir():
+                if folder.is_dir():
+                    data[folder.name] = newest(folder)
+        found: dict[str, tuple[Path, tuple[int, int, float]]] = {}
+        for pattern in ("*.md", "*.html"):  # a page wins over a markdown file of the same name
+            for path in project.docs.glob(pattern):
+                with contextlib.suppress(OSError):
+                    at = path.stat()
+                    found[path.stem] = (path, (at.st_mtime_ns, at.st_size, data.get(path.stem, 0)))
+        for o in project.outside().values():
+            with contextlib.suppress(OSError):
+                at = o.path.stat()
+                found[o.id] = (o.path, (at.st_mtime_ns, at.st_size, 0))
+        return found
+
+    @staticmethod
+    def _read(path: Path, stamp: tuple[int, int, float]) -> _Entry:
+        from deskc.store import load_document, render_page
+
+        title = load_document(path).title
+        text, headings = page_parts(render_page(path))
+        words: dict[str, int] = {}
+        for part, weight in (
+            (text, BODY_WEIGHT),
+            (headings, HEADING_WEIGHT),
+            (title, TITLE_WEIGHT),
+        ):
+            for word in _TOKEN.findall(fold_text(part)):
+                words[word] = weight  # the parts come in order of weight
+        return _Entry(
+            title, path.stat().st_mtime, stamp, text, fold_text(text), fold_text(title), words
+        )
+
+    def _drop(self, slug: str) -> None:
+        for word in self._entries.pop(slug).words:
+            posting = self._posting[word]
+            del posting[slug]
+            if not posting:
+                del self._posting[word]
+                self._sorted = None
+
+    def _add(self, slug: str, entry: _Entry) -> None:
+        self._entries[slug] = entry
+        for word, weight in entry.words.items():
+            if word not in self._posting:
+                self._posting[word] = {}
+                self._sorted = None
+            self._posting[word][slug] = weight
+
+    def _refresh(self, project: Project) -> None:
+        listing = self._listing(project)
+        changed = False
+        for slug in set(self._entries) - set(listing):
+            self._drop(slug)
+            changed = True
+        for slug, (path, stamp) in listing.items():
+            kept = self._entries.get(slug)
+            if kept and kept.stamp == stamp:
+                continue
+            try:
+                entry = self._read(path, stamp)
+            except (OSError, ValueError):
+                continue  # gone or unreadable since it was listed
+            if kept:
+                self._drop(slug)
+            self._add(slug, entry)
+            changed = True
+        if changed:
+            self._near.clear()
+            self._found.clear()
+
+    # -- matching ------------------------------------------------------------------------------
+
+    def _vocabulary(self) -> list[str]:
+        if self._sorted is None:
+            self._sorted = sorted(self._posting)
+            self._by_length = {}
+            for word in self._sorted:
+                self._by_length.setdefault(len(word), []).append(word)
+        return self._sorted
+
+    def _near_words(self, word: str) -> dict[str, float]:
+        """The words of the documents a query word matches, each with how close it is."""
+        if (kept := self._near.get(word)) is not None:
+            return kept
+        vocabulary = self._vocabulary()
+        near: dict[str, float] = {}
+        if word in self._posting:
+            near[word] = EXACT
+        i = bisect_left(vocabulary, word)
+        while i < len(vocabulary) and vocabulary[i].startswith(word):
+            near.setdefault(vocabulary[i], PREFIX)
+            i += 1
+        if len(word) >= MIN_PART:
+            for other in vocabulary:
+                if word in other:
+                    near.setdefault(other, PART)
+        limit = edit_limit(word)
+        for length in range(len(word) - limit, len(word) + limit + 1) if limit else ():
+            for other in self._by_length.get(length, ()):
+                if other not in near and (d := distance(word, other, limit)) <= limit:
+                    near[other] = ONE_EDIT if d <= 1 else TWO_EDITS
+        self._near[word] = near
+        return near
+
+    def _scores(self, word: str) -> dict[str, float]:
+        """Each document that matches a query word, with the best score of that word in it."""
+        if (kept := self._found.get(word)) is not None:
+            return kept
+        scores: dict[str, float] = {}
+        if _TOKEN.fullmatch(word):
+            for other, close in self._near_words(word).items():
+                for slug, weight in self._posting[other].items():
+                    if (s := close * weight) > scores.get(slug, 0):
+                        scores[slug] = s
+        else:  # punctuation in the word: only the text as written can say
+            for slug, e in self._entries.items():
+                if word in e.folded_title:
+                    scores[slug] = PART * TITLE_WEIGHT
+                elif word in e.folded:
+                    scores[slug] = PART * BODY_WEIGHT
+        self._found[word] = scores
+        return scores
+
+    def _spans(self, entry: _Entry, words: list[str]) -> tuple[list[tuple[int, int]], int]:
+        """Where the query words are in the text of a document, as written, merged, and how many."""
+        folded, origin = fold(entry.text) if not entry.text.isascii() else (entry.folded, None)
+        found: list[tuple[int, int]] = []
+        for word in words:
+            if not _TOKEN.fullmatch(word):
+                at = folded.find(word)
+                while at >= 0:
+                    found.append((at, at + len(word)))
+                    at = folded.find(word, at + len(word))
+                continue
+            near = self._near_words(word)
+            for m in _TOKEN.finditer(folded):
+                if (close := near.get(m.group())) is None:
+                    continue
+                inner = m.group().find(word) if close >= PART else -1
+                start = m.start() + inner if inner >= 0 else m.start()
+                found.append((start, start + len(word) if inner >= 0 else m.end()))
+        found.sort()
+        if origin is not None:
+            found = [(origin[s], origin[e - 1] + 1) for s, e in found]
+        return _merge(found), len(found)
 
     def search(self, project: Project, query: str) -> list[Hit]:
-        """The documents that hold every word of ``query``, the best first."""
+        """The documents that hold the words of ``query``, the best first.
+
+        All the words first, then (with 2 words or more) the documents that miss one word.
+        """
         words = words_of(query)
         if not words:
             return []
-        docs = project.load_documents()
-        for gone in set(self._cache) - {d.slug for d in docs}:
-            del self._cache[gone]
-        hits: list[Hit] = []
-        for doc in docs:
-            try:
-                text, folded, origin = self._text(project, doc)
-            except (OSError, ValueError):
-                continue  # gone or unreadable since it was listed
-            if not all(w in folded for w in words):
-                continue
-            spans = _spans(folded, words)
-            # Back to the offsets of the text as written.
-            real = _merge([(origin[s], origin[e - 1] + 1) for s, e in spans])
-            snippet, marks = snippet_of(text, real)
-            title = fold(doc.title)[0]
-            hits.append(
-                Hit(doc.slug, doc.title, snippet, marks, len(spans), any(w in title for w in words))
+        with self._lock:
+            self._refresh(project)
+            per_word = [self._scores(w) for w in words]
+            count: dict[str, int] = {}
+            total: dict[str, float] = {}
+            for scores in per_word:
+                for slug, s in scores.items():
+                    count[slug] = count.get(slug, 0) + 1
+                    total[slug] = total.get(slug, 0) + s
+            need = len(words) - (len(words) >= MISS_ONE)
+            ranked = sorted(
+                (slug for slug, n in count.items() if n >= need),
+                key=lambda s: (
+                    count[s] < len(words),
+                    -round(total[s], 6),
+                    -self._entries[s].updated,
+                    self._entries[s].title.lower(),
+                ),
             )
-        hits.sort(key=lambda h: (not h.in_title, -h.hits, h.title.lower()))
-        return hits[:MAX_RESULTS]
+            hits: list[Hit] = []
+            for slug in ranked[:MAX_RESULTS]:
+                e = self._entries[slug]
+                spans, n = self._spans(e, words)
+                snippet, marks = snippet_of(e.text, spans)
+                in_title = any(
+                    word in e.folded_title
+                    if not _TOKEN.fullmatch(word)
+                    else any(t in self._near_words(word) for t in _TOKEN.findall(e.folded_title))
+                    for word in words
+                )
+                hits.append(Hit(slug, e.title, snippet, marks, n, in_title))
+            return hits

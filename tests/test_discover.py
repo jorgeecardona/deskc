@@ -1,5 +1,6 @@
 """Folders of documents found by themselves, and Add folder (DK-24)."""
 
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -11,6 +12,8 @@ from deskc.addspace import add_space
 from deskc.discover import parse_discover
 from deskc.spaces import MAX_SPACES, ConfigError, layout, parse_config, parse_settings
 from deskc.store import Project
+
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
 def git_init(root: Path) -> None:
@@ -102,6 +105,7 @@ def test_the_walk_stops_at_the_limit_of_files_seen(
     assert set(found(tmp_path)) == {"a"}
 
 
+@needs_git
 def test_git_lists_files_and_respects_gitignore(tmp_path: Path) -> None:
     git_init(tmp_path)
     put(tmp_path, "docs/1.md", "docs/2.md", "logs/1.md", "logs/2.md", "keep/1.md", "keep/2.md")
@@ -109,6 +113,7 @@ def test_git_lists_files_and_respects_gitignore(tmp_path: Path) -> None:
     assert found(tmp_path) == {"docs": "docs", "keep": "keep"}
 
 
+@needs_git
 def test_git_mode_is_used_in_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     git_init(tmp_path)
     put(tmp_path, "docs/1.md", "docs/2.md")

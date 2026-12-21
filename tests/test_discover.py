@@ -351,3 +351,18 @@ def test_the_agent_tool_add_space_writes_the_file_and_the_example_of_the_readme_
     error, text = anyio.run(run, "../x")
     assert error
     assert "inside the repository" in text
+
+
+@pytest.mark.parametrize("how", ["missing", "fails"])
+def test_without_a_working_git_the_walk_is_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    put(tmp_path, "docs/1.md", "docs/2.md", "node_modules/x/1.md", "node_modules/x/2.md")
+
+    def run(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if how == "missing":
+            raise FileNotFoundError(2, "No such file or directory", "git")
+        return subprocess.CompletedProcess([], 128, b"", b"fatal: not a git repository")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert found(tmp_path) == {"docs": "docs"}

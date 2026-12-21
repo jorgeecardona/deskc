@@ -544,3 +544,16 @@ needs:
         quote: "I have the browsing list for a reason. I browse the documents in the side panel, not in the board."
         locator: conversation 2026-12-21, he reads in the side panel and the reading pane; the canvas is not how he works
     proofs: []
+
+  - id: DK-31
+    text: >
+      The board canvas (every design and screenshot as cards on one big surface) is removed from
+      the interface. A person reads documents and compares design options in the side list and
+      the reading pane.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "That board where you have all the documents, I don't need that. So I want you to remove that."
+        locator: conversation 2026-12-21
+    proofs: []

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, TextIO, cast
 
 from deskc import __version__, catalog, hub, pages
+from deskc.addspace import add_space as add_space_to_file
 from deskc.asks import ask_errors
 from deskc.charts import chart_errors
 from deskc.data import data_files, data_stamp
@@ -33,7 +34,7 @@ from deskc.log import LOG
 from deskc.projects import slugify
 from deskc.reports import can_break, describe, parse_report, version_of
 from deskc.sections import part_of
-from deskc.spaces import load_config, scan
+from deskc.spaces import layout, scan
 from deskc.store import MAX_WIDTH, MIN_WIDTH, Note, Project
 from deskc.tables import table_errors
 
@@ -593,7 +594,7 @@ def lint_file(path: str) -> str:
     """The lint lines for one markdown file of a ``deskc.toml`` space, read from disk."""
     root = SESSION.project.root.resolve()
     target = (root / path).resolve()
-    known = {o.path.resolve() for o in scan(root, load_config(root), set())}
+    known = {o.path.resolve() for o in scan(root, layout(root).spaces, set())}
     if target not in known or target.suffix != ".md":
         raise ValueError(
             f"{path} is not a markdown file of a space in deskc.toml. Check the path "
@@ -603,6 +604,15 @@ def lint_file(path: str) -> str:
         return "no lint rule is on. Add a [lint] table to deskc.toml (help lint)"
     found = lint_text(target.read_text(encoding="utf-8"), root, written=False)
     return found.lstrip("\n") or f"{path}: no lint problems"
+
+
+def add_space(path: str, name: str | None = None, include: list[str] | None = None) -> str:
+    """Add a folder of the repository to ``deskc.toml`` as a read-only space."""
+    space = add_space_to_file(SESSION.project.root, path, name, include)
+    return (
+        f"added space {space.name}: {space.path} ({', '.join(space.include)}) to deskc.toml. "
+        "Its files are read-only. Give the person the board link."
+    )
 
 
 def _when(at: float) -> str:
@@ -705,6 +715,19 @@ TOOLS: dict[str, Tool] = {
             ("path",),
             lint_file,
             read_only=True,
+        ),
+        Tool(
+            "add_space",
+            "Add a folder of the repository to deskc.toml as a space: its documents show on the "
+            "board, read-only (help spaces). path is relative to the repository root. name "
+            "(lower case letters, digits and dashes) defaults to the path with dashes, so docs/adr "
+            'is docs-adr. include lists the file patterns, such as ["*.md", "*.csv"]; leave '
+            "it out to take every kind of document in the folder. The text of deskc.toml is kept "
+            "as it is and the block is added at the end.",
+            {"path": _STR, "name": _STR, "include": _STR_LIST},
+            ("path",),
+            add_space,
+            read_only=False,
         ),
         Tool(
             "write_document",

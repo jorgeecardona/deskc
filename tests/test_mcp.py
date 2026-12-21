@@ -38,6 +38,7 @@ def test_tools_and_errors(tmp_path: Path) -> None:
     assert names == [
         "add_data",
         "add_image",
+        "add_space",
         "get_choices",
         "get_feedback",
         "help",

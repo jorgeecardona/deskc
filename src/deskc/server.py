@@ -38,7 +38,8 @@ from types import FrameType
 from typing import Any, cast
 from urllib.parse import parse_qs, quote, urlsplit
 
-from deskc import __version__, catalog, hub
+from deskc import __version__, catalog, discover, hub
+from deskc.addspace import add_space
 from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.charts import chart_runner, has_chart
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
@@ -63,6 +64,7 @@ from deskc.render import (
 )
 from deskc.reports import PageReport, parse_report, version_of, with_report
 from deskc.search import SearchIndex
+from deskc.spaces import ConfigError
 from deskc.store import (
     ASSET_FILE,
     MAX_SHOT_BYTES,
@@ -944,7 +946,7 @@ class Handler(BaseHTTPRequestHandler):
             {
                 "designs": [asdict(d) for d in project.load_designs()],
                 "docs": [asdict(d) for d in project.load_documents()],
-                "spaces": {"problem": project.spaces_problem()},
+                "spaces": project.spaces_info(),
                 "notes": [asdict(n) for n in project.load_notes()],
                 "shots": [asdict(s) for s in project.load_shots()],
                 "catalog": self._catalog_info(project),
@@ -966,7 +968,7 @@ class Handler(BaseHTTPRequestHandler):
             },
             "/api/designs": lambda: [asdict(d) for d in project.load_designs()],
             "/api/docs": lambda: [asdict(d) for d in project.load_documents()],
-            "/api/spaces": lambda: {"problem": project.spaces_problem()},
+            "/api/spaces": project.spaces_info,
             "/api/notes": lambda: [asdict(n) for n in project.load_notes()],
             "/api/shots": lambda: [asdict(s) for s in project.load_shots()],
             "/api/catalog": lambda: self._catalog_info(project),
@@ -1257,9 +1259,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             result = self._hub_post(data) if board is None else self._board_post(board, data)
-        except (KeyError, ValueError, FileNotFoundError, TypeError):
+        except (KeyError, ValueError, FileNotFoundError, TypeError) as exc:
             LOG.warning("refused %s: unknown or invalid name", self.path)
-            self._json(400, {"error": "unknown or invalid name"})
+            # A refused folder says why. Other errors keep their one answer.
+            self._json(
+                400,
+                {"error": str(exc) if isinstance(exc, ConfigError) else "unknown or invalid name"},
+            )
             return
         if result is None:
             self._not_found()
@@ -1376,7 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
                 made.number,
             )
 
-    def _board_post(  # noqa: C901 (one branch per route)
+    def _board_post(  # noqa: C901, PLR0912 (one branch per route)
         self, board: ProjectBoard, body: dict[str, Any]
     ) -> dict[str, Any] | None:
         project = board.project
@@ -1418,9 +1424,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.open_for(board, target if isinstance(target, str) else None)
         elif self.path == "/api/presence":
             board.feed.publish({"type": "presence", **body})
+        elif self.path.startswith("/api/spaces/"):
+            return self._spaces_post(project, body)
         else:
             return None
         return {"ok": True}
+
+    def _spaces_post(self, project: Project, body: dict[str, Any]) -> dict[str, Any] | None:
+        """``add`` appends a ``[[space]]`` to ``deskc.toml``. ``rescan`` looks for folders now.
+
+        A refused folder raises ``ConfigError``, which answers 400 with its reason.
+        """
+        if self.path == "/api/spaces/rescan":
+            discover.forget(project.root)
+            return {"ok": True}
+        if self.path != "/api/spaces/add":
+            return None
+        raw = body.get("include")
+        space = add_space(
+            project.root,
+            str(body["path"]),
+            name=str(body["name"]) if body.get("name") else None,
+            include=[str(i) for i in cast("list[Any]", raw)] if isinstance(raw, list) else None,
+        )
+        LOG.info(
+            "[%s] person added the folder %s as space %s", project.name, space.path, space.name
+        )
+        return {"ok": True, "name": space.name, "path": space.path}
 
     def _events(self, board: ProjectBoard) -> None:
         feed = board.feed

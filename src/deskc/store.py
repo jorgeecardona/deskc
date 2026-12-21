@@ -41,7 +41,7 @@ from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.sections import part_of
 from deskc.slides import SECTION, deck_page, split_slides
-from deskc.spaces import CONFIG_FILE, Outside, listing
+from deskc.spaces import CONFIG_FILE, ConfigError, Outside, Space, layout, listing
 from deskc.spreadsheet import sheet_page, sheet_source
 from deskc.tables import draw_tables
 from deskc.xlsx import BOOK, book_page, book_source
@@ -662,21 +662,35 @@ class Project:
 
     def outside(self) -> dict[str, Outside]:
         """The files of the repository that ``deskc.toml`` shows as documents, by id."""
-        if not (self.root / CONFIG_FILE).is_file():
-            return {}
         return {o.id: o for o in listing(self.root, self._own_slugs())[1]}
 
     def spaces_problem(self) -> str | None:
         """What is wrong in ``deskc.toml``, or None."""
-        if not (self.root / CONFIG_FILE).is_file():
-            return None
         return listing(self.root, self._own_slugs())[0]
+
+    def spaces_info(self) -> dict[str, Any]:
+        """What the board draws of the spaces: the problem, the folders and the found ones."""
+        try:
+            lay = layout(self.root)
+        except ConfigError as exc:
+            return {"problem": str(exc), "spaces": [], "found": [], "suggest": [], "enabled": True}
+
+        def row(space: Space) -> dict[str, object]:
+            return {"name": space.name, "path": space.path, "include": list(space.include)}
+
+        return {
+            "problem": None,
+            "spaces": [row(s) for s in lay.spaces if s not in lay.found],
+            "found": [row(s) for s in lay.found],
+            "suggest": list(lay.suggest[:50]),
+            "enabled": lay.discover.enabled,
+        }
 
     def _own(self, slug: str) -> None:
         """Raise ``ValueError`` if ``slug`` is a file of the repository: the agent cannot change it."""
         if slug in self.outside():
             raise ValueError(
-                f"{slug!r} is read-only: it is a file of this repository, listed in {CONFIG_FILE}"
+                f"{slug!r} is read-only: it is a file of this repository, listed in {CONFIG_FILE} or found by deskc"
             )
 
     # ---------- screenshots ----------
@@ -1426,10 +1440,8 @@ class Project:
             for p in base.rglob("*")
         ]
         paths += [self.notes_path, self.root / CONFIG_FILE, self.root / "product" / "deskc.yaml"]
-        problem: str | None = None
-        if (self.root / CONFIG_FILE).is_file():
-            problem, outside = listing(self.root, self._own_slugs())
-            paths += [o.path for o in outside]
+        problem, outside = listing(self.root, self._own_slugs())
+        paths += [o.path for o in outside]
         seen: set[tuple[str, int, int, int]] = set()
         for path in paths:
             with contextlib.suppress(OSError):

@@ -195,6 +195,12 @@
   #settings .nb-set { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:0 0 12px; }
   #settings .nb-set label { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--mute); }
   #settings .nb-set input[type=color] { width:44px; height:26px; padding:0; }
+  #settings #folder-list { margin:0 0 6px; padding:0; list-style:none; max-height:160px; overflow:auto; }
+  #settings #folder-list li { display:flex; gap:8px; align-items:baseline; padding:1px 0; }
+  #settings #folder-list code { flex:1; color:var(--mute); overflow-wrap:anywhere; }
+  #settings #folder-list .mark { font-size:11px; color:var(--accent); }
+  #settings #folder-add input { flex:1; min-width:0; }
+  #settings #folder-msg.bad { color:#b42318; }
   #settings pre { margin:0; height:300px; overflow:auto; padding:6px; border:1px solid var(--line); background:var(--soft); font:11px/1.4 ui-monospace, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
   #ov-widths button.item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:6px 8px; border:0; border-radius:2px; background:none; color:var(--ink); font:inherit; cursor:pointer; }
   #ov-widths button.item:hover, #ov-widths button.item:focus-visible { background:var(--soft); outline:0; }
@@ -257,6 +263,16 @@
   <span id="live" class="off">connecting</span>
 </header>
 <div id="settings" role="dialog" aria-label="Settings" hidden>
+  <h2>Folders</h2>
+  <p class="where">Folders of documents on this board. deskc finds a folder with 2 or more documents by itself (marked found). Pin writes it to deskc.toml.</p>
+  <ul id="folder-list"></ul>
+  <form id="folder-add" class="bar">
+    <input id="folder-path" list="folder-suggest" placeholder="docs/adr" autocomplete="off" aria-label="Folder to add, relative to the repository">
+    <datalist id="folder-suggest"></datalist>
+    <button id="folder-go" type="submit">Add folder</button>
+    <button id="folder-rescan" type="button" title="Look for folders again now">Rescan</button>
+  </form>
+  <p class="where" id="folder-msg" role="status"></p>
   <h2>Notebook look</h2>
   <p class="where">Applies to every notebook on this board, in this browser. A change shows at once.</p>
   <div id="nb-themes" class="nb-themes" role="radiogroup" aria-label="Notebook theme"></div>
@@ -322,7 +338,7 @@ const me = {
 const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
-let spaces = { problem: null };   // what deskc.toml says is wrong, if anything
+let spaces = { problem: null, spaces: [], found: [], suggest: [], enabled: true };   // what deskc.toml says is wrong, if anything
 let kinds = {};            // format -> the facts of that kind of document (deskc/kinds.py)
 let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
@@ -425,6 +441,7 @@ async function refresh() {
   // An older hub still running after an upgrade sends no kinds: the list must draw anyway.
   ({ designs, docs, notes, shots, spaces, kinds = {} } = board);
   catalogUrl = board.catalog.url;
+  if (!document.getElementById("settings").hidden) renderFolders();
   sync();
 }
 
@@ -1395,6 +1412,70 @@ async function loadLogs() {
     text.textContent = `Could not read the log: ${e.message}`;
   }
 }
+// The Folders part of Settings: the spaces, the found ones with Pin, and Add folder.
+function renderFolders() {
+  const list = document.getElementById("folder-list");
+  const rows = [
+    ...(spaces.spaces || []).map(s => ({ ...s, found: false })),
+    ...(spaces.found || []).map(s => ({ ...s, found: true })),
+  ];
+  list.replaceChildren(...rows.map(s => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = s.name;
+    const where = document.createElement("code");
+    where.textContent = s.path;
+    li.append(name, where);
+    if (s.found) {
+      const mark = document.createElement("span");
+      mark.className = "mark";
+      mark.textContent = "found";
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.textContent = "Pin";
+      pin.title = `Write ${s.name} to deskc.toml`;
+      pin.onclick = () => addFolder(s.path, s.name, s.include);
+      li.append(mark, pin);
+    }
+    return li;
+  }));
+  if (!rows.length) {
+    const none = document.createElement("li");
+    none.textContent = spaces.enabled === false ? "Search is off ([discover] in deskc.toml)." : "None yet.";
+    list.append(none);
+  }
+  document.getElementById("folder-suggest").replaceChildren(...(spaces.suggest || []).map(p => {
+    const o = document.createElement("option");
+    o.value = p;
+    return o;
+  }));
+}
+async function addFolder(path, name, include) {
+  const msg = document.getElementById("folder-msg");
+  msg.className = "where";
+  msg.textContent = "Writing deskc.toml…";
+  try {
+    const r = await post("/api/spaces/add", { path, name, include });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `the hub answered ${r.status}`);
+    msg.textContent = `Added ${d.name} (${d.path}) to deskc.toml.`;
+    document.getElementById("folder-path").value = "";
+    await refresh();
+  } catch (e) {
+    msg.className = "where bad";
+    msg.textContent = e.message;
+  }
+}
+document.getElementById("folder-add").onsubmit = (e) => {
+  e.preventDefault();
+  const path = document.getElementById("folder-path").value.trim();
+  if (path) addFolder(path);
+};
+document.getElementById("folder-rescan").onclick = async () => {
+  await post("/api/spaces/rescan", {});
+  await refresh();
+  document.getElementById("folder-msg").textContent = "Looked again.";
+};
 function closeSettings() {
   settingsBox.hidden = true;
   document.getElementById("settings-open").setAttribute("aria-expanded", "false");
@@ -1404,6 +1485,7 @@ document.getElementById("settings-open").onclick = () => {
   settingsBox.hidden = false;
   document.getElementById("settings-open").setAttribute("aria-expanded", "true");
   nbStart();
+  renderFolders();
   loadLogs();
 };
 document.getElementById("log-refresh").onclick = loadLogs;
@@ -1954,7 +2036,8 @@ function renderDocList() {
   for (const name of new Set(docs.filter(d => d.space).map(d => d.space))) {
     const members = docs.filter(d => d.space === name && found.includes(d));
     if (!members.length) continue;
-    folder(`space:${name}`, `${name} · read-only`, members);
+    const isFound = (spaces.found || []).some(f => f.name === name);
+    folder(`space:${name}`, `${name} · read-only${isFound ? " · found" : ""}`, members);
   }
   // Recent section: 5 most recently modified documents, before the regular list.
   // Shown when: no search words, more than 5 documents pass the filter, and the list has at

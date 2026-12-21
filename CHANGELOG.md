@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- The board finds folders of documents by itself (2 or more files, marked "found"), so `deskc.toml` is not needed to start. **Settings**, **Folders** has **Pin** and **Add folder**, which add a `[[space]]` to `deskc.toml` without changing the rest of the file. `[discover]` turns the search off or hides a folder, and the agent has `add_space`.
 - `lint_file` now ends with "The file has N lint error(s). Fix them and run lint_file again.", and lint rules skip indented code blocks, as they skip fenced ones.
 - A `[lint]` table in `deskc.toml` turns on named rules for documents (`no-todo`, `heading-levels`, `no-em-dash`, each `error`, `warn` or `off`). `write_document` and `patch_document` return a line for each problem, and the new `lint_file` tool checks a space file.
 - The notebook look is a setting: in **Settings**, pick Warm, Dark code or Paper, and change the accent colour, code font, text font and text size. It changes the open notebook at once and prints light.

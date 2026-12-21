@@ -4,9 +4,16 @@
 [[space]]
 name = "decisions"    # the heading in the list; lowercase letters, digits and dashes
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson; "**/*.md" reads the folders below
+include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson; "**/*.md" reads the folders below. A list such as ["*.md", "*.csv"] reads several kinds
 order = "name"        # "name" or "updated"
+
+[discover]
+enabled = true        # false stops the search for folders of documents
+ignore = ["docs/trees"]   # folders the search leaves out
 ```
+
+Without a ``[[space]]`` for a folder, deskc finds folders that hold at least 2 documents and shows
+them as spaces named by the path (``docs/adr`` is ``docs-adr``). A space of the file always wins.
 
 A file of a space is shown and searched, and a person can comment on it. Markdown, Jupyter
 notebooks (``.ipynb``), PDF files, and tables (``.csv``, ``.tsv``, ``.xlsx``, ``.jsonl``, ``.ndjson``) are read. The agent cannot change
@@ -19,11 +26,13 @@ from __future__ import annotations
 import hashlib
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
+from deskc import discover
+from deskc.discover import Discover
 from deskc.kinds import SPACE_SUFFIXES, space_limit
 from deskc.lint import parse_levels
 
@@ -31,6 +40,7 @@ CONFIG_FILE = "deskc.toml"
 MAX_SPACES = 20
 MAX_FILES = 500  # per space
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
+MIN_FOUND = 2  # documents a folder needs to be found
 ORDERS = ("name", "updated")
 SPACE_KEYS = ("name", "path", "include", "order")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -47,7 +57,7 @@ class Space:
 
     name: str
     path: str
-    include: str = "*.md"
+    include: tuple[str, ...] = ("*.md",)
     order: str = "name"
 
 
@@ -89,8 +99,12 @@ def _space(raw: object, index: int) -> Space:
     if not isinstance(name, str) or not NAME.match(name):
         raise ConfigError(f"space {index}: name must be lowercase letters, digits and dashes")
     folder = _relative(f"space {name}: path", table.get("path"))
-    include = _relative(f"space {name}: include", table.get("include", "*.md"))
-    if not include.endswith(SPACE_SUFFIXES):
+    wanted = table.get("include", "*.md")
+    patterns = cast("list[object]", wanted) if isinstance(wanted, list) else [wanted]
+    if not patterns:
+        raise ConfigError(f"space {name}: include is empty")
+    include = tuple(_relative(f"space {name}: include", p) for p in patterns)
+    if not all(p.endswith(SPACE_SUFFIXES) for p in include):
         raise ConfigError(f"space {name}: include must end in {', '.join(SPACE_SUFFIXES)}")
     order = table.get("order", "name")
     if order not in ORDERS:
@@ -100,24 +114,35 @@ def _space(raw: object, index: int) -> Space:
     return Space(name, folder, include, order)
 
 
-def parse_config(text: str) -> tuple[Space, ...]:
-    """The spaces in the text of a ``deskc.toml``. Raise ``ConfigError`` on any mistake."""
+def _unknown_key(key: str) -> str:
+    if key == "on_event":
+        return "on_event cannot be set in a repository. Put it in ~/.config/deskc/config.yaml"
+    return f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]], [lint] or [discover]"
+
+
+@dataclass(frozen=True)
+class Settings:
+    """What a ``deskc.toml`` says: its spaces and its ``[discover]`` table."""
+
+    spaces: tuple[Space, ...] = ()
+    discover: Discover = field(default_factory=Discover)
+
+
+def parse_settings(text: str) -> Settings:
+    """The settings in the text of a ``deskc.toml``. Raise ``ConfigError`` on any mistake."""
     try:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{CONFIG_FILE} is not valid TOML: {exc}") from exc
     for key in raw:
-        if key == "on_event":
-            raise ConfigError(
-                "on_event cannot be set in a repository. Put it in ~/.config/deskc/config.yaml"
-            )
-        if key == "lint":
-            try:
-                parse_levels(raw["lint"])
-            except ValueError as exc:
-                raise ConfigError(str(exc)) from exc
-        elif key != "space":
-            raise ConfigError(f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]] or [lint]")
+        if key not in ("space", "lint", "discover"):
+            raise ConfigError(_unknown_key(key))
+    try:
+        if "lint" in raw:
+            parse_levels(raw["lint"])
+        found = discover.parse_discover(raw["discover"]) if "discover" in raw else Discover()
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     tables: object = raw.get("space", [])
     if not isinstance(tables, list):
         raise ConfigError("space must be written [[space]]")
@@ -128,18 +153,28 @@ def parse_config(text: str) -> tuple[Space, ...]:
     names = [s.name for s in spaces]
     if len(set(names)) != len(names):
         raise ConfigError("two spaces have the same name")
-    return spaces
+    return Settings(spaces, found)
+
+
+def parse_config(text: str) -> tuple[Space, ...]:
+    """The spaces in the text of a ``deskc.toml``. Raise ``ConfigError`` on any mistake."""
+    return parse_settings(text).spaces
+
+
+def load_settings(root: Path) -> Settings:
+    """The settings of the repository at ``root``. The defaults if there is no ``deskc.toml``."""
+    path = root / CONFIG_FILE
+    if not path.is_file():
+        return Settings()
+    try:
+        return parse_settings(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"cannot read {CONFIG_FILE}: {exc}") from exc
 
 
 def load_config(root: Path) -> tuple[Space, ...]:
-    """The spaces of the repository at ``root``. None if there is no ``deskc.toml``."""
-    path = root / CONFIG_FILE
-    if not path.is_file():
-        return ()
-    try:
-        return parse_config(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as exc:
-        raise ConfigError(f"cannot read {CONFIG_FILE}: {exc}") from exc
+    """The spaces written in the ``deskc.toml`` of ``root``. None if there is no file."""
+    return load_settings(root).spaces
 
 
 def _mtime(path: Path) -> float:
@@ -191,12 +226,14 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
         folder = root / space.path
         if not folder.is_dir() or _linked(root, folder):
             continue
-        files = [
+        names = {
             p
-            for p in islice(folder.glob(space.include), LOOKED_AT)
+            for pattern in space.include
+            for p in islice(folder.glob(pattern), LOOKED_AT)
             if not any(part.startswith(".") for part in p.relative_to(folder).parts)
             and _inside(root, real_root, p)
-        ]
+        }
+        files = list(names)
         if space.order == "updated":
             files.sort(key=_mtime, reverse=True)
         else:
@@ -209,9 +246,51 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
     return found
 
 
+@dataclass(frozen=True)
+class Layout:
+    """The spaces of a repository: those of ``deskc.toml`` and the folders found by themselves."""
+
+    spaces: tuple[Space, ...]  # the written ones first, then the found ones by path
+    found: tuple[Space, ...]  # the found ones only
+    suggest: tuple[str, ...]  # folders with one document: not found, but worth a click
+    discover: Discover
+
+
+def layout(root: Path, *, fresh: bool = False) -> Layout:
+    """The spaces of ``root``. Raise ``ConfigError`` when ``deskc.toml`` is wrong.
+
+    A found space is a folder of at least ``MIN_FOUND`` documents. It is left out when a written
+    space has its path or its name, when ``[discover]`` hides it, and when the list is full:
+    ``MAX_SPACES`` in all, the written spaces first, then the found ones with most files.
+    """
+    settings = load_settings(root)
+    written = settings.spaces
+    if not settings.discover.enabled:
+        return Layout(written, (), (), settings.discover)
+    folders = discover.folders(root, settings.discover.ignore, fresh=fresh)
+    taken_paths = {str(PurePosixPath(s.path)) for s in written}
+    taken_names = {s.name for s in written}
+    deep = [s.path for s in written if any("**" in p for p in s.include)]  # reads the folders below
+    candidates: list[tuple[int, Space]] = []
+    suggest: list[str] = []
+    for f in folders:
+        if f.path in taken_paths or any(f.path.startswith(f"{d}/") for d in deep):
+            continue
+        name = discover.folder_name(f.path)
+        if f.count < MIN_FOUND:
+            suggest.append(f.path)
+        elif name and name not in taken_names:
+            candidates.append((f.count, Space(name, f.path, f.include)))
+            taken_names.add(name)  # two folders can make the same name: the first path keeps it
+    room = max(MAX_SPACES - len(written), 0)
+    best = sorted(candidates, key=lambda c: (-c[0], c[1].path))[:room]
+    found = tuple(sorted((space for _, space in best), key=lambda s: s.path))
+    return Layout((*written, *found), found, tuple(suggest), settings.discover)
+
+
 def listing(root: Path, taken: set[str]) -> tuple[str | None, list[Outside]]:
     """The mistake in ``deskc.toml`` (or None) and the files it names, none on a mistake."""
     try:
-        return None, scan(root, load_config(root), taken)
+        return None, scan(root, layout(root).spaces, taken)
     except ConfigError as exc:
         return str(exc), []

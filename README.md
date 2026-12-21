@@ -429,16 +429,52 @@ an image file. It opens full size: **Pin** a spot and write what is wrong.
 
 ## Files of the repository
 
-A `deskc.toml` file at the root of the repository lists folders that deskc shows as documents,
-where they are. Nothing is copied.
+Folders of documents in the repository show on the board with no setup. Nothing is copied.
+
+deskc finds a folder by itself when it holds at least 2 documents (`.md`, `.ipynb`, `.pdf`,
+`.csv`, `.tsv`, `.xlsx`, `.jsonl`, `.ndjson`). It is listed as a space named by its path with
+dashes: `docs/adr` is `docs-adr`. The heading says **found**.
+
+- In a git repository the files are the ones `git ls-files` lists, so `.gitignore` is respected.
+  Elsewhere deskc walks the folders and skips `node_modules`, `.venv`, `venv`, `.git`, `dist`,
+  `build`, `site-packages`, `__pycache__`, `target`, `vendor`, dot folders and symlinks. The walk
+  goes 6 folders deep and stops after 20,000 files.
+- `product/` and the repository root are not found. A found folder with several kinds of file
+  shows all of them.
+- At most 20 spaces in all: the ones of `deskc.toml` first, then the found ones with most files.
+  A space shows at most 500 files.
+- The search is kept for 30 seconds. **Settings**, **Folders**, **Rescan** looks again now.
+
+To pin a found folder, or to add any other, open **Settings**. Under **Folders**, press **Pin**
+next to a found one, or type a path (`docs/adr`) and press **Add folder**. deskc checks that the
+folder exists, is inside the repository and holds documents. It then adds a `[[space]]` block at
+the end of `deskc.toml`, and creates the file if it is missing. The rest of the file, comments
+included, stays as it is. A `deskc.toml` that is not valid TOML is refused and not changed.
+Pinning keeps the name, so the document ids stay the same.
+
+An agent calls `add_space(path, name=None, include=None)` to do the same. Example:
+
+```text
+add_space(path="docs/adr")
+added space docs-adr: docs/adr (*.md) to deskc.toml. Its files are read-only. Give the person the board link.
+```
+
+You can also write the file yourself. `deskc.toml` at the root of the repository:
 
 ```toml
 [[space]]
 name = "decisions"    # the heading in the list
 path = "docs/adr"     # a folder of the repository
-include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson. "**/*.md" also reads the folders below
+include = "*.md"      # *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson. "**/*.md" also reads the folders below. A list such as ["*.md", "*.csv"] reads several kinds
 order = "name"        # "name" or "updated"
+
+[discover]
+enabled = true            # false turns the search for folders off
+ignore = ["docs/trees"]   # folders (and the ones below) that the search leaves out
 ```
+
+A `[[space]]` always wins over a found folder: the same path, or the same name, is not found
+again. With no `deskc.toml` at all, folders are still found.
 
 - Markdown, Jupyter notebooks (`*.ipynb`), PDF files, and tables (`*.csv`, `*.tsv`, `*.xlsx`, `*.jsonl`, `*.ndjson`) are read. They are shown, and a person can
   comment on them. Markdown and notebooks are searched too.
@@ -474,7 +510,7 @@ order = "name"        # "name" or "updated"
 - The agent cannot change them: a write, patch or remove answers "read-only".
 - The list on the left has one heading for each space. Its documents are marked read-only.
 - A mistake in the file (a path outside the repository, an unknown setting) refuses the whole
-  file, and the list shows the message.
+  file, and the list shows the message. No folder is found while the file is wrong.
 - Paths are relative. A symlink, a dot folder, a file over its limit (2 MB for markdown, 5 MB for a notebook or table, 50 MB for a PDF) and anything past 500 files in a
   space is left out.
 - The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
@@ -559,6 +595,7 @@ The command gets one event as JSON on stdin:
 - `list_versions`, `name_version`, `restore_version`: the history of a document (see Document
   history). `read_document` takes `version` to read an older one.
 - `lint_file`: check a markdown file of a space against the `[lint]` rules (see Lint rules).
+- `add_space`: add a folder of the repository to `deskc.toml` as a space (see Files of the repository).
 - `add_image`: copy a picture file in for a document.
 - `point_at`: show on the board which card the agent is looking at.
 

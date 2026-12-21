@@ -1723,7 +1723,10 @@ function renderDocList() {
   // Recent appears when: no search words, more than 5 docs pass the filter, and there is at
   // least one group or space heading (so it surfaces items a plain scan would miss).
   const recentCondition = !words && found.length > 5 && (sets.size > 0 || found.some(d => d.space));
-  const recent5Slugs = recentCondition ? new Set(found.slice(0, 5).map(d => d.slug)) : new Set();
+  // ``recent = false`` on a space of deskc.toml leaves its files out of Recent.
+  const quiet = new Set((spaces.spaces || []).filter(s => s.recent === false).map(s => s.name));
+  const recent5 = recentCondition ? found.filter(d => !quiet.has(d.space)).slice(0, 5) : [];
+  const recent5Slugs = new Set(recent5.map(d => d.slug));
   // A heading is forced open only when the shown document is NOT already visible in Recent.
   // If Recent is closed the person cannot see it there, so the heading must open to show it.
   const shownInRecent = shown !== null && !closedFolders.has("recent") && recent5Slugs.has(shown ?? "");
@@ -1756,8 +1759,7 @@ function renderDocList() {
   // A group or space heading is forced open for the shown document only when that document
   // is not visible in Recent (Recent is closed, absent, or the document is not one of its 5).
   const recentItems = [];
-  if (recentCondition) {
-    const recent5 = found.slice(0, 5);
+  if (recent5.length) {
     const [recentHead, recentOpen] = folderHeading("recent", "Recent", recent5.length, false);
     recentItems.push(recentHead);
     if (recentOpen) {

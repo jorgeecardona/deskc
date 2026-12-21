@@ -194,3 +194,15 @@ def test_the_root_is_where_deskc_toml_is(tmp_path: Path) -> None:
     inner = tmp_path / "src" / "product" / "x"
     inner.mkdir(parents=True)
     assert find_root(inner) == tmp_path.resolve()
+
+
+def test_a_space_can_be_left_out_of_recent(tmp_path: Path) -> None:
+    text = '[[space]]\nname = "a"\npath = "a"\nrecent = false\n[[space]]\nname = "b"\npath = "b"\n'
+    assert [s.recent for s in parse_config(text)] == [False, True]
+    project = repo(tmp_path, text)
+    assert [row["recent"] for row in project.spaces_info()["spaces"]] == [False, True]
+
+
+def test_recent_takes_only_true_or_false() -> None:
+    with pytest.raises(ConfigError, match="recent is true or false"):
+        parse_config('[[space]]\nname = "a"\npath = "a"\nrecent = "no"\n')

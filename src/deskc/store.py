@@ -685,7 +685,12 @@ class Project:
             return {"problem": str(exc), "spaces": [], "found": [], "suggest": [], "enabled": True}
 
         def row(space: Space) -> dict[str, object]:
-            return {"name": space.name, "path": space.path, "include": list(space.include)}
+            return {
+                "name": space.name,
+                "path": space.path,
+                "include": list(space.include),
+                "recent": space.recent,
+            }
 
         return {
             "problem": None,

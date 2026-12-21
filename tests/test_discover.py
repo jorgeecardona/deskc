@@ -51,7 +51,7 @@ def test_a_found_space_shows_read_only_documents_with_the_id_of_a_pin(tmp_path: 
     assert set(docs) == {"docs-adr-0001", "docs-adr-0002"}
     assert docs["docs-adr-0001"].read_only
     assert project.spaces_info()["found"] == [
-        {"name": "docs-adr", "path": "docs/adr", "include": ["*.md"]}
+        {"name": "docs-adr", "path": "docs/adr", "include": ["*.md"], "recent": True}
     ]
     with pytest.raises(ValueError, match="read-only"):
         project.write_document("docs-adr-0001", "# New\n")

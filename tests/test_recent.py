@@ -18,7 +18,7 @@ RENDER = part("function renderDocList()", "\nfunction ")
 
 def test_recent_section_shows_the_five_most_recently_modified_documents() -> None:
     # found is sorted by updated descending; Recent takes the first 5.
-    assert "found.slice(0, 5)" in RENDER
+    assert "found.filter(d => !quiet.has(d.space)).slice(0, 5)" in RENDER
     assert 'folderHeading("recent", "Recent", recent5.length, false)' in RENDER
 
 
@@ -93,7 +93,4 @@ def test_heading_forced_when_recent_is_closed() -> None:
 
 def test_heading_forced_when_shown_doc_not_in_recent5() -> None:
     # recent5Slugs is a Set of the 5 slugs; if the shown doc is not in it, shownInRecent is false.
-    assert (
-        "const recent5Slugs = recentCondition ? new Set(found.slice(0, 5).map(d => d.slug)) : new Set()"
-        in RENDER
-    )
+    assert "const recent5Slugs = new Set(recent5.map(d => d.slug))" in RENDER

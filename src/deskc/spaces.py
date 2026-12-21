@@ -7,6 +7,7 @@ path = "docs/adr"     # a folder of the repository
 include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson; "**/*.md" reads the folders below. A list such as ["*.md", "*.csv"] reads several kinds
 order = "name"        # "name" or "updated"
 look = "declarations" # optional: draw each declaration of the markdown files as a card
+recent = false        # optional: leave the files of this space out of "Recent" in the list
 
 [discover]
 enabled = true        # false stops the search for folders of documents
@@ -43,7 +44,7 @@ MAX_FILES = 500  # per space
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 MIN_FOUND = 2  # documents a folder needs to be found
 ORDERS = ("name", "updated")
-SPACE_KEYS = ("name", "path", "include", "order", "look")
+SPACE_KEYS = ("name", "path", "include", "order", "look", "recent")
 DECLARATIONS = "declarations"  # the one value of ``look`` (DK-27)
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 DRIVE = re.compile(r"^[A-Za-z]:")
@@ -62,6 +63,7 @@ class Space:
     include: tuple[str, ...] = ("*.md",)
     order: str = "name"
     look: str = ""  # "" is the plain page
+    recent: bool = True  # False leaves its files out of "Recent" in the list
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,14 @@ def _relative(kind: str, value: object) -> str:
             f"{kind} {value!r} must be a path inside the repository, such as docs/adr"
         )
     return value
+
+
+def _recent(name: str, table: dict[str, Any]) -> bool:
+    """Whether the files of a space show in "Recent". Raise ``ConfigError`` if not true or false."""
+    recent = table.get("recent", True)
+    if not isinstance(recent, bool):
+        raise ConfigError(f"space {name}: recent is true or false")
+    return recent
 
 
 def _space(raw: object, index: int) -> Space:
@@ -120,7 +130,7 @@ def _space(raw: object, index: int) -> Space:
         raise ConfigError(
             f'space {name}: look {look!r} is not known. Write look = "{DECLARATIONS}" or remove it'
         )
-    return Space(name, folder, include, order, look)
+    return Space(name, folder, include, order, look, _recent(name, table))
 
 
 def _unknown_key(key: str) -> str:

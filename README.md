@@ -530,6 +530,20 @@ again. With no `deskc.toml` at all, folders are still found.
 - The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
 - Images with a relative path in these documents are not shown yet.
 
+### Leave a space out of Recent
+
+"Recent" at the top of the list shows the 5 documents that changed last. A space with many generated
+files can fill it. To keep its files out, add `recent`:
+
+```toml
+[[space]]
+name = "proofs"
+path = "proofs"
+recent = false
+```
+
+The files are still listed under the name of the space, and search finds them.
+
 ### Declaration cards
 
 For a space that lists declarations (theorems, definitions), add `look`:

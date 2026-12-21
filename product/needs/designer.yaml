@@ -396,3 +396,15 @@ needs:
         quote: "better discovery fo folders? we still need to add some folders ot the .desck config file no?"
         locator: conversation 2026-12-21
     proofs: []
+
+  - id: DK-25
+    text: >
+      A design that is new or still waiting for a choice is easy to see in the left list, not
+      lost among the designs that were chosen long ago.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "you say that but I have a har time seeing that document in the list, how meta ;)"
+        locator: conversation 2026-12-21, screenshot of the Designs list (10 designs, Folder discovery 4th, no age, no waiting mark)
+    proofs: []

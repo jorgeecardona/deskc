@@ -455,7 +455,7 @@ const fold = (text) => {
   return { out, origin };
 };
 let found = 0;
-const find = (words) => {
+const find = (words, part) => {
   clearTimeout(found);
   if (window.Highlight) CSS.highlights.delete("deskc-find");
   if (!Array.isArray(words) || !window.Highlight) return;
@@ -468,14 +468,18 @@ const find = (words) => {
       spans.push([page.origin[at], page.origin[at + word.length - 1] + 1]);
     }
   }
-  if (!spans.length) return;
+  const heading = part ? findPart(part) : null;  // the heading the search hit is under
+  if (!spans.length) return heading?.scrollIntoView();
   spans.sort((a, b) => a[0] - b[0]);
   const ranges = spans.map(([a, b]) => span(nodes, a, b));
   for (const r of ranges) reveal(r.startContainer);
   highlightStyle();
   CSS.highlights.set("deskc-find", new Highlight(...ranges));
-  const first = ranges[0].startContainer.parentElement;
-  if (first.getClientRects().length) first.scrollIntoView({ block: "center" });  // not on a slide that is hidden
+  const under = heading && ranges.find((r) => heading.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const first = (under || ranges[0]).startContainer.parentElement;
+  // The heading at the top, unless the first word under it would then be out of sight.
+  if (heading && (!under || first.getBoundingClientRect().top - heading.getBoundingClientRect().top < innerHeight * 0.8)) heading.scrollIntoView();
+  else if (first.getClientRects().length) first.scrollIntoView({ block: "center" });  // not on a slide that is hidden
   found = setTimeout(() => CSS.highlights.delete("deskc-find"), 6000);
 };
 const draw = () => {
@@ -654,7 +658,7 @@ addEventListener("message", (e) => {
     else if (m.y > 0) scrollTo(0, m.y);
     if (m.part) parent.postMessage({ deskc: "went", y: Math.round(scrollY) }, "*");
   });
-  if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words));
+  if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words, m.part));
   if (m.deskc === "look") {  // the reader's style, text size and margins
     const style = document.documentElement.style;
     if (["sans", "serif", "editorial"].includes(m.style)) document.documentElement.dataset.style = m.style;

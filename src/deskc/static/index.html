@@ -81,7 +81,8 @@
   #side .item .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
   #side .item time { color:var(--mute); font-size:11.5px; white-space:nowrap; padding-top:1px; width:64px; text-align:right; font-variant-numeric:tabular-nums; }
   #side .item small { grid-column:1 / -1; display:block; color:var(--mute); font-size:11.5px; margin-top:2px; }
-  #side .item small.snippet { white-space:normal; margin-top:2px; line-height:1.35; }
+  #side .item small.snippet { white-space:normal; overflow-wrap:anywhere; margin-top:2px; line-height:1.35; }
+  #side .item small.under { white-space:normal; overflow-wrap:anywhere; margin-top:2px; line-height:1.35; color:var(--ink); }
   #side mark { background:#ffe14d; color:inherit; border-radius:0; }
   #side .opts { display:flex; gap:4px; padding:0 8px 6px; flex-wrap:wrap; }
   #side .opts button { padding:0 7px; font-size:12px; border-color:var(--line); color:var(--ink); }
@@ -1466,7 +1467,7 @@ window.addEventListener("message", (e) => {
       currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
       const sheetIndex = keeps("sheet") ? recall(`sheet.${overlay.current}`) : null;
       if (sheetIndex !== null) currentFrame().contentWindow.postMessage({ deskc: "sheet-goto", index: sheetIndex }, "*");
-      if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find }, "*");
+      if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find, part: overlay.anchor }, "*");
     }
   }
   else if (e.data.deskc === "went" && current && overlay.design === "doc") {
@@ -1850,6 +1851,12 @@ function resultButton(r) {
   const where = [r.page ? "p. " + r.page : "", r.state && PDF_STATES[r.state]].filter(Boolean).join(" · ");
   const b = sideButton(r.title, "", () => openFound(r), overlay.design === "doc" && overlay.current === r.slug, doc?.changed, where);
   b.dataset.key = `doc:${r.slug}`;
+  if (r.heading) {
+    const under = document.createElement("small");
+    under.className = "under";
+    under.textContent = r.heading;
+    b.append(under);
+  }
   const small = document.createElement("small");
   small.className = "snippet";
   let at = 0;
@@ -1865,12 +1872,12 @@ function resultButton(r) {
   return b;
 }
 
-// Opens the document at the first place the words are.
+// Opens the document at the heading the words are under, else at the first place they are.
 function openFound(r) {
   const words = searchWords();
-  openOverlay("doc", r.slug);
+  openOverlay("doc", r.slug, r.anchor);
   overlay.find = words;
-  currentFrame()?.contentWindow?.postMessage({ deskc: "find", words }, "*");   // a page that is already drawn
+  currentFrame()?.contentWindow?.postMessage({ deskc: "find", words, part: r.anchor }, "*");   // a page that is already drawn
   setTimeout(() => { overlay.find = null; }, 3000);
 }
 

@@ -7,6 +7,7 @@ import re
 import threading
 import unicodedata
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
@@ -16,6 +17,7 @@ from deskc import pdf_text
 from deskc.data import newest
 from deskc.kinds import DocumentKind, kind_of
 from deskc.pdf_text import PdfIndexer
+from deskc.sections import anchor
 
 if TYPE_CHECKING:
     from deskc.store import Project
@@ -53,6 +55,28 @@ class Hit:
     in_title: bool
     page: int = 0  # the page of a PDF where the first words are, 0 when there is none
     state: str = ""  # a PDF that is searched in part, or not at all: see ``deskc.pdf_text``
+    heading: str = ""  # the heading the words are under, "" for the top of the document
+    anchor: str = ""  # the name of that heading in an address: ``#doc/<slug>/<anchor>``
+
+
+@dataclass(frozen=True)
+class Section:
+    """A heading of a document: where it starts in the text, and its name in an address."""
+
+    start: int  # offset in the text of the document
+    name: str
+    anchor: str
+    folded: str  # ``name`` as the search compares it
+
+
+@dataclass
+class _Head:
+    """A heading as the parser finds it."""
+
+    level: int
+    part: int  # where its text begins in ``_Text.parts``
+    ident: str
+    words: list[str]
 
 
 class _Text(HTMLParser):
@@ -62,14 +86,17 @@ class _Text(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.headings: list[str] = []
+        self.heads: list[_Head] = []
         self._skip = 0
         self._heading = 0
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:  # noqa: ARG002
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _SKIPPED:
             self._skip += 1
         if tag in _HEADINGS:
             self._heading += 1
+            ident = dict(attrs).get("id") or ""
+            self.heads.append(_Head(int(tag[1]), len(self.parts), ident, []))
         self.parts.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
@@ -85,14 +112,43 @@ class _Text(HTMLParser):
             self.parts.append(data)
             if self._heading:
                 self.headings.append(data)
+                self.heads[-1].words.append(data)
+
+
+def _parse(page: str) -> _Text:
+    parser = _Text()
+    parser.feed(page)
+    parser.close()
+    return parser
 
 
 def page_parts(page: str) -> tuple[str, str]:
     """Return the text of an HTML page and the text of its headings, spaces collapsed."""
-    parser = _Text()
-    parser.feed(page)
-    parser.close()
+    parser = _parse(page)
     return " ".join("".join(parser.parts).split()), " ".join("".join(parser.headings).split())
+
+
+def _sections(parser: _Text) -> tuple[Section, ...]:
+    """The headings of a parsed page, each with its place in the collapsed text.
+
+    The anchor is the one the page gives it: its ``id``, else its words as GitHub names them,
+    with ``-1`` for a second heading of one name. A first ``h1`` is the title and is left out.
+    """
+    found: list[Section] = []
+    seen: Counter[str] = Counter()
+    length = done = 0
+    for number, head in enumerate(parser.heads):
+        before = " ".join("".join(parser.parts[done : head.part]).split())
+        length += len(before) + bool(before and length)
+        done = head.part
+        name = "".join(head.words).strip()
+        link = anchor(name)
+        ident = head.ident or (f"{link}-{seen[link]}" if seen[link] else link)
+        seen[link] += 1
+        if ident and name and not (number == 0 and head.level == 1):
+            at = length + bool(length)
+            found.append(Section(at, " ".join(name.split()), ident, fold_text(name)))
+    return tuple(found)
 
 
 def page_text(page: str) -> str:
@@ -196,6 +252,7 @@ class _Entry:
     starts: tuple[int, ...] = ()  # PDF: where the text of each page starts in ``text``
     numbers: tuple[int, ...] = ()  # PDF: the page number of each of ``starts``
     state: str = ""  # PDF: what is known of its text
+    sections: tuple[Section, ...] = ()  # its headings, none for slides and PDF
 
 
 class SearchIndex:
@@ -292,8 +349,11 @@ class SearchIndex:
     def _read(path: Path, stamp: tuple[int, int, float]) -> _Entry:
         from deskc.store import load_document, render_page
 
-        title = load_document(path).title
-        text, headings = page_parts(render_page(path))
+        document = load_document(path)
+        title = document.title
+        parser = _parse(render_page(path))
+        text = " ".join("".join(parser.parts).split())
+        headings = " ".join("".join(parser.headings).split())
         words: dict[str, int] = {}
         for part, weight in (
             (text, BODY_WEIGHT),
@@ -303,7 +363,14 @@ class SearchIndex:
             for word in _TOKEN.findall(fold_text(part)):
                 words[word] = weight  # the parts come in order of weight
         return _Entry(
-            title, path.stat().st_mtime, stamp, text, fold_text(text), fold_text(title), words
+            title,
+            path.stat().st_mtime,
+            stamp,
+            text,
+            fold_text(text),
+            fold_text(title),
+            words,
+            sections=() if document.slides else _sections(parser),
         )
 
     def _drop(self, slug: str) -> None:
@@ -427,6 +494,39 @@ class SearchIndex:
             found = [(origin[s], origin[e - 1] + 1) for s, e in found]
         return _merge(found), len(found)
 
+    def _closeness(self, folded: str, words: list[str]) -> float:
+        """How well a title or heading holds the query words. 0 when it holds none."""
+        tokens = _TOKEN.findall(folded)
+        total = 0.0
+        for word in words:
+            if _TOKEN.fullmatch(word):
+                near = self._near_words(word)
+                total += max((near.get(t, 0) for t in tokens), default=0)
+            elif word in folded:
+                total += EXACT if word == folded else PART
+        return total
+
+    def _section(
+        self, entry: _Entry, words: list[str], spans: list[tuple[int, int]]
+    ) -> Section | None:
+        """The heading to open a found document at, or None for its top.
+
+        The heading that holds the words best, if it holds them better than the title does. Else
+        the top when the title holds every word, else the heading above the first word found.
+        """
+        if not entry.sections:
+            return None
+        title = self._closeness(entry.folded_title, words)
+        close, _, best = max(
+            (self._closeness(s.folded, words), -i, s) for i, s in enumerate(entry.sections)
+        )
+        if close > title:
+            return best
+        if not spans or all(self._closeness(entry.folded_title, [w]) for w in words):
+            return None
+        at = bisect_right(entry.sections, spans[0][0], key=lambda s: s.start)
+        return entry.sections[at - 1] if at else None
+
     def pdf_states(self, project: Project) -> dict[str, str]:
         """The state of the text of each PDF of the project, by slug. Starts the reading."""
         with self._lock:
@@ -464,7 +564,9 @@ class SearchIndex:
             for slug in ranked[:MAX_RESULTS]:
                 e = self._entries[slug]
                 spans, n = self._spans(e, words)
-                snippet, marks = snippet_of(e.text, spans)
+                under = self._section(e, words, spans)
+                after = [s for s in spans if under and s[0] >= under.start]
+                snippet, marks = snippet_of(e.text, after or spans)
                 in_title = any(
                     word in e.folded_title
                     if not _TOKEN.fullmatch(word)
@@ -475,5 +577,8 @@ class SearchIndex:
                     e.numbers[bisect_right(e.starts, spans[0][0]) - 1] if spans and e.starts else 0
                 )
                 state = e.state if e.state != pdf_text.INDEXED else ""
-                hits.append(Hit(slug, e.title, snippet, marks, n, in_title, page, state))
+                heading, link = (under.name, under.anchor) if under else ("", "")
+                hits.append(
+                    Hit(slug, e.title, snippet, marks, n, in_title, page, state, heading, link)
+                )
             return hits

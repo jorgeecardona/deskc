@@ -29,10 +29,12 @@ one in the pane. A visit with no address opens the document the agent changed la
 you read last. **Close** closes the pane: then pick the next thing in the list.
 
 The search box above the list looks in the text of every document. Press `/` to reach it. A result
-shows the words in context, and a press opens the document at the first hit. A typo still finds
-the word (`lisbn` finds Lisbon, `harbor` finds harbour). With 2 or more words, a document that
-misses one of them comes after the ones that have all. A word in the title counts most, then a
-heading, then the text.
+shows the words in context, and a press opens the document at the first hit. When the words are
+under a heading, the result shows that heading and a press opens the document there.
+
+A typo still finds the word (`lisbn` finds Lisbon, `harbor` finds harbour). With 2 or more words,
+a document that misses one of them comes after the ones that have all. A word in the title counts
+most, then a heading, then the text.
 
 The browser's Back button walks the pages you opened. A dot marks a document with new parts. In a
 narrow window the list is a drawer: press **Contents**.

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A ```lean code block (or ```lean4) is coloured: keywords, names, symbols like ∀ and →, numbers, comments. In the full-size view the **Copy** button no longer covers the end of a long line.
 - Search finds words inside the text of a PDF and shows the page. The hub reads PDFs in the background with `pypdf` (now installed with deskc), up to 50 MB, 3,000 pages and 60 seconds each, and says when a PDF has no text, has a password or is broken.
 - Search finds a word with a typo (`lisbn` finds Lisbon, `harbor` finds harbour). Matches in a title come first, then in a heading, then in the text, and with 2 or more words a document that misses one word is still listed, after the others. Searches on 5,000 documents take about 30 ms, and the first one is 2.5 times faster.
 - In the Designs list, designs with no option chosen come first under "New", with a dot, and each design shows how long ago it changed. The others follow under "Earlier", newest first.

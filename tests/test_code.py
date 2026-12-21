@@ -54,3 +54,23 @@ def test_each_colour_is_readable_on_the_grey_of_a_code_block() -> None:
 def test_the_agent_is_told_to_name_the_language() -> None:
     assert "language" in mcp_server.INSTRUCTIONS
     assert "```python" in mcp_server.INSTRUCTIONS
+
+
+def test_a_lean_block_gets_the_lean_grammar_once() -> None:
+    from deskc.code import CODE_RUNNER
+
+    assert CODE_RUNNER.count('registerLanguage("lean"') == 1
+    assert '"lean4"' in CODE_RUNNER  # the alias
+    page = markdown_html(
+        "```lean4\ntheorem t : 1 ≤ 2 := by norm_num\n```\n\n```lean\ndef x := 1\n```"
+    )
+    assert 'class="language-lean4"' in page
+    assert 'class="language-lean"' in page
+
+
+def test_the_lean_grammar_is_registered_before_the_blocks_are_coloured(tmp_path: Path) -> None:
+    project = Project("shop", tmp_path)
+    project.write_document("l", "# L\n\n```lean\ntheorem t : 1 ≤ 2 := by norm_num\n```")
+    page = with_page_bridge(project.render_document("l"))
+    assert page.count('registerLanguage("lean"') == 1
+    assert page.index('registerLanguage("lean"') < page.index("hljs.highlightElement")

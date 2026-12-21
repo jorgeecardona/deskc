@@ -66,7 +66,7 @@ A shared board of design options and documents. People watch it live in a browse
   does not parse is reported: fix it.
 - Captions: a paragraph `Table: words` right above a table is its caption. `Figure: words` right
   below a picture or a diagram is its caption. The page numbers them.
-- Code: name the language on a code block (```python). It is coloured and gets a Copy button. In
+- Code: name the language on a code block (```python). It is coloured and gets a Copy button (```lean too). In
   html: <pre><code class="language-python">.
 - Several documents of one piece of work share a group (write_document group="launch-plan"): the
   board lists them under that name. Link them to each other.

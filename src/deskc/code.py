@@ -18,6 +18,34 @@ HIGHLIGHT_URL = f"/vendor/{HIGHLIGHT_FILE.name}"
 
 CODE_BLOCK = re.compile(r"<pre[^>]*>\s*<code\b", re.IGNORECASE)
 
+# Lean 4 for highlight.js (the stock build has none). A statement is mostly a type, so a dotted
+# name is one token (``Real.set`` is not the keyword ``set``), and the binders are keywords.
+LEAN_GRAMMAR = r"""hljs.registerLanguage("lean", (h) => ({
+  name: "Lean", aliases: ["lean4"], unicodeRegex: true,
+  keywords: {
+    $pattern: /[\p{L}_][\p{L}\p{N}_'.!?\u2080-\u209c]*/u,
+    keyword: "theorem lemma def abbrev instance structure class inductive where namespace section "
+      + "end open import variable universe axiom example mutual deriving fun by have show from at "
+      + "calc match with if then else do let in return forall exists suffices obtain rcases intro "
+      + "intros exact apply simp rw rfl induction cases omega ring linarith norm_num unfold "
+      + "constructor use refine noncomputable private protected partial unsafe macro syntax "
+      + "notation local set_option attribute export opaque extends fun",
+    literal: "true false",
+    built_in: "Nat Int Real Prop Type Sort Bool List Option Fin Set Finset String Unit",
+  },
+  contains: [
+    h.COMMENT("--", "$"), h.COMMENT("/-", "-/", { contains: ["self"] }), h.QUOTE_STRING_MODE,
+    // Not after a letter, "_" or ".": ``q.1`` and ``u_1`` stay plain, ``0..t`` keeps its 0.
+    { className: "number",
+      begin: /(?<![\p{L}\p{N}_.'])(?:0x[\da-fA-F]+|\d+(?:\.\d+)?)(?!\.?[\p{L}\d_])/ },
+    { className: "meta", begin: /@\[/, end: /\]/ },
+    { className: "title", begin: /(?<=\b(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|axiom|opaque)\s+)[^\s(){}\[\],:]+/ },
+    { className: "keyword", begin: /[∀∃λ∑∏∫](?:ᵐ|⁻|')?/ },
+    { className: "built_in", begin: /[\u211d\u2115\u2124\u211a\u2102]/ },
+    { className: "symbol", begin: /[→←↔∧\u2228¬≤≥≠∈∉⊆⊂\u222a∩\u00d7⟨⟩↦∘\u2223‖↑√∂]|:=|=>|\.\./ },
+  ],
+}));"""
+
 # Each colour has a contrast of 4.5 or more on the grey of a code block (#f4f6fa on a page,
 # #f0f2f6 on a slide). ``tests/test_code.py`` checks it.
 CODE_COLOURS = {
@@ -34,6 +62,7 @@ CODE_COLOURS = {
 # The buttons are outside <body>, like the diagram zoom, so quoted words and pins do not see them.
 # They show only in the full-size view, and never on slides or in print.
 CODE_RUNNER = f"""<script src="{HIGHLIGHT_URL}"></script>
+<script>{LEAN_GRAMMAR}</script>
 <style>
 .hljs-comment,.hljs-quote{{color:{CODE_COLOURS["comment"]};font-style:italic}}
 .hljs-keyword,.hljs-selector-tag,.hljs-doctag{{color:{CODE_COLOURS["keyword"]}}}
@@ -50,6 +79,7 @@ CODE_RUNNER = f"""<script src="{HIGHLIGHT_URL}"></script>
   border:1px solid #c9ced9;border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}}
 [data-deskc-copy]:hover{{color:#17191b;border-color:#8c2f1b}}
 html[data-deskc-full] [data-deskc-copy]{{display:block}}
+html[data-deskc-full] pre:has(> code){{padding-right:4.5em}}  /* the button must not cover the text */
 @media print{{[data-deskc-copy]{{display:none!important}}}}
 </style>
 <script>

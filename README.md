@@ -188,7 +188,8 @@ agent for a document. It opens as one page, and its link can be bookmarked.
 - Text documents are markdown, GitHub style: tables, task lists, footnotes, `> [!NOTE]` boxes.
 - A `mermaid` code block draws a diagram. Mermaid ships with deskc, so it works offline.
 - A code block with a language (```python) is coloured and has a **Copy** button in the full-size
-  view. highlight.js ships with deskc, so it works offline. In HTML use
+  view. highlight.js ships with deskc, so it works offline. ```lean (or ```lean4) is coloured too.
+  In HTML use
   `<pre><code class="language-python">`.
 - **Zoom** on a diagram shows it over the whole page: the wheel zooms, a drag moves, Esc closes.
 - Documents with their own charts or layout are HTML. `<pre class="mermaid">` works there too.

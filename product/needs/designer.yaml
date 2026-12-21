@@ -435,3 +435,21 @@ needs:
         quote: "I dont really care for AB or C you picj or ask fable"
         locator: conversation 2026-12-21, on the fuzzy-search options (pm picked A)
     proofs: []
+
+  - id: DK-27
+    text: >
+      A person reads and explores a large Lean proof (about 113,000 lines) on the board: Lean code
+      is highlighted, a name opens its definition, and the dependencies of a theorem can be seen
+      and followed.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "please"
+        locator: conversation 2026-12-21, answer to "Did you ask the math agent to talk to deskc, and do you want this recorded as a need for deskc?"
+      - kind: secondary
+        who: quiet-voltron-731c7 (agent of project math), asked by Jorge
+        date: '2026-12-21'
+        quote: "read and explore large Lean proofs locally in deskc (our own projects, plus Alpoge's RH proof, compact edition ~113k lines)"
+        locator: cabildo DM 27091
+    proofs: []

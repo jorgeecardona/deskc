@@ -648,6 +648,7 @@ addEventListener("message", (e) => {
     const part = m.part && findPart(m.part);
     if (part) part.scrollIntoView();
     else if (m.y > 0) scrollTo(0, m.y);
+    if (m.part) parent.postMessage({ deskc: "went", y: Math.round(scrollY) }, "*");
   });
   if (m.deskc === "find") Promise.resolve(window.deskcReady).then(() => find(m.words));
   if (m.deskc === "look") {  // the reader's style, text size and margins

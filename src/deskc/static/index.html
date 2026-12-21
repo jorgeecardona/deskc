@@ -771,7 +771,7 @@ function openOverlay(slug, optionId, part = "") {
   overlay.current = optionId;
   overlay.slide = (slug === "doc" && recall(`slide.${optionId}`)) || 1;
   overlay.find = null;
-  overlay.part = overlay.anchor = part;   // the part is used once; the anchor stays in the address
+  overlay.part = overlay.anchor = part;   // the part is kept until the page went there; the anchor stays
   ovEl.hidden = false;
   document.body.classList.add("reading");
   buildOverlay();
@@ -827,7 +827,7 @@ function openFromHash() {
   if (!isDesign && !exists(a.key)) return;
   // The same document, only another heading (Back after a heading was chosen): scroll, no reload.
   if (a.design === "doc" && overlay.design === "doc" && overlay.current === a.option) {
-    overlay.anchor = a.part;
+    overlay.anchor = overlay.part = a.part;
     currentFrame()?.contentWindow.postMessage({ deskc: "goto", part: a.part }, "*");
     return;
   }
@@ -1462,12 +1462,17 @@ window.addEventListener("message", (e) => {
     drawPins();
     if (overlay.design === "doc") {
       const y = keeps("scroll") ? recall(`at.${overlay.current}`) : null;
+      // The part stays until the page says it went there: a page can be loaded again while it draws.
       currentFrame().contentWindow.postMessage({ deskc: "goto", y, part: overlay.part }, "*");
-      overlay.part = "";
       const sheetIndex = keeps("sheet") ? recall(`sheet.${overlay.current}`) : null;
       if (sheetIndex !== null) currentFrame().contentWindow.postMessage({ deskc: "sheet-goto", index: sheetIndex }, "*");
       if (overlay.find) currentFrame().contentWindow.postMessage({ deskc: "find", words: overlay.find }, "*");
     }
+  }
+  else if (e.data.deskc === "went" && current && overlay.design === "doc") {
+    overlay.part = "";
+    // Kept at once: a page loaded again before the scroll is remembered would start at the top.
+    if (keeps("scroll")) remember(`at.${overlay.current}`, e.data.y);
   }
   else if (e.data.deskc === "at" && current && overlay.design === "doc") remember(`at.${overlay.current}`, e.data.y);
   else if (e.data.deskc === "sheet" && current && overlay.design === "doc") remember(`sheet.${overlay.current}`, e.data.index);

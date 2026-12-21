@@ -98,3 +98,42 @@ def test_pressing_a_heading_sets_the_address(board: str) -> None:
         tab.go_back()
         tab.wait_for_function("location.hash === '#doc/two'")
         browser.close()
+
+
+# A page that draws slowly, as a long Lean file does while its code is coloured.
+SLOW_DRAWING = "window.deskcReady = new Promise((done) => setTimeout(done, 2500));"
+
+
+def test_a_slow_space_page_still_goes_to_the_heading_on_the_first_load(tmp_path: Path) -> None:
+    """The page of a space file is loaded again when the board connects, before it is drawn."""
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    server = make_server(0, boards, lambda _url: None)
+    assert server is not None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    root = tmp_path / "repo"
+    (root / "lean").mkdir(parents=True)
+    (root / "lean" / "mod.md").write_text(f"# Mod\n\n{FILLER}\n\n## {HEADING}\n\n{FILLER}\n")
+    (root / "deskc.toml").write_text('[[space]]\nname = "m"\npath = "lean"\n')
+    url = f"http://{boards.add(root).project.name}.localhost:{server.server_address[1]}/"
+    try:
+        with sync_api.sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch(
+                    args=["--host-resolver-rules=MAP *.localhost 127.0.0.1"]
+                )
+            except sync_api.Error as error:  # no browser installed
+                pytest.skip(str(error))
+            tab = browser.new_page(viewport={"width": 1280, "height": 800})
+            tab.add_init_script(SLOW_DRAWING)
+            loads: list[str] = []
+            tab.on(
+                "request", lambda r: loads.append(r.url) if "/docs/m-mod.html" in r.url else None
+            )
+            tab.goto(f"{url}#doc/m-mod/{ANCHOR}")
+            tab.wait_for_timeout(1500)
+            assert len(loads) > 1, "the page was not loaded again: this test proves nothing"
+            assert heading_in_view(frame_of(tab, "m-mod"))
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

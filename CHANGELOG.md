@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 - In a space with `look = "declarations"`, a folded explanation keeps each formula on one line and now holds all its paragraphs, formulas and lists, and a shortened name draws its formula.
+- An address with a heading (`#doc/name/heading`) goes to the heading on the first load too, also for a long file of a space that takes a while to draw.
 - Your name chip (`Guest-xxx (you)`) is back at the top right, with a chip for each other person who has the same project on screen.
 - A space with `look = "declarations"` in `deskc.toml` draws each theorem or definition as a numbered card with a short name, chips for what it uses, and long text and proofs folded.
 - The Board canvas is gone: designs, documents and screenshots open from the list into the reading pane, and closing the pane shows an empty page (cards, dragging, zoom, **Fit**, live cursors and note badges on cards went with it).

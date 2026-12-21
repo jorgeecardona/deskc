@@ -472,6 +472,11 @@ needs:
         date: '2026-12-21'
         quote: "this is just hard to read"
         locator: conversation 2026-12-21, screenshot of option A on the Bessel.H1Close page (lean-demo)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "Like Lean cna be ery dry thats why instructor maybe could help"
+        locator: conversation 2026-12-21, on why the Lean page is hard to read: plain-language explanations written by a model (instructor), made by the generator, not by deskc
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

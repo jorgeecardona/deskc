@@ -98,6 +98,7 @@ http://cabildo.localhost:8765/#board       the canvas of all cards
 - The project root is the nearest folder above where you run deskc that has `product/`, else
   the nearest with `.git`. Use `--root DIR` to set it.
 - Chrome, Firefox and Edge open `*.localhost` by themselves. Safari is not tested.
+- The Lean syntax colours need Safari 16.4 or newer (the grammar uses regex lookbehind). Other browsers are current.
 - Port 8765 is used by another program? Set `DESKC_PORT=8800` for deskc and the agent.
 
 ## The hub

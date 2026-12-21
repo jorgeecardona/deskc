@@ -106,6 +106,13 @@ MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
 OPEN_COOLDOWN_SECONDS = 600  # a project's page is opened for the person at most this often
 
 
+# A heading shows a "#" on hover: pressing it puts the address of the heading in the address bar.
+HEADING_LINK_STYLE = (
+    "<style>:is(h1,h2,h3,h4,h5,h6):hover{cursor:pointer}"
+    ":is(h1,h2,h3,h4,h5,h6):hover::after{content:' #';color:#8a8f8d}</style>"
+)
+
+
 class Feed:
     """Send each message to every open page of one project, and remember where the agents are."""
 
@@ -551,7 +558,7 @@ addEventListener("click", (e) => {
   const a = e.target.closest?.("a");
   const href = a?.getAttribute("href") ?? a?.getAttribute("xlink:href");  // a link in a diagram
   if (href == null || !window.deskcDocument || parent === window || e.defaultPrevented) return;
-  const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#(.*))?$/) || href.match(/^#doc\\/([a-z0-9-]+)$/);
+  const doc = href.match(/^(?:\\.\\/)?([a-z0-9][a-z0-9-]*)\\.(?:md|html)(?:#(.*))?$/) || href.match(/^#doc\\/([a-z0-9-]+)(?:\\/(.*))?$/);
   if (!doc && href.startsWith("#")) {
     const part = findPart(href.slice(1));
     if (part && !document.getElementById(href.slice(1))) { e.preventDefault(); part.scrollIntoView(); }
@@ -561,20 +568,33 @@ addEventListener("click", (e) => {
   if (doc) parent.postMessage({ deskc: "open", slug: doc[1], part: doc[2] || "" }, "*");
   else parent.postMessage({ deskc: "link", href: String(a.href?.baseVal ?? a.href ?? href) }, "*");
 });
+// The name of each heading as GitHub makes it: its id, else its words. A second heading of one
+// name is "name-1".
+function headingNames() {
+  const named = (text) => text.trim().toLowerCase().replace(/[^\\p{L}\\p{N}\\s_-]/gu, "").replace(/\\s/g, "-");
+  const seen = {};
+  return [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => {
+    const link = named(h.textContent);
+    seen[link] = (seen[link] ?? -1) + 1;
+    return [h, h.id || (seen[link] ? `${link}-${seen[link]}` : link)];
+  });
+}
 // A part of a page: an element with that id, or the heading GitHub would name like that.
 function findPart(name) {
   let id = name;
   try { id = decodeURIComponent(name); } catch { /* keep it as written */ }
-  const named = (text) => text.trim().toLowerCase().replace(/[^\\p{L}\\p{N}\\s_-]/gu, "").replace(/\\s/g, "-");
   if (!id) return null;
-  const seen = {};  // a second heading of one name is "name-1", as on GitHub
-  const heading = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].find((h) => {
-    const link = named(h.textContent);
-    seen[link] = (seen[link] ?? -1) + 1;
-    return (seen[link] ? `${link}-${seen[link]}` : link) === id.toLowerCase();
-  });
-  return document.getElementById(id) || heading;
+  const heading = headingNames().find(([, n]) => n.toLowerCase() === id.toLowerCase());
+  return document.getElementById(id) || heading?.[0];
 }
+// A press on a heading (not on a link, not a selection) asks the board for its address.
+addEventListener("click", (e) => {
+  const h = e.target.closest?.("h1,h2,h3,h4,h5,h6");
+  if (!h || !window.deskcDocument || window.deskcSlides || parent === window || pinning) return;
+  if (e.target.closest("a") || !getSelection().isCollapsed) return;
+  const name = headingNames().find(([x]) => x === h)?.[1];
+  if (name) parent.postMessage({ deskc: "heading", part: name }, "*");
+});
 // The board remembers how far a document was read, and sends the page back there.
 let moved = 0;
 addEventListener("scroll", () => {
@@ -1098,7 +1118,7 @@ class Handler(BaseHTTPRequestHandler):
                     page += f"<style>@page{{size:{paper}}}</style>"
             else:
                 page += changes_script(project, slug, page)
-                page += "<script>window.deskcDocument = true;</script>"
+                page += "<script>window.deskcDocument = true;</script>" + HEADING_LINK_STYLE
                 stamp = data_stamp(project.data_folder(slug))
                 page = with_report(page, version_of(project.read_document(slug) + stamp))
             # After the old version is embedded, so the data is sent once.

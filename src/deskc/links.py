@@ -12,7 +12,7 @@ from deskc.sections import anchor
 
 # The same two shapes that the page's click handler opens as another document.
 DOCUMENT = re.compile(r"^(?:\./)?([a-z0-9][a-z0-9-]*)\.(?:md|html)(?:#(.*))?$")
-ON_BOARD = re.compile(r"^#doc/([a-z0-9-]+)$")
+ON_BOARD = re.compile(r"^#doc/([a-z0-9-]+)(?:/(.*))?$")
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 MAX_NAMED = 10
 
@@ -77,7 +77,7 @@ def broken_links(page: str, other: Callable[[str], str | None]) -> list[str]:
         found = DOCUMENT.match(link) or ON_BOARD.match(link)
         if found:
             target = other(found[1])
-            part = found[2] if found.re is DOCUMENT else None
+            part = found[2]
             if target is None or (part and not _Page(target).has(part)):
                 broken.append(link)
         elif link.startswith("#") and not here.has(link[1:]):

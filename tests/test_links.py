@@ -22,6 +22,7 @@ def other(name: str) -> str | None:
         "guide.md",
         "./guide.html",
         "#doc/guide",
+        "#doc/guide/set-up-step-1-1",
         "guide.md#set-up-step-1",
         "guide.md#set-up-step-1-1",
         "#here",
@@ -34,7 +35,10 @@ def test_a_good_link_is_not_reported(link: str) -> None:
     assert broken_links(f'<h2>Here</h2><a href="{link}">x</a>', other) == []
 
 
-@pytest.mark.parametrize("link", ["nope.md", "#doc/nope", "guide.md#set-up-step-2", "#elsewhere"])
+@pytest.mark.parametrize(
+    "link",
+    ["nope.md", "#doc/nope", "#doc/guide/set-up-step-2", "guide.md#set-up-step-2", "#elsewhere"],
+)
 def test_a_link_to_nothing_is_reported_once(link: str) -> None:
     page = f'<h2>Here</h2><a href="{link}">x</a><a href="{link}">y</a>'
     assert broken_links(page, other) == [link]

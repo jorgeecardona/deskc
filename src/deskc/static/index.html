@@ -1106,7 +1106,7 @@ function setAddress(hash) {
 }
 const narrow = () => matchMedia("(max-width: 800px)").matches;
 
-function openOverlay(slug, optionId) {
+function openOverlay(slug, optionId, part = "") {
   if (overlay.design) closeOverlay(false);
   if (narrow()) document.body.classList.add("side-closed");
   trail = [];
@@ -1115,6 +1115,7 @@ function openOverlay(slug, optionId) {
   overlay.current = optionId;
   overlay.slide = (slug === "doc" && recall(`slide.${optionId}`)) || 1;
   overlay.find = null;
+  overlay.part = overlay.anchor = part;   // the part is used once; the anchor stays in the address
   ovEl.hidden = false;
   document.body.classList.add("reading");
   buildOverlay();
@@ -1146,11 +1147,29 @@ function closeOverlay(go = true) {
 
 // #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
 // A document is not a card: it is in the list.
+// A document may carry a heading: #doc/slug/heading. The heading is percent-encoded.
 const exists = (k) => k.startsWith("doc/") ? docs.some(d => d.slug === k.slice(4)) : cards.has(k);
+function addressOf(design, option, part = "") {
+  return `#${design}/${option}${part ? `/${encodeURIComponent(part)}` : ""}`;
+}
+function parseAddress(hash) {
+  let k = hash.replace(/^#/, "");
+  try { k = decodeURIComponent(k); } catch { /* keep it as written */ }
+  const [design, option, ...rest] = k.split("/");
+  const part = design === "doc" ? rest.join("/") : "";
+  return { key: option === undefined ? design : `${design}/${option}`, design, option, part };
+}
 function openFromHash() {
-  const k = decodeURIComponent(location.hash.slice(1));
-  if (k === "board" || !k) { if (overlay.design) closeOverlay(false); renderSide(); return; }
-  if (exists(k)) openOverlay(...k.split("/"));
+  const a = parseAddress(location.hash);
+  if (a.key === "board" || !a.design) { if (overlay.design) closeOverlay(false); renderSide(); return; }
+  if (!exists(a.key)) return;
+  // The same document, only another heading (Back after a heading was chosen): scroll, no reload.
+  if (a.design === "doc" && overlay.design === "doc" && overlay.current === a.option) {
+    overlay.anchor = a.part;
+    currentFrame()?.contentWindow.postMessage({ deskc: "goto", part: a.part }, "*");
+    return;
+  }
+  openOverlay(a.design, a.option, a.part);
 }
 window.addEventListener("hashchange", openFromHash);
 
@@ -1201,7 +1220,7 @@ function buildOverlay() {
   drawWidthLabel();
   document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
-  setAddress(`#${d.slug}/${overlay.current}`);
+  setAddress(addressOf(d.slug, overlay.current, d.slug === "doc" ? overlay.anchor : ""));
   remember("last", `${d.slug}/${overlay.current}`);
   renderSide();
   document.getElementById("ov-tabs").replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
@@ -1832,6 +1851,14 @@ window.addEventListener("message", async (e) => {
 });
 
 // ---------- links inside a document ----------
+// A press on a heading puts its address in the address bar and on the clipboard, to be shared.
+window.addEventListener("message", (e) => {
+  if (e.data?.deskc !== "heading" || typeof e.data.part !== "string" || !e.data.part) return;
+  if (overlay.design !== "doc" || e.source !== currentFrame()?.contentWindow) return;
+  overlay.anchor = e.data.part;
+  setAddress(addressOf("doc", overlay.current, overlay.anchor));
+  navigator.clipboard?.writeText(location.href).catch(() => {});   // the address bar has it anyway
+});
 const linkBar = document.getElementById("ov-link");
 const backButton = document.getElementById("ov-back");
 let trail = [];   // the documents a person came through by their links, oldest first
@@ -1844,8 +1871,7 @@ function showBack() {
 function followLink(slug, part) {
   const here = overlay.design === "doc" ? overlay.current : null;
   const next = here ? [...trail, here] : [];
-  openOverlay("doc", slug);
-  overlay.part = part;
+  openOverlay("doc", slug, part);
   trail = next;
   showBack();
 }

@@ -580,3 +580,15 @@ needs:
     proofs:
       - "test:tests/test_no_canvas_browser.py::test_closing_shows_an_empty_page_and_every_path_opens_the_pane"
       - "test:tests/test_no_canvas_browser.py::test_a_broken_option_that_is_not_on_show_is_reported"
+
+  - id: DK-32
+    text: >
+      The person sees their own name chip at the top right and who else is looking at the same
+      project, as before the board canvas was removed.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "Sure, let's have it."
+        locator: conversation 2026-12-21, answer to: do you want the Guest chip and the other people's presence marks back (removed in 0.1.132 with the canvas)
+    proofs: []

@@ -609,3 +609,16 @@ needs:
     proofs:
       - "test:tests/test_presence_browser.py::test_two_people_see_each_other_until_one_leaves"
       - "test:tests/test_server.py::test_a_page_that_says_it_is_here_reaches_the_other_pages"
+
+  - id: DK-33
+    text: >
+      A Lean statement and its proof are shown translated into a human readable proof: the
+      statement typeset as mathematics, then the idea of the proof in plain sentences, next to the
+      Lean text.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "The idea is that code like this we should be able to translate it into a human readable proof."
+        locator: conversation 2026-12-21, screenshot of Theorem 10, gdat_w (Bessel/EvenKernel21.lean:57): a raw Lean statement with no explanation
+    proofs: []

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- The contents list beside a document leaves out the repeated start of dotted names (`Bessel.Bracket.fpv` shows as `fpv`, the full name on hover), and a long name wraps instead of being cut off.
 - In a space with `look = "declarations"`, a folded explanation keeps each formula on one line and now holds all its paragraphs, formulas and lists, and a shortened name draws its formula.
 - An address with a heading (`#doc/name/heading`) goes to the heading on the first load too, also for a long file of a space that takes a while to draw.
 - Your name chip (`Guest-xxx (you)`) is back at the top right, with a chip for each other person who has the same project on screen.

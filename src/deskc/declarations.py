@@ -12,6 +12,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from html.parser import HTMLParser
 
 from markdown_it.token import Token
 
@@ -79,7 +80,6 @@ details.deskc-expl[open] .deskc-label::after{content:"less";margin-left:8px;font
 .deskc-more[open] summary{display:none}
 .deskc-more::details-content{display:contents}
 .deskc-more:not([open])::details-content{display:none}
-[data-deskc=contents] button{overflow-wrap:anywhere}
 [data-deskc=contents] button[data-kind]{border-left:3px solid var(--kind);padding-left:8px;margin:1px 0}
 [data-deskc=contents] button[data-kind=blue]{--kind:#2457d6} [data-deskc=contents] button[data-kind=green]{--kind:#12653d}
 [data-deskc=contents] button[data-kind=purple]{--kind:#6a3fb5} [data-deskc=contents] button[data-kind=amber]{--kind:#8a5200}
@@ -188,6 +188,97 @@ def short_names(names: Sequence[str], title: str = "") -> list[str]:
     for name, cut in zip(names, short, strict=True):
         full_of.setdefault(cut, set()).add(name)
     return [name if len(full_of[cut]) > 1 else cut for name, cut in zip(names, short, strict=True)]
+
+
+# A heading that is one dotted identifier, such as ``Bessel.Bracket.fpv``: no spaces, at least one
+# dot, and no part starts with a digit (so ``v1.2`` is not one).
+DOTTED = re.compile(r"[^\W\d][\w'\u2019\u2032?!]*(\.[^\W\d][\w'\u2019\u2032?!]*)+")
+# ``server.py`` is the name of a file, not a name under ``server``.
+FILE_ENDINGS = frozenset(
+    [
+        "c",
+        "cpp",
+        "css",
+        "csv",
+        "go",
+        "h",
+        "html",
+        "ipynb",
+        "js",
+        "json",
+        "jsx",
+        "lean",
+        "lock",
+        "md",
+        "pdf",
+        "py",
+        "rs",
+        "sh",
+        "sql",
+        "toml",
+        "ts",
+        "tsx",
+        "txt",
+        "xlsx",
+        "yaml",
+        "yml",
+    ]
+)
+
+
+def _is_dotted(name: str) -> bool:
+    if not DOTTED.fullmatch(name):
+        return False
+    parts = name.split(".")
+    first, *rest = parts
+    return not (first and len(rest) == 1 and rest[0].lower() in FILE_ENDINGS)
+
+
+class _Headings(HTMLParser):
+    """The words of the title and of each ``h2`` and ``h3`` of a page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.title = ""
+        self.names: list[str] = []
+        self._tag = ""
+        self._words: list[str] = []
+        self._skip = False  # a declaration card has its short name already
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("h1", "h2", "h3"):
+            self._tag, self._words = tag, []
+            self._skip = any(name == "data-short" for name, _ in attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != self._tag:
+            return
+        text = "".join(self._words).strip()
+        if tag == "h1":
+            self.title = self.title or text
+        elif not self._skip:
+            self.names.append(text)
+        self._tag = ""
+
+    def handle_data(self, data: str) -> None:
+        if self._tag:
+            self._words.append(data)
+
+
+def short_headings(page: str) -> dict[str, str]:
+    """The ``h2`` and ``h3`` headings of a page that the contents list can shorten.
+
+    Only a heading that is one dotted identifier is shortened, by the rule of ``short_names``.
+    A sentence, a version such as ``v1.2`` and a file name stay as they are.
+    """
+    if page.count("<h2") + page.count("<h3") < 1:
+        return {}
+    parser = _Headings()
+    parser.feed(page)
+    parser.close()
+    names = list(dict.fromkeys(n for n in parser.names if _is_dotted(n)))
+    title = parser.title if _is_dotted(parser.title) else ""
+    return {n: s for n, s in zip(names, short_names(names, title), strict=True) if n != s}
 
 
 def _inline(children: list[Token], env: dict[str, str]) -> str:

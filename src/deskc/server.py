@@ -44,7 +44,7 @@ from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.charts import chart_runner, has_chart
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
-from deskc.declarations import open_folds
+from deskc.declarations import open_folds, short_headings
 from deskc.events import Notifier
 from deskc.export import PAPERS, ExportError, page_url, to_pdf
 from deskc.fonts import FONT_FILES
@@ -354,13 +354,17 @@ const selectorOf = (el) => {
   const nav = document.createElement("nav");
   const style = document.createElement("style");
   style.textContent = "[data-deskc]{position:fixed;top:32px;left:20px;max-height:calc(100vh - 64px);overflow:auto;"
-    + "font:13px/1.35 system-ui}[data-deskc] button{all:unset;display:block;cursor:pointer;color:#5b6477;padding:4px 0}"
+    + "font:13px/1.35 system-ui}[data-deskc] button{all:unset;display:block;overflow-wrap:anywhere;cursor:pointer;color:#5b6477;padding:4px 0}"
     + "[data-deskc] button:hover{color:#1d2433}[data-deskc] button.sub{padding-left:12px}@media print{[data-deskc]{display:none}}";
   nav.setAttribute("data-deskc", "contents");
   for (const h of headings) {
     const b = document.createElement("button");
-    // A card's heading is listed by its short name, which may wrap at "_" and ".".
-    b.textContent = h.dataset.short?.replace(/([_.])/g, "$1\u200b") || h.textContent;
+    // A card's heading and a dotted name are listed by their short name, with the full name on
+    // hover. A long name may wrap at "_" and ".".
+    const full = h.querySelector(".deskc-name")?.title || h.textContent.trim();
+    const short = h.dataset.short || window.deskcShortNames?.[full];
+    b.textContent = (short || full).replace(/([_.])(?=[^\\s\\d])/g, "$1\u200b");
+    b.title = full;
     if (h.dataset.kind) b.dataset.kind = h.dataset.kind;
     // A name with a formula is copied as the card draws it: its short name is TeX source.
     const name = h.querySelector(".deskc-name .math")?.closest(".deskc-name");
@@ -694,6 +698,15 @@ def changes_script(project: Project, slug: str, page: str) -> str:
         }
     ).replace("<", "\\u003c")
     return f"<script>window.deskcChanges = {versions};</script>"
+
+
+def names_script(page: str) -> str:
+    """The short names of the headings of a page, for its contents list. "" when there are none."""
+    short = short_headings(page)
+    if not short:
+        return ""
+    data = json.dumps(short).replace("<", "\\u003c")
+    return f"<script>window.deskcShortNames = {data};</script>"
 
 
 def with_title(page: str, title: str) -> str:
@@ -1145,7 +1158,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif paper in PAPERS and SLIDE_PAGE not in page:  # a slide deck sets its own size
                     page += f"<style>@page{{size:{paper}}}</style>"
             else:
-                page += changes_script(project, slug, page)
+                names = names_script(page)
+                page += changes_script(project, slug, page) + names
                 page += "<script>window.deskcDocument = true;</script>" + HEADING_LINK_STYLE
                 stamp = data_stamp(project.data_folder(slug))
                 page = with_report(page, version_of(project.read_document(slug) + stamp))

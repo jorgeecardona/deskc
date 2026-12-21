@@ -395,6 +395,11 @@ needs:
         date: '2026-12-21'
         quote: "better discovery fo folders? we still need to add some folders ot the .desck config file no?"
         locator: conversation 2026-12-21
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "mmmmg, mostly A but I am in between A and B"
+        locator: conversation 2026-12-21, choice on the folder-discovery design
     proofs: []
 
   - id: DK-25

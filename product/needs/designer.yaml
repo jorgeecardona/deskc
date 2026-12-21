@@ -413,3 +413,15 @@ needs:
         quote: "you say that but I have a har time seeing that document in the list, how meta ;)"
         locator: conversation 2026-12-21, screenshot of the Designs list (10 designs, Folder discovery 4th, no age, no waiting mark)
     proofs: []
+
+  - id: DK-26
+    text: >
+      The search box finds documents even when the person types a part of a word, a typo or
+      words in another order, and puts the best match first.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "can we add fuzzy search in some intelligent way?"
+        locator: conversation 2026-12-21
+    proofs: []

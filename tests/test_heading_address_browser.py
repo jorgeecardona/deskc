@@ -47,12 +47,13 @@ def frame_of(tab: Any, slug: str) -> Any:
 
 
 def heading_in_view(page: Any) -> bool:
-    page.wait_for_timeout(1000)  # the board sends the scroll after the page is ready
-    return page.evaluate(
+    """Wait for the board to scroll to the heading: it does so once the page is ready."""
+    page.wait_for_function(
         "n => { const h = [...document.querySelectorAll('h2')].find(e => e.textContent.includes(n));"
         " const r = h.getBoundingClientRect(); return r.top > -5 && r.top < innerHeight / 2; }",
-        "zero two",
+        arg="zero two",
     )
+    return True
 
 
 def test_the_address_carries_the_heading(board: str) -> None:

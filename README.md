@@ -1,6 +1,6 @@
 <h1 align="center">deskc</h1>
 
-<p align="center"><strong>Open a local board, ask your agent for design options, then choose and move them yourself.</strong></p>
+<p align="center"><strong>Open a local board, ask your agent for design options, then read them and choose.</strong></p>
 
 <p align="center">
   <a href="https://pypi.org/project/deskc/"><img alt="PyPI" src="https://img.shields.io/pypi/v/deskc?style=flat-square"></a>
@@ -26,7 +26,7 @@ pick is saved in the file.
 
 The list on the left is the library: documents (grouped), designs and screenshots. A press opens
 one in the pane. A visit with no address opens the document the agent changed last, else the one
-you read last. **Board** in the list shows the design options and screenshots on one canvas, to drag, zoom and compare. Documents are read in the pane, not on the canvas.
+you read last. **Close** closes the pane: then pick the next thing in the list.
 
 The search box above the list looks in the text of every document. Press `/` to reach it. A result
 shows the words in context, and a press opens the document at the first hit. A typo still finds
@@ -79,8 +79,8 @@ Python 3.12 or later. Linux, macOS, Windows (not tested on the last two).
    folder instead. It writes `.mcp.json`, and Claude Code asks each person before it uses it.
 3. Start the agent. `deskc mcp` starts the hub, a background process, and adds your project to it.
 4. Run `deskc open`. It prints the address of the board and opens it in your browser.
-5. Drag a card by its header. Double-click a page to interact with it.
-6. Ask the agent for a new option. It calls `propose_option` and the card appears on the page.
+5. Press a design in the list to see its options. Click **Choose** on the one you want.
+6. Ask the agent for a new option. It calls `propose_option` and the option appears as a new tab.
 
 ## Addresses
 
@@ -92,7 +92,7 @@ http://cabildo.localhost:8765/    the project "cabildo"
 http://cabildo.localhost:8765/#doc/plan    one document
 http://cabildo.localhost:8765/#home        one design, its options in tabs
 http://cabildo.localhost:8765/#home/b      the same design with option b selected
-http://cabildo.localhost:8765/#board       the canvas of all cards
+http://cabildo.localhost:8765/#board       the board with nothing open
 ```
 
 - The name is the folder name. If two folders have the same name, the second is `parent-name`.
@@ -131,7 +131,7 @@ project, share it.
   10 minutes per project. It does nothing over SSH or without a display. Set `DESKC_NO_OPEN=1` in
   your shell profile to turn it off, then run `deskc stop` so the next hub picks it up.
 - `?embed=1` hides the header and the contents list, for a program that shows the board inside its
-  own page. `?focus=<design>/<option>` centers one card. `?focus=doc/<slug>` opens a document.
+  own page. `?focus=<design>/<option>` opens one option. `?focus=doc/<slug>` opens a document.
 - State and the log are in `~/.local/state/deskc/`.
 - `deskc serve` runs the hub in the terminal instead. `deskc mcp --no-board` serves only the
   tools.
@@ -156,19 +156,19 @@ product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 
 ## Compare options
 
-- Give every option of a design the same `width`. The card shows the real layout, scaled down.
-  Without `width` the page is shown at the card width (about 420 px), as before.
+- Give every option of a design the same `width`. The pane shows the real layout, scaled down
+  when the window is narrower. Without `width` the page is as wide as the pane.
 - Press a design in the list, or open its `#<design>` link, to see its options in the pane: a row
   of tabs with each name and note, and the selected option large below. Flip with the tabs, the
   left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
-  **Compare on board** shows all the options of the design on the canvas. **Esc** drops a pin.
+  **Esc** drops a pin.
 
 ## Feedback
 
 People talk to the agent through the board. Everything is one file, `product/notes.jsonl`, that
 only grows: one JSON event per line.
 
-- Show an option **Full size**, type in the box, then **Add note** or **Changes wanted** (needs text).
+- Open an option, type in the box, then **Add note** or **Changes wanted** (needs text).
 - **Select words** in a document or HTML option, then write: the note is on those words. The agent
   gets them, and they stay highlighted until it handles the note. If a rewrite removes the words,
   the agent is told.
@@ -183,7 +183,7 @@ only grows: one JSON event per line.
   your note and marks the event handled.
 - Each tool result ends with "N unhandled feedback event(s)" while something waits, so the agent
   sees feedback without polling.
-- A card or a document with notes shows a badge or a line in the list. It says "changes wanted" until the agent handles the event.
+- A document with notes shows a line in the list. It says "changes wanted" until the agent handles the event.
 
 ## Documents
 
@@ -592,7 +592,7 @@ The command gets one event as JSON on stdin:
 - `list_artifacts`: the designs, their options and the documents.
 - `get_choices`: what a person chose, and the state of every option.
 - `propose_option`: add or replace one option as a full HTML page. Pass `width` (320 to 2560, for
-  example 1280) so the board renders the page at that width and scales it to the card.
+  example 1280) so the board renders the page at that width and scales it to the window.
 - `write_design_css`: one stylesheet shared by every option of a design. Options link it with
   `<link rel="stylesheet" href="shared.css">`. The board reloads the design's pages when it
   changes.
@@ -611,15 +611,15 @@ The command gets one event as JSON on stdin:
 - `lint_file`: check a markdown file of a space against the `[lint]` rules (see Lint rules).
 - `add_space`: add a folder of the repository to `deskc.toml` as a space (see Files of the repository).
 - `add_image`: copy a picture file in for a document.
-- `point_at`: show on the board which card the agent is looking at.
+- `point_at`: show on the board what the agent is looking at.
 
 There is no tool to choose an option. Only a person chooses.
 
 ## Real pages
 
 Use this when you want options that are the real app, not drawings. Run the app, then ask the
-agent to compare its pages. The agent calls `propose_url_option` and the card shows the page in a
-frame.
+agent to compare its pages. The agent calls `propose_url_option` and the option shows the page in
+a frame.
 
 - The address must be on this computer (`localhost`, `127.0.0.1`, `[::1]` or `*.localhost`) and
   must not use the hub's port. Use `width` 1280 for a desktop page.
@@ -628,12 +628,12 @@ frame.
 - Cookies: a frame at `localhost` does not get the app's cookies, so a logged-in app shows its
   login page. Open the app as `<project>.localhost:<port>` (the same name as the board) and the
   cookies are sent.
-- The card loads once. The app's own dev server reloads it.
+- The page loads once. The app's own dev server reloads it.
 
 ## Component catalog
 
 Use this when you want options that are real React components, not drawings. A catalog is a
-running Storybook. deskc reads its story list and shows a story as a card.
+running Storybook. deskc reads its story list and shows a story as an option.
 
 1. Run `deskc catalog`. It finds the Storybook folder and prints the command to save it.
 2. Save it: `deskc catalog --url http://localhost:6006 --dir apps/website`
@@ -653,15 +653,14 @@ deskc stays Python. It does not run Node and it never installs or starts the cat
 package manager from `manager`, then `packageManager` in `package.json`, then the lockfile. If it
 cannot choose, it says so and you pass `--manager npm|pnpm|yarn|bun`.
 
-A story card is a frame that points at the catalog's own server. The address must be on this
-computer and not the hub's port. Story cards do not get the shared stylesheet or the scroll
+A story option is a frame that points at the catalog's own server. The address must be on this
+computer and not the hub's port. Story options do not get the shared stylesheet or the scroll
 bridge, and they need the catalog to be running.
 
 ## Key features
 
 - Live updates: a changed file reaches every open page in under half a second.
-- Live cursors and drags between people on the same server.
-- Pan, zoom, fit, and a sandboxed frame for each page.
+- A sandboxed frame for each page.
 - Writes are atomic and names are checked, so an agent cannot write outside `product/`.
 
 ## Limits
@@ -669,7 +668,6 @@ bridge, and they need the catalog to be running.
 - One server on `127.0.0.1`. Remote collaborators need a tunnel. There is no login.
 - Saving a design rewrites its YAML file and drops its comments.
 - Last write wins. A markdown or HTML document has a history to restore from.
-- Many live pages on screen at a low zoom can be slow.
 
 ## Links
 

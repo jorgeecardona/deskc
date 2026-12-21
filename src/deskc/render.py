@@ -85,7 +85,7 @@ MERMAID_ZOOM = """<style>
   border-radius:6px;background:#fff;color:#5b6477;cursor:pointer}
 [data-deskc-grow]:hover{color:#1d2433;border-color:#8c2f1b}
 [data-deskc-grow=close]{position:fixed;top:12px;right:12px;z-index:2147483001}
-/* Only in the full-size view: a card on the canvas is too small, and does not keep the pointer. */
+/* Only in the full-size view, not in a page that is drawn to be checked or printed. */
 html[data-deskc-full] [data-deskc-grow]{display:block}
 /* Room above a diagram for its button, so the button covers no box. */
 @media screen{html[data-deskc-full] .mermaid[data-deskc-room]{padding-top:28px!important}}

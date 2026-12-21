@@ -62,7 +62,9 @@ class Option:
     serves: tuple[str, ...]
     x: int | None = None
     y: int | None = None
-    width: int | None = None  # design width in CSS pixels; None shows the page at the card width
+    width: int | None = (
+        None  # design width in CSS pixels; None shows the page as wide as the window
+    )
     story: str | None = None  # catalog story id; the option has no HTML file then
     url: str | None = None  # a page of the running app; the option has no HTML file then
 
@@ -729,7 +731,7 @@ class Project:
         return shot, self.add_note(f"shot/{shot_id}", "person", "image", "")
 
     def move_shot(self, shot_id: str, x: int, y: int) -> None:
-        """Write the canvas position of a screenshot."""
+        """Write the ``x`` and ``y`` of a screenshot."""
         raw = yaml.safe_load(self.shot_path(shot_id).read_text())
         raw["x"], raw["y"] = x, y
         write_atomic(self.shot_path(shot_id), yaml.safe_dump(raw, sort_keys=False))
@@ -786,7 +788,7 @@ class Project:
         return self.add_note(f"{slug}/{option_id}", "person", "choice", "")
 
     def move_option(self, slug: str, option_id: str, x: int, y: int) -> None:
-        """Write the canvas position of one option."""
+        """Write the ``x`` and ``y`` of one option."""
         raw = yaml.safe_load(self.design_path(slug).read_text())
         for o in raw["options"]:
             if o["id"] == option_id:
@@ -904,7 +906,7 @@ class Project:
         return self.root / "product" / "notes.jsonl"
 
     def target_exists(self, target: str) -> bool:
-        """Whether ``target`` (``design/option``, ``doc/slug`` or ``shot/id``) names a card."""
+        """Whether ``target`` (``design/option``, ``doc/slug`` or ``shot/id``) names something on the board."""
         kind, _, rest = target.partition("/")
         if kind == "shot":
             return bool(NAME.match(rest)) and self.shot_path(rest).exists()

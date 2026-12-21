@@ -572,4 +572,6 @@ needs:
         date: '2026-12-21'
         quote: "That board where you have all the documents, I don't need that. So I want you to remove that."
         locator: conversation 2026-12-21
-    proofs: []
+    proofs:
+      - "test:tests/test_no_canvas_browser.py::test_closing_shows_an_empty_page_and_every_path_opens_the_pane"
+      - "test:tests/test_no_canvas_browser.py::test_a_broken_option_that_is_not_on_show_is_reported"

@@ -51,7 +51,7 @@ def probe(url: str, board_name: str | None = None) -> list[str]:
     except HTTPError as exc:
         headers = exc.headers
     except (URLError, OSError, ValueError) as exc:
-        return [f"nothing answers at {url} ({exc}): start the app, then check the card"]
+        return [f"nothing answers at {url} ({exc}): start the app, then check the option"]
     if headers.get("X-Frame-Options"):
         problems.append(
             "the app sends X-Frame-Options, so a frame cannot show it: turn it off for local "
@@ -66,7 +66,7 @@ def probe(url: str, board_name: str | None = None) -> list[str]:
     host = urlsplit(url).hostname or ""
     if board_name and host in ("localhost", "127.0.0.1", "::1"):
         problems.append(
-            f"cookies of the app are not sent to a frame at {host}. If the card shows a login "
+            f"cookies of the app are not sent to a frame at {host}. If the option shows a login "
             f"page, open the app as {board_name}.localhost:<port> instead (same site as the board)"
         )
     return problems

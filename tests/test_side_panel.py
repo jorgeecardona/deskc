@@ -26,8 +26,8 @@ def test_the_panel_has_a_handle_that_is_a_separator_reached_by_the_keyboard() ->
     assert 'aria-orientation="vertical"' in tag
 
 
-def test_the_panel_the_reader_and_the_canvas_follow_one_width() -> None:
-    for rule in ("#side {", "#viewport {", "#overlay {", "#board-empty {"):
+def test_the_panel_the_reader_and_the_empty_page_follow_one_width() -> None:
+    for rule in ("#side {", "#overlay {", "#home {"):
         assert "var(--side-w)" in part(f"  {rule} position", "}")
 
 

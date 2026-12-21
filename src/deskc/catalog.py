@@ -1,7 +1,7 @@
-"""The component catalog: a project's running Storybook, shown on the board as story cards.
+"""The component catalog: a project's running Storybook, shown on the board as design options.
 
 deskc stays Python. It never runs Node and never installs anything. It reads the catalog's
-``index.json`` over HTTP, and a story card is a frame that points at the catalog's own server.
+``index.json`` over HTTP, and a story option is a frame that points at the catalog's own server.
 The settings live in ``product/deskc.yaml``:
 
 ```yaml

@@ -57,14 +57,14 @@ def test_an_f_typed_inside_the_document_page_reaches_the_board() -> None:
     assert 'e.data.key === "f"' in PAGE
 
 
-@pytest.mark.parametrize("way_back", ["Escape key", "Board button"])
+@pytest.mark.parametrize("way_back", ["Escape key", "Exit button"])
 def test_there_is_a_way_back(way_back: str) -> None:
     if way_back == "Escape key":
         # The browser leaves full screen itself; the board follows its event.
         assert 'addEventListener("fullscreenchange"' in PAGE
         assert "if (document.fullscreenElement) leaveFullScreen()" in script_of("escapeOverlay")
     else:
-        assert 'ovBack.textContent = "Board"' in PAGE
+        assert 'ovBack.textContent = "Exit"' in PAGE
         assert "ovBack.onclick = leaveFullScreen" in PAGE
         assert "#ov-body:fullscreen #ov-fsback { display:block; }" in PAGE
 

@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repo. Humans: read README.md and C
 
 ## Overview
 
-deskc: Local live board where an agent proposes design options and documents and people choose and move them
+deskc: Local live board where an agent proposes design options and documents and people read and choose
 
 ## Build
 

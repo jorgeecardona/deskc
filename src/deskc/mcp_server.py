@@ -108,10 +108,10 @@ A shared board of design options and documents. People watch it live in a browse
   reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
   person left feedback: read it before you go on.
 - To compare real screens, run the app and propose its pages with propose_url_option (an address
-  on this computer). The card shows the real page, not a drawing. Use width 1280 for a desktop
+  on this computer). The option shows the real page, not a drawing. Use width 1280 for a desktop
   page. Read the warnings in the result: some apps refuse to be framed.
 - If the project has a component catalog (Storybook), design with its real components: call
-  list_stories to see them, and propose_story_option to put a story on the board. A story card
+  list_stories to see them, and propose_story_option to put a story on the board. A story option
   shows the true component, not a drawing. If list_stories says the catalog is not running, tell
   the person the command it gives. You cannot start it.
 - Read get_choices before you change a design: a person may have chosen or rejected options.
@@ -153,7 +153,7 @@ def configure(root: Path) -> None:
 
 
 def show(target: str | None, action: str, *, attention: bool = False) -> None:
-    """Tell the board where the agent is and what it just did. The page draws it as a cursor.
+    """Tell the board where the agent is and what it just did. The page lists it under the agents at work.
 
     ``attention`` asks the hub to open the board for the person if no page of it is open.
     """
@@ -494,7 +494,7 @@ def propose_story_option(  # noqa: PLR0913 (the tool's arguments)
     try:
         known = {s.id for s in catalog.fetch_stories(config)}
     except ConnectionError:
-        known = None  # the catalog is stopped: accept the id, the card shows it when it starts
+        known = None  # the catalog is stopped: accept the id, the option shows it when it starts
     if known is not None and story not in known:
         raise ValueError(f"the catalog has no story {story!r}: call list_stories")
     SESSION.project.propose_story_option(
@@ -656,7 +656,7 @@ def name_version(slug: str, version: int, name: str) -> str:
 
 
 def point_at(target: str, note: str) -> str:
-    """Show on the board that the agent is looking at a card, with a short note."""
+    """Show on the board what the agent is looking at, with a short note."""
     if "/" not in target:
         msg = "target is 'design/option' for an option or 'doc/slug' for a document"
         raise ValueError(msg)
@@ -734,7 +734,7 @@ TOOLS: dict[str, Tool] = {
             "Create or replace a document: a page to read, with nothing to choose. Pass markdown "
             "for text, or html for charts and layout (inline CSS, SVG and script, no external "
             "files; start with an <h1>). Give the person the 'Read it' link from the result. "
-            "Its place on the canvas is kept. slides=true shows it as slides, 1280x720, moved with "
+            "slides=true shows it as slides, 1280x720, moved with "
             "the arrow keys: in markdown a line '---' starts the next slide, in html each <section> "
             "is one. Leave slides out to keep what the document was. group (lower case letters, digits "
             "and dashes) puts the document in a set that the board lists together, such as the "
@@ -820,9 +820,9 @@ TOOLS: dict[str, Tool] = {
             "web:/sales/invoices) and title to create a new design. width is the design width "
             "of the page in CSS pixels (320 to 2560), for example 1280 for a desktop page or 390 "
             "for a phone page. The board renders the page in a viewport of that width and scales "
-            "it to fit the card, so people can compare full layouts. Give every option of one "
+            "it to fit the window, so people can compare full layouts. Give every option of one "
             "design the same width. Do not put zoom or a fixed body width in the HTML. Without "
-            "width the page is shown at the card width.",
+            "width the page is as wide as the window.",
             {
                 "design": _STR,
                 "option_id": _STR,
@@ -850,7 +850,7 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "propose_story_option",
             "Add or replace one design option that shows a real story of the component catalog "
-            "(an id from list_stories). The card renders the true component. Same design, "
+            "(an id from list_stories). The option renders the true component. Same design, "
             "view, title, note, serves and width arguments as propose_option. Use it to compare "
             "variants of real components, for example two stories of one Button.",
             {
@@ -870,7 +870,7 @@ TOOLS: dict[str, Tool] = {
         Tool(
             "propose_url_option",
             "Add or replace one design option that shows a page of the running app (an address "
-            "on this computer, for example http://localhost:5173/settings). The card shows the "
+            "on this computer, for example http://localhost:5173/settings). The option shows the "
             "real page. Same design, view, title, note, serves and width arguments as "
             "propose_option; use width 1280 for a desktop page. The result lists warnings, for "
             "example when nothing answers or the app refuses to be framed.",
@@ -959,7 +959,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "point_at",
-            "Show on the board that you are looking at a card, before you change it. target is "
+            "Show on the board what you are looking at, before you change it. target is "
             "design/option (for example web-sales-invoices/b) or doc/slug. note is a few words.",
             {"target": _STR, "note": _STR},
             ("target", "note"),

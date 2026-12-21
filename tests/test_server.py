@@ -305,7 +305,7 @@ def test_option_and_document_pages_carry_the_page_bridge(
     for path in ("/files/home/a.html", "/docs/brief.html"):
         status, page = client.call("GET", path, host)
         assert status == 200
-        assert 'm.deskc !== "scroll"' in page
+        assert 'deskc: "ready"' in page
 
 
 def test_the_shared_stylesheet_is_served_as_css_without_the_bridge(

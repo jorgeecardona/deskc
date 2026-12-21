@@ -212,7 +212,7 @@ ASK_RUNNER = """<style>
 .deskc-ask button:disabled{background:none;border-color:var(--line,#c8cbc4);color:#8a8e8b;cursor:default}
 .deskc-ask-state{color:var(--mute,#575c5a);font-size:13px}
 .deskc-ask-error{color:#b42318}
-/* A card on the canvas is for looking: the answer is given in the full-size view. */
+/* The answer is given in the full-size view. */
 html:not([data-deskc-full]) .deskc-ask{pointer-events:none}
 @media print{.deskc-ask-bar{display:none}}
 </style>

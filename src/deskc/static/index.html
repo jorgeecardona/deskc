@@ -24,7 +24,6 @@
           border-right:1px solid var(--line); overflow:auto; padding:12px 10px 16px; display:flex; flex-direction:column; }
   body.side-closed #side { display:none; }
   body.side-closed #overlay { left:0; }
-  body.reading #fit, body.reading #hint { display:none; }
   #side .item.unread .t::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--accent); margin-right:6px; }
   /* The handle on the right edge of the panel. It sits mostly over the reader, so the panel's
      scroll bar stays free. */
@@ -41,15 +40,13 @@
     :root { --side-w:264px; }
     #side-grip { display:none; }
     #overlay, body.side-closed #overlay { left:0; }
-    #viewport, body.side-closed #viewport { left:0; }
+    #home, body.side-closed #home { left:0; }
     #side { z-index:21; box-shadow:4px 0 18px #0003; }
-    #hint { left:16px; }
   }
   #side .item.current { background:var(--soft); font-weight:600; }
-  /* ?embed=1: only the canvas, for a host that shows the board inside its own page */
-  body.embed header, body.embed #side { display:none; }
-  body.embed #overlay { inset:0; }
-  body.embed #viewport { inset:0; }
+  /* ?embed=1: only the reading pane, for a host that shows the board inside its own page */
+  body.embed header, body.embed #side, body.embed #ov-close { display:none; }
+  body.embed #overlay, body.embed #home { inset:0; }
   #side h3.new-heading { display:flex; justify-content:space-between; font-size:12px; font-weight:500; color:var(--mute); margin:10px 0 2px; padding:0 2px; }
   #side h3.new-heading small { font-weight:500; }
   #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:14px -10px 4px; padding:4px 10px 3px; background:var(--board); border-top:1px solid var(--line); }
@@ -94,38 +91,12 @@
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
   #side .empty.problem { color:#9b2c1f; padding-bottom:8px; }
-  #board-empty { position:absolute; left:var(--side-w); right:0; top:120px; text-align:center; color:var(--mute); font-size:14px; pointer-events:none; }
-  body.side-closed #board-empty, body.embed #board-empty { left:0; }
-  body.reading #board-empty { display:none; }
-  #viewport { position:absolute; inset:48px 0 0 var(--side-w); background:var(--board);
-              cursor:grab; touch-action:none; }
-  #viewport.panning { cursor:grabbing; }
-  #viewport, #viewport * { user-select:none; -webkit-user-select:none; }
-  #world { position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform; }
-  .label { position:absolute; left:0; top:0; font-weight:600; font-size:15px; white-space:nowrap; }
-  .label small { display:block; font:12px ui-monospace,monospace; color:var(--mute); font-weight:400; }
-  .card { position:absolute; left:0; top:0; width:420px; background:var(--paper); border:1px solid var(--line); border-radius:2px;
-          box-shadow:none; }
-  .card.chosen { border-color:#2e9e5b; }
-  .card.rejected .frame { opacity:.5; }
-  .card.flash { border-color:var(--accent); }
-  .card.mine { box-shadow:0 6px 18px #0002; }
-  .meta { padding:10px 12px; display:flex; gap:8px; align-items:center; cursor:move; user-select:none; }
-  .meta b { font-size:15px; }
-  .meta .note { color:var(--mute); flex:1; min-width:0; display:-webkit-box; -webkit-box-orient:vertical;
-                -webkit-line-clamp:2; line-clamp:2; overflow:hidden; line-height:1.3; }
-  .card .meta { height:58px; }
-  .badge { font-size:11px; padding:0; border-radius:0; background:none; color:var(--mute); letter-spacing:.04em; text-transform:uppercase; }
-  .chosen .badge { background:none; color:#17663a; font-weight:600; }
-  .serves { padding:0 12px 8px; color:var(--mute); font-size:12px; min-height:22px; }
-  .frame { height:300px; border-top:1px solid var(--line); border-radius:0; overflow:hidden; }
-  .frame iframe { border:0; width:100%; height:100%; background:#fff; pointer-events:none; }
-  .card.interactive .frame iframe { pointer-events:auto; }
+  /* What shows when nothing is open. */
+  #home { position:fixed; inset:48px 0 0 var(--side-w); margin:0; padding:120px 24px; background:var(--board); text-align:center; color:var(--mute); }
+  body.side-closed #home { left:0; }
+  body.reading #home { display:none; }
   /* A page drawn out of sight, so the agent is told what it could not draw. Not display:none: a diagram needs layout. */
   iframe.check { position:fixed; left:-10000px; top:0; width:1000px; height:800px; border:0; visibility:hidden; pointer-events:none; }
-  .meta .open { padding:0 8px; font-size:12px; border-color:var(--line); color:var(--mute); }
-  .meta .open:hover { background:var(--soft); color:var(--ink); }
-  .frame iframe { transform-origin:0 0; }
   #overlay { position:fixed; inset:48px 0 0 var(--side-w); z-index:20; background:var(--board); display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
   #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:var(--soft); border-top:1px solid var(--line); font-size:13px; }
@@ -141,9 +112,6 @@
   #ov-compose { display:flex; gap:8px; }
   #ov-text { flex:1; font:inherit; padding:5px 9px; border:0; border-bottom:1px solid var(--ink); border-radius:0; background:none; }
   #ov-text.need { border-color:#d64545; }
-  .nbadge { font-size:11px; padding:2px 6px; border-radius:2px; background:none; color:var(--mute); border:1px solid var(--line); cursor:pointer; }
-  .nbadge.changes { background:none; color:#9b2c1f; border-color:#9b2c1f; }
-  .nbadge:hover { background:var(--soft); color:var(--ink); }
   #ov-looks { position:absolute; right:14px; top:46px; z-index:20; background:var(--paper); border:1px solid var(--ink); border-radius:2px; padding:10px 12px; box-shadow:none; font-size:13px; }
   #ov-looks[hidden] { display:none; }
   #ov-looks div { display:flex; gap:6px; align-items:center; margin:4px 0; }
@@ -229,11 +197,11 @@
   #ov-tabs b { font-size:13px; overflow-wrap:anywhere; }
   #ov-tabs small { font-size:12px; line-height:1.35; color:var(--mute); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
   #ov-tabs button.current small { display:block; color:var(--ink); }
+  #ov-serves { flex:none; margin:0; padding:4px 14px; background:var(--paper); border-bottom:1px solid var(--line); color:var(--mute); font-size:12px; overflow-wrap:anywhere; }
+  #ov-serves[hidden] { display:none; }
   #ov-note { flex:1; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #ov-body { flex:1; position:relative; overflow:hidden; }
   #ov-body iframe { position:absolute; top:0; border:0; background:#fff; transform-origin:0 0; }
-  .card.shot .frame { overflow:hidden; }
-  .card.shot .frame img { display:block; width:100%; }
   .ov-shot { position:absolute; inset:0; overflow:auto; overscroll-behavior-x:contain; }
   .ov-shot .box { position:relative; margin:0 auto; max-width:100%; }
   .ov-shot img { display:block; width:100%; }
@@ -252,22 +220,12 @@
   #ov-thread button.tag { border:0; margin:0 6px 0 0; cursor:pointer; }
   #ov-thread .quote { color:var(--mute); font-style:italic; margin-right:6px; }
   #ov-spot { align-self:center; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:#9a3412; }
-  .cursor { position:absolute; pointer-events:none; z-index:5; transition:transform .06s linear; }
-  .cursor svg { display:block; }
-  .cursor span { position:absolute; left:14px; top:14px; color:#fff; font-size:11px; padding:1px 6px;
-                 border-radius:2px; white-space:nowrap; }
-  body.side-closed #viewport { left:0; }
-  body.side-closed #hint { left:256px; }
-  .cursor.agent { transition:transform .8s cubic-bezier(.2,.8,.2,1), opacity .4s; }
-  .card.agent-here { box-shadow:0 0 0 3px var(--agent-color, #d9772b), 0 10px 28px #0002; }
-  #hint { position:fixed; left:calc(var(--side-w) - 8px); bottom:12px; font-size:12px; color:var(--mute); z-index:10; }
 </style>
 <header>
   <button id="toggle-side" title="Show or hide the contents">Contents</button>
   <h1 id="title">Design board</h1>
   <a id="all" href="#">All projects</a>
   <div id="people"></div>
-  <button id="fit">Fit</button>
   <button id="settings-open" title="Settings and logs" aria-haspopup="dialog" aria-expanded="false">Settings</button>
   <span id="live" class="off">connecting</span>
 </header>
@@ -307,10 +265,11 @@
 <div id="overlay" hidden>
   <div id="ov-head">
     <span id="ov-title"></span><span id="ov-note"></span>
-    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-history" hidden title="Earlier versions of this document" aria-pressed="false">History</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
+    <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-history" hidden title="Earlier versions of this document" aria-pressed="false">History</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-close">Close</button>
   </div>
   <div id="ov-looks" hidden></div>
   <div id="ov-tabs" role="tablist" aria-label="Options of this design" hidden></div>
+  <p id="ov-serves" hidden></p>
   <div id="ov-body"></div>
   <div id="ov-link" hidden><span></span><a target="_blank" rel="noopener noreferrer">Open in a new tab</a><button>Dismiss</button></div>
   <div id="ov-foot">
@@ -322,12 +281,8 @@
     </div>
   </div>
 </div>
-<div id="viewport"><div id="world"></div></div>
-<div id="board-empty" hidden>Nothing on the board. Design options and screenshots show here. Documents are in the list.</div>
-<div id="hint">Drag a card by its header. Drag the background to pan. Scroll over a card to scroll its page. Scroll on the background, or hold Ctrl, to zoom. Double-click a card to use its page. Paste or drop a screenshot to show it to the agent.</div>
+<main id="home"><p id="home-words"></p></main>
 <script>
-const viewport = document.getElementById("viewport");
-const world = document.getElementById("world");
 const live = document.getElementById("live");
 const people = document.getElementById("people");
 
@@ -338,14 +293,6 @@ fetch("/api/ping").then(r => r.json()).then(p => {
   document.title = `${p.project} · deskc`;
 });
 
-const PALETTE = ["#e5484d", "#2f5bea", "#2e9e5b", "#c47a00", "#8e4ec6", "#0e8f8f"];
-const me = {
-  id: Math.random().toString(36).slice(2, 8),
-  name: "Guest-" + Math.random().toString(36).slice(2, 5),
-  color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
-};
-
-const view = { x: 40, y: 20, z: 1 };
 let designs = [];
 let docs = [];
 let spaces = { problem: null, spaces: [], found: [], suggest: [], enabled: true };   // what deskc.toml says is wrong, if anything
@@ -353,12 +300,7 @@ let kinds = {};            // format -> the facts of that kind of document (desk
 let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
 let notes = [];               // the events of product/notes.jsonl, oldest first
-const cards = new Map();      // "slug/id" -> { el, d, o }
-const labels = new Map();     // slug -> element
-const users = new Map();      // id -> { name, color, x, y, seen, el }
-let drag = null;              // { key, dx, dy }
-let pan = null;               // { sx, sy, vx, vy }
-let pointer = { x: 0, y: 0 };
+const agents = new Map();     // id -> { name, color, action, target, seen }
 
 const key = (d, o) => `${d.slug}/${o.id}`;
 
@@ -383,31 +325,6 @@ function setFrame(f, o) {
   else { f.removeAttribute("srcdoc"); f.src = src; }
 }
 
-// An option with a design width is rendered in a viewport of that width and scaled down to the
-// card. One without shows the page at the card width, as before.
-const CARD_MAX_W = 640;
-function frameGeometry(o) {
-  const W = o.width;
-  if (!W) return { W: null, cardW: 416, H: null, s: 1, frameH: 300 };
-  const cardW = Math.min(W, CARD_MAX_W), s = cardW / W;
-  const H = Math.round(W >= 600 ? W * 0.625 : W * 1.6);
-  return { W, cardW, H, s, frameH: Math.round(H * s) };
-}
-// A screenshot card is as wide as the picture, between 240 and 520, and shows at most its top 440.
-function shotGeometry(width, height) {
-  const w = Math.max(240, Math.min(width, 520));
-  return { w, h: Math.min(440, Math.round(w * height / width)) };
-}
-function cardSize(c) {
-  if (c.kind === "shot") {
-    const g = shotGeometry(c.shot.width, c.shot.height);
-    return { w: g.w + 4, h: g.h + 62 };
-  }
-  const g = frameGeometry(c.o);
-  return { w: g.cardW + 4, h: g.frameH + 92 };
-}
-const defaultPos = (i, j) => ({ x: 40 + j * 460, y: 70 + i * 470 });
-
 // Where the person was, kept in this browser. Each board has its own address, so its own store.
 function remember(key, value) {
   try { localStorage.setItem(`deskc.${key}`, JSON.stringify(value)); } catch { /* no storage */ }
@@ -418,34 +335,8 @@ function recall(key) {
 // The look of notebooks (DK-23): one choice for all of them, kept in this browser.
 let nbLook = (() => { const r = recall("notebook"); return r && typeof r === "object" && !Array.isArray(r) ? r : {}; })();
 const nbParam = () => Object.keys(nbLook).length ? "&nb=" + encodeURIComponent(JSON.stringify(nbLook)) : "";
-const lastView = recall("view");   // read before the first draw saves the starting view
-let viewTimer = 0;
 
-function applyView() {
-  world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
-  clearTimeout(viewTimer);
-  viewTimer = setTimeout(() => remember("view", view), 300);
-}
-
-// The view the person left, unless it would now show no card.
-function restoreView() {
-  if (!(lastView?.z > 0)) return fit();
-  const { width, height } = viewport.getBoundingClientRect();
-  const seen = [...cards.values()].some((c) => {
-    const left = c.x * lastView.z + lastView.x, top = c.y * lastView.z + lastView.y, s = cardSize(c);
-    return left < width && top < height && left + s.w * lastView.z > 0 && top + s.h * lastView.z > 0;
-  });
-  if (!seen) return fit();
-  Object.assign(view, { x: lastView.x, y: lastView.y, z: lastView.z });
-  applyView();
-}
-
-function toWorld(clientX, clientY) {
-  const r = viewport.getBoundingClientRect();
-  return { x: (clientX - r.left - view.x) / view.z, y: (clientY - r.top - view.y) / view.z };
-}
-
-// ---------- model -> DOM (keyed, so an update never reloads a page) ----------
+// ---------- model -> page ----------
 async function refresh() {
   const board = await fetch("/api/board").then(r => r.json());
   // An older hub still running after an upgrade sends no kinds: the list must draw anyway.
@@ -471,133 +362,20 @@ async function loadPdfStates() {
 }
 
 function sync() {
-  const seen = new Set();
-  designs.forEach((d, i) => d.options.forEach((o, j) => {
-    const k = key(d, o);
-    seen.add(k);
-    let c = cards.get(k);
-    if (!c) { c = { el: makeCard(d, o), d, o }; cards.set(k, c); world.append(c.el); }
-    c.d = d; c.o = o;
-    updateCard(c, i, j);
-  }));
-  for (const shot of shots) {
-    const kk = "shot/" + shot.id;
-    seen.add(kk);
-    let c = cards.get(kk);
-    if (!c) { c = { el: makeShotCard(shot), shot, kind: "shot" }; cards.set(kk, c); world.append(c.el); }
-    c.shot = shot;
-    updateShotCard(c);
-  }
-  for (const [k, c] of cards) if (!seen.has(k)) { c.el.remove(); cards.delete(k); }
-  document.getElementById("board-empty").hidden = cards.size > 0;
-  placeLoose();
-  layoutLabels();
   renderSide();
   if (search.results) runSearch();   // a document changed: the words are looked for again
-  placeAgents();
   if (overlay.design) buildOverlay();
+  drawHome();
 }
 
-function makeCard(d, o) {
-  const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b></b><span class="note"></span><span class="badge"></span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button><button class="choose">Choose</button></div>
-    <div class="serves"></div><div class="frame"><iframe sandbox="allow-scripts"></iframe></div>`;
-  setFrame(el.querySelector("iframe"), o);
-  el.querySelector(".choose").onclick = () =>
-    post("/api/choose", { design: d.slug, option: o.id });
-  el.querySelector(".open").onclick = () => openOverlay(d.slug, o.id);
-  el.querySelector(".nbadge").onclick = () => openOverlay(d.slug, o.id);
-  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, key(d, o)));
-  el.querySelector(".frame").addEventListener("dblclick", () => {
-    document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
-    el.classList.add("interactive");
-  });
-  return el;
-}
-
-function updateCard(c, i, j) {
-  const { el, d, o } = c;
-  const k = key(d, o);
-  const keepInteractive = el.classList.contains("interactive");
-  el.className = `card ${o.state}` + (keepInteractive ? " interactive" : "") + (drag && drag.key === k ? " mine" : "");
-  el.querySelector("b").textContent = o.id.toUpperCase();
-  el.querySelector(".note").textContent = o.note;
-  el.querySelector(".note").title = o.note;
-  el.querySelector(".badge").textContent = o.state;
-  el.querySelector(".serves").textContent =
-    [o.story ? `catalog story ${o.story}` : "", o.url ? `page ${o.url}` : "", o.serves.length ? "serves " + o.serves.join(", ") : ""]
-      .filter(Boolean).join(" · ");
-  if (o.story || o.url) setFrame(el.querySelector("iframe"), o);
-  updateNoteBadge(c);
-  const g = frameGeometry(o);
-  el.style.width = o.width ? `${g.cardW + 4}px` : "";
-  el.querySelector(".frame").style.height = o.width ? `${g.frameH}px` : "";
-  el.querySelector("iframe").style.cssText = o.width
-    ? `width:${g.W}px;height:${g.H}px;transform:scale(${g.s})` : "";
-  c.start = defaultPos(i, j);
-  if (!(drag && drag.key === k) && o.x != null) {
-    c.x = o.x; c.y = o.y;
-    el.style.transform = `translate(${o.x}px, ${o.y}px)`;
-  }
-}
-
-function makeShotCard(shot) {
-  const el = document.createElement("div");
-  el.innerHTML = `<div class="meta"><b>Screenshot</b><span class="note"></span><button class="nbadge" hidden></button><button class="open" title="Full size (or press the header twice)">Full size</button></div>
-    <div class="frame"><img alt="screenshot" draggable="false"></div>`;
-  const g = shotGeometry(shot.width, shot.height);
-  el.style.width = `${g.w + 4}px`;
-  el.querySelector(".frame").style.height = `${g.h}px`;
-  el.querySelector("img").src = `/shots/${shot.file}`;
-  const open = () => openOverlay("shot", shot.id);
-  el.querySelector(".open").onclick = open;
-  el.querySelector(".nbadge").onclick = open;
-  el.querySelector(".frame").addEventListener("dblclick", open);
-  el.querySelector(".meta").addEventListener("pointerdown", (e) => startDrag(e, "shot/" + shot.id));
-  return el;
+// What shows when nothing is open.
+function drawHome() {
+  document.getElementById("home-words").textContent = docs.length || designs.length || shots.length
+    ? `Nothing is open. Pick a document, design or screenshot in the list${narrow() ? " (press Contents)" : ""}.`
+    : "Nothing here yet. Ask your agent for a design or a document, or paste or drop a screenshot.";
 }
 
 const shotTime = (shot) => new Date(shot.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-
-function updateShotCard(c) {
-  const { el, shot } = c;
-  const kk = "shot/" + shot.id;
-  el.className = "card shot" + (drag && drag.key === kk ? " mine" : "");
-  el.querySelector(".note").textContent = shotTime(shot);
-  updateNoteBadge(c);
-  if (!(drag && drag.key === kk)) {
-    c.x = shot.x; c.y = shot.y;
-    el.style.transform = `translate(${shot.x}px, ${shot.y}px)`;
-  }
-}
-
-// A card with no saved position goes to its default spot, or to the nearest free spot when
-// another card is already there. Cards a person placed never move.
-function placeLoose() {
-  const sizeOf = (c) => { const s = cardSize(c); return { w: s.w + 20, h: s.h + 20 }; };
-  const placed = [];
-  const loose = [];
-  for (const [k, c] of cards) {
-    const saved = c.kind === "shot" || c.o.x != null;
-    if (saved || (drag && drag.key === k)) placed.push({ x: c.x, y: c.y, ...sizeOf(c) });
-    else loose.push(c);
-  }
-  const free = (x, y, s) => !placed.some(r => x < r.x + r.w && r.x < x + s.w && y < r.y + r.h && r.y < y + s.h);
-  for (const c of loose) {
-    const s = sizeOf(c);
-    let spot = c.start;
-    search: if (!free(spot.x, spot.y, s)) {
-      for (let y = c.start.y; y < c.start.y + 4000; y += 40) {
-        for (let x = 40; x < 4000; x += 40) {
-          if (free(x, y, s)) { spot = { x, y }; break search; }
-        }
-      }
-    }
-    c.x = spot.x; c.y = spot.y;
-    c.el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
-    placed.push({ ...spot, ...s });
-  }
-}
 
 // The address of a document's page, in the style the reader chose, so it does not flash.
 const docUrl = (slug) => `/docs/${slug}.html?v=${Date.now()}&style=${STYLES[look.style]}${nbParam()}`;
@@ -608,10 +386,12 @@ function reloadOpenDoc(slug) {
   if (open) open.src = docUrl(slug);
 }
 
-// The agent changed a document. A page that is open reports what it could not draw. When it is
-// not open, a page out of sight draws it, only so that the agent is told. At most 3 at a time.
+// The agent changed a document or an option. A page that is on show reports what it could not
+// draw. When it is not, a page out of sight draws it, only so that the agent is told. At most 3 at
+// a time: the others wait their turn.
 const CHECK_LIFE_MS = 10000;   // longer than the 6 seconds a write waits for the report
-const checks = new Map();      // slug -> the frame that is drawing it
+const checks = new Map();      // target -> the frame that is drawing it
+const waiting = new Map();     // target -> the address still to draw
 function reloadDoc(slug) {
   reloadOpenDoc(slug);
   checkDoc(slug);
@@ -646,53 +426,36 @@ function reloadSpaceDoc(id, gen, attempt) {
 }
 function checkDoc(slug) {
   if (overlay.design === "doc" && overlay.current === slug) return;
-  dropCheck(slug);
-  while (checks.size >= 3) dropCheck(checks.keys().next().value);
-  const f = document.createElement("iframe");
-  f.className = "check";
-  f.setAttribute("sandbox", "allow-scripts");
-  f.setAttribute("aria-hidden", "true");
-  f.tabIndex = -1;
-  f.src = `/docs/${slug}.html?v=${Date.now()}`;
-  document.body.append(f);
-  checks.set(slug, f);
-  setTimeout(() => { if (checks.get(slug) === f) dropCheck(slug); }, CHECK_LIFE_MS);
+  checkPage(`doc/${slug}`, `/docs/${slug}.html?v=${Date.now()}`);
 }
-function dropCheck(slug) {
-  checks.get(slug)?.remove();
-  checks.delete(slug);
+function checkPage(target, src) {
+  dropCheck(target);
+  waiting.set(target, src);
+  nextChecks();
 }
-// The document of a frame out of sight. Only the report asks: such a frame can do nothing else.
-function checkTarget(source) {
-  for (const [slug, f] of checks) if (f.contentWindow === source) return "doc/" + slug;
-  return null;
-}
-
-function layoutLabels() {
-  for (const d of designs) {
-    let el = labels.get(d.slug);
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "label";
-      el.innerHTML = "<span></span><small></small>";
-      world.append(el);
-      labels.set(d.slug, el);
-    }
-    if (el.firstChild.textContent !== d.title) el.firstChild.textContent = d.title;
-    if (el.lastChild.textContent !== d.view) el.lastChild.textContent = d.view;
-    const cs = d.options.map(o => cards.get(key(d, o))).filter(Boolean);
-    if (!cs.length) continue;
-    el.style.transform = `translate(${Math.min(...cs.map(c => c.x))}px, ${Math.min(...cs.map(c => c.y)) - 42}px)`;
+function nextChecks() {
+  for (const [target, src] of waiting) {
+    if (checks.size >= 3) return;
+    waiting.delete(target);
+    const f = document.createElement("iframe");
+    f.className = "check";
+    f.setAttribute("sandbox", "allow-scripts");
+    f.setAttribute("aria-hidden", "true");
+    f.tabIndex = -1;
+    f.src = src;
+    document.body.append(f);
+    checks.set(target, f);
+    setTimeout(() => { if (checks.get(target) === f) { dropCheck(target); nextChecks(); } }, CHECK_LIFE_MS);
   }
 }
-
-function setCardPos(c, x, y) {
-  c.x = x; c.y = y;
-  c.el.style.transform = `translate(${x}px, ${y}px)`;
-  if (c.kind === "shot") c.shot = { ...c.shot, x, y };
-  else c.o = { ...c.o, x, y };
-  layoutLabels();
-  placeAgents();
+function dropCheck(target) {
+  checks.get(target)?.remove();
+  checks.delete(target);
+}
+// The target of a frame out of sight. Only the report asks: such a frame can do nothing else.
+function checkTarget(source) {
+  for (const [target, f] of checks) if (f.contentWindow === source) return target;
+  return null;
 }
 
 // A change to a design's shared stylesheet reloads every page of that design.
@@ -702,16 +465,19 @@ function reloadDesign(slug) {
   for (const o of d.options) if (o.file) reloadFrame(o.file);
 }
 
-function reloadFrame(file) {
+// "design/option" of an option's file. A new file may not be in the list yet: then its name.
+function optionTarget(file) {
   const [slug, name] = file.split("/");
-  const open = slug === overlay.design ? overlay.frames.get(name.replace(/\.html$/, "")) : null;
-  if (open) open.src = `/files/${file}?v=${Date.now()}`;
-  for (const c of cards.values()) {
-    if (!c.o || c.o.file !== file) continue;
-    c.el.querySelector("iframe").src = `/files/${file}?v=${Date.now()}`;
-    c.el.classList.add("flash");
-    setTimeout(() => c.el.classList.remove("flash"), 600);
-  }
+  const option = designs.find(d => d.slug === slug)?.options.find(o => o.file === file);
+  return `${slug}/${option?.id ?? name.replace(/\.html$/, "")}`;
+}
+
+// An option's file changed: the pane draws it again, else a page out of sight checks it.
+function reloadFrame(file) {
+  const target = optionTarget(file), [slug, id] = target.split("/");
+  const open = slug === overlay.design ? overlay.frames.get(id) : null;
+  if (open) setFrame(open, { file });
+  else checkPage(target, `/files/${file}?v=${Date.now()}`);
 }
 
 // ---------- talking to the server ----------
@@ -719,126 +485,11 @@ function post(url, body) {
   return fetch(url, { method: "POST", body: JSON.stringify(body), keepalive: true });
 }
 
-let lastSent = 0;
-function sendPresence(force) {
-  const t = performance.now();
-  if (!force && t - lastSent < 40) return;
-  lastSent = t;
-  const c = drag && cards.get(drag.key);
-  post("/api/presence", {
-    id: me.id, name: me.name, color: me.color, x: pointer.x, y: pointer.y,
-    drag: c ? { key: drag.key, x: c.x, y: c.y } : null,
-  });
-}
-
-// ---------- interaction: drag a card, pan, zoom ----------
-let lastPress = { key: null, at: 0 };
-function startDrag(e, k) {
-  if (e.target.tagName === "BUTTON" || e.button !== 0) return;
-  e.stopPropagation();
-  e.preventDefault();
-  // Two presses on a header show the card full size. A dblclick event would not reach the header:
-  // the drag captures the pointer.
-  const now = performance.now();
-  if (lastPress.key === k && now - lastPress.at < 400) {
-    lastPress.key = null;
-    openOverlay(...k.split("/"));
-    return;
-  }
-  lastPress = { key: k, at: now };
-  const c = cards.get(k);
-  const w = toWorld(e.clientX, e.clientY);
-  drag = { key: k, dx: w.x - c.x, dy: w.y - c.y };
-  c.el.classList.add("mine");
-  viewport.setPointerCapture(e.pointerId);
-}
-
-viewport.addEventListener("pointerdown", (e) => {
-  // A press on a button must not start a pan: the pan captures the pointer, and the button
-  // would never get its click.
-  if (e.target.closest && e.target.closest("button, a, input, select, textarea")) return;
-  document.querySelectorAll(".card.interactive").forEach(x => x.classList.remove("interactive"));
-  if (drag || e.button !== 0) return;
-  e.preventDefault();
-  pan = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
-  viewport.classList.add("panning");
-  viewport.setPointerCapture(e.pointerId);
-});
-
-viewport.addEventListener("pointermove", (e) => {
-  pointer = toWorld(e.clientX, e.clientY);
-  if (drag) {
-    const c = cards.get(drag.key);
-    setCardPos(c, Math.round(pointer.x - drag.dx), Math.round(pointer.y - drag.dy));
-  } else if (pan) {
-    view.x = pan.vx + (e.clientX - pan.sx);
-    view.y = pan.vy + (e.clientY - pan.sy);
-    applyView();
-  }
-  sendPresence(false);
-});
-
-function endPointer() {
-  if (drag) {
-    const c = cards.get(drag.key);
-    sendPresence(true);
-    post("/api/move", c.kind === "shot"
-      ? { kind: "shot", id: c.shot.id, x: c.x, y: c.y }
-      : { design: c.d.slug, option: c.o.id, x: c.x, y: c.y });
-    c.el.classList.remove("mine");
-    drag = null;
-    sendPresence(true);
-  }
-  pan = null;
-  viewport.classList.remove("panning");
-}
-viewport.addEventListener("pointerup", endPointer);
-viewport.addEventListener("pointercancel", endPointer);
-
-viewport.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  // Over a card's page the wheel scrolls that page. Over the background, a card header, or with
-  // Ctrl (a pinch on a trackpad), it zooms the canvas.
-  const frame = !e.ctrlKey && !e.metaKey && e.target.closest ? e.target.closest(".frame") : null;
-  if (frame && frame.querySelector("iframe")) {
-    const ifr = frame.querySelector("iframe");
-    const box = ifr.getBoundingClientRect();
-    const f = box.width / ifr.offsetWidth;  // canvas zoom times the card's scale
-    const k = (e.deltaMode === 1 ? 16 : 1) / f;  // lines to pixels, then undo the scale
-    ifr.contentWindow.postMessage({
-      deskc: "scroll", x: (e.clientX - box.left) / f, y: (e.clientY - box.top) / f,
-      dx: e.deltaX * k, dy: e.deltaY * k,
-    }, "*");
-    return;
-  }
-  const r = viewport.getBoundingClientRect();
-  const mx = e.clientX - r.left, my = e.clientY - r.top;
-  const z = Math.min(2, Math.max(0.2, view.z * Math.exp(-e.deltaY * 0.0015)));
-  view.x = mx - (mx - view.x) * (z / view.z);
-  view.y = my - (my - view.y) * (z / view.z);
-  view.z = z;
-  applyView();
-}, { passive: false });
-
-function fit() {
-  const cs = [...cards.values()];
-  if (!cs.length) return;
-  const x0 = Math.min(...cs.map(c => c.x)), y0 = Math.min(...cs.map(c => c.y)) - 50;
-  const x1 = Math.max(...cs.map(c => c.x + cardSize(c).w)), y1 = Math.max(...cs.map(c => c.y + cardSize(c).h));
-  const r = viewport.getBoundingClientRect();
-  const z = Math.min(1, r.width / (x1 - x0 + 80), r.height / (y1 - y0 + 80));
-  view.z = z;
-  view.x = (r.width - (x1 - x0) * z) / 2 - x0 * z;
-  view.y = (r.height - (y1 - y0) * z) / 2 - y0 * z;
-  applyView();
-}
-document.getElementById("fit").onclick = fit;
-
 // ---------- notes: what people say about an option, and what the agent answered ----------
 const feedbackFor = (target) => notes.filter(n => n.target === target);
 const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n => n.ref));
 
-// What a person said about a card or document: how many notes, and how many ask for changes.
+// What a person said about an option or document: how many notes, and how many ask for changes.
 function noteCount(target) {
   const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer"].includes(n.kind));
   const done = handledIds();
@@ -846,18 +497,8 @@ function noteCount(target) {
 }
 const noteWords = (n) => n.open ? "changes wanted" : n.all ? `${n.all} note${n.all === 1 ? "" : "s"}` : "";
 
-function updateNoteBadge(c) {
-  const badge = c.el.querySelector(".nbadge");
-  if (!badge) return;
-  const n = noteCount(c.kind === "shot" ? "shot/" + c.shot.id : key(c.d, c.o));
-  badge.hidden = n.all === 0;
-  badge.textContent = noteWords(n);
-  badge.className = "nbadge" + (n.open ? " changes" : "");
-}
-
 async function refreshNotes() {
   notes = await fetch("/api/notes").then(r => r.json());
-  for (const c of cards.values()) updateNoteBadge(c);
   renderDocList();
   if (overlay.design) renderThread();
 }
@@ -998,13 +639,13 @@ function escapeOverlay() {
   else if (overlay.pinning || overlay.pin) cancelPin();
 }
 
-// ---------- full screen: the document fills the screen. Esc, or the Board corner button, comes back ----------
+// ---------- full screen: the document fills the screen. Esc, or the Exit button, comes back ----------
 // The frame of a document has no children, so the whole page area is the full screen element:
-// it holds the frame and the Board button.
+// it holds the frame and the Exit button.
 const ovBack = document.createElement("button");
 ovBack.id = "ov-fsback";
-ovBack.textContent = "Board";
-ovBack.title = "Back to the board (Esc)";
+ovBack.textContent = "Exit";
+ovBack.title = "Exit full screen (Esc)";
 const ovFsWidth = document.createElement("button");
 ovFsWidth.id = "ov-fswidth";
 ovFsWidth.textContent = "Width";
@@ -1151,12 +792,17 @@ function closeOverlay(go = true) {
   document.body.classList.remove("reading");
   if (go) setAddress("#board");
   renderSide();
+  drawHome();
 }
 
-// #design, #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
-// A document is not a card: it is in the list.
+// #design, #design/option, #doc/slug or #shot/id opens that page. #board has nothing open.
 // A document may carry a heading: #doc/slug/heading. The heading is percent-encoded.
-const exists = (k) => k.startsWith("doc/") ? docs.some(d => d.slug === k.slice(4)) : cards.has(k);
+function exists(k) {
+  const [first, id] = k.split("/");
+  if (first === "doc") return docs.some(d => d.slug === id);
+  if (first === "shot") return shots.some(s => s.id === id);
+  return !!designs.find(d => d.slug === first)?.options.some(o => o.id === id);
+}
 function addressOf(design, option, part = "") {
   return `#${design}/${option}${part ? `/${encodeURIComponent(part)}` : ""}`;
 }
@@ -1169,7 +815,7 @@ function parseAddress(hash) {
 }
 function openFromHash() {
   const a = parseAddress(location.hash);
-  if (a.key === "board" || !a.design) { if (overlay.design) closeOverlay(false); renderSide(); return; }
+  if (a.key === "board" || !a.design) { if (overlay.design) closeOverlay(false); renderSide(); drawHome(); return; }
   const isDesign = designs.some(d => d.slug === a.design);
   if (!isDesign && !exists(a.key)) return;
   // The same document, only another heading (Back after a heading was chosen): scroll, no reload.
@@ -1188,10 +834,11 @@ window.addEventListener("hashchange", openFromHash);
 
 // The first page of a visit with no address: what the agent changed, else what was read last.
 function landing() {
-  if (location.hash || params.get("embed") === "1" || params.get("focus")) return openFromHash();
+  if (location.hash || params.get("focus")) return openFromHash();
   const newest = [...docs].sort((a, b) => b.updated - a.updated);
   const k = newest.find(d => d.changed) ? `doc/${newest.find(d => d.changed).slug}` : recall("last");
-  const pick = [k, newest[0] && `doc/${newest[0].slug}`, designs[0] && key(designs[0], designs[0].options[0])]
+  const pick = [k, newest[0] && `doc/${newest[0].slug}`, designs[0] && key(designs[0], designs[0].options[0]),
+    shots[0] && `shot/${shots[0].id}`]
     .find(x => x && exists(x));
   replaceAddress = true;   // the first page is not a step to go back from
   if (pick) openOverlay(...pick.split("/"));
@@ -1232,7 +879,6 @@ function buildOverlay() {
   ovFsWidth.hidden = d.slug !== "doc" || isDeck();
   ovWidths.hidden = true;
   drawWidthLabel();
-  document.getElementById("ov-compare").hidden = !isDesign;
   // The address of this view is a link to it.
   setAddress(addressOf(d.slug, overlay.current, d.slug === "doc" ? overlay.anchor : ""));
   remember("last", `${d.slug}/${overlay.current}`);
@@ -1257,6 +903,10 @@ function buildOverlay() {
   if (typing) tabs.querySelector(".current")?.focus();
   const now = d.options.find(o => o.id === overlay.current);
   document.getElementById("ov-note").textContent = isDesign ? "" : now.note;
+  const serves = document.getElementById("ov-serves");
+  serves.textContent = isDesign ? [now.story ? `catalog story ${now.story}` : "", now.url ? `page ${now.url}` : "",
+    now.serves.length ? "serves " + now.serves.join(", ") : ""].filter(Boolean).join(" · ") : "";
+  serves.hidden = !serves.textContent;
   const choose = document.getElementById("ov-choose");
   choose.textContent = `${now.state === "chosen" ? "Chosen:" : "Choose"} ${isDesign ? now.id.toUpperCase() : ""}`;
   choose.onclick = () => post("/api/choose", { design: d.slug, option: now.id });
@@ -1264,7 +914,11 @@ function buildOverlay() {
     if (!d.options.some(o => o.id === id)) { overlay.frames.get(id).remove(); overlay.frames.delete(id); }
   }
   for (const o of d.options) {
-    if (overlay.frames.has(o.id)) continue;
+    const had = overlay.frames.get(o.id);
+    if (had) {
+      if (o.story || o.url) setFrame(had, o);   // a replaced story or address
+      continue;
+    }
     const f = o.shot ? shotView(o.shot) : document.createElement("iframe");
     if (o.doc) {
       f.setAttribute("sandbox", "allow-scripts");
@@ -1279,7 +933,7 @@ function buildOverlay() {
   if (!ovBack.isConnected) ovBody.append(ovBack);
   if (!ovFsWidth.isConnected) ovBody.append(ovFsWidth);
   if (!ovWidths.isConnected) ovBody.append(ovWidths);
-  if (!overlay.pinning) setPinning(false);  // sets the hint for this kind of card
+  if (!overlay.pinning) setPinning(false);  // sets the hint for this kind of page
   renderThread();
 }
 
@@ -1303,7 +957,8 @@ function layoutOverlay() {
     f.style.height = `${availH / s}px`;
     f.style.transform = `scale(${s})`;
     f.style.left = `${(availW - W * s) / 2}px`;
-    f.style.display = o.id === overlay.current ? "block" : "none";
+    // Not display:none: a hidden option still has a size, so what it reports is right.
+    f.style.visibility = o.id === overlay.current ? "visible" : "hidden";
     if (o.id !== overlay.current) continue;
     ovLayer.style.left = f.style.left;
     ovLayer.style.width = `${W * s}px`;
@@ -1744,16 +1399,11 @@ document.getElementById("ov-remove").onclick = async () => {
 };
 
 // ---------- screenshots: paste or drop one to show it to the agent ----------
-async function addShot(blob, at) {
+async function addShot(blob) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(blob.type)) return alert("Only PNG, JPEG or WebP images.");
   if (blob.size > 10 * 1024 * 1024) return alert("The image is larger than 10 MB.");
   const picture = await createImageBitmap(blob);
-  const g = shotGeometry(picture.width, picture.height);
-  const r = viewport.getBoundingClientRect();
-  const point = at ?? toWorld(r.left + r.width / 2, r.top + r.height / 2);
-  let x = Math.round(point.x - g.w / 2), y = Math.round(point.y - g.h / 2);
-  while (shots.some(s => Math.abs(s.x - x) < 20 && Math.abs(s.y - y) < 20)) { x += 30; y += 30; }
-  const query = new URLSearchParams({ w: picture.width, h: picture.height, x, y });
+  const query = new URLSearchParams({ w: picture.width, h: picture.height });
   const reply = await fetch(`/api/shot?${query}`, { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
   if (!reply.ok) return alert("The board did not accept the image.");
   const { id } = await reply.json();
@@ -1773,7 +1423,7 @@ window.addEventListener("drop", (e) => {
   if (!e.dataTransfer.types.includes("Files")) return;
   e.preventDefault();  // otherwise the browser leaves the board to show the file
   const file = imageIn(e.dataTransfer);
-  if (file) addShot(file, overlay.design ? undefined : toWorld(e.clientX, e.clientY));
+  if (file) addShot(file);
 });
 window.addEventListener("resize", () => {
   drawSideWidth();   // first: the pages are laid out in the room the panel leaves
@@ -1827,7 +1477,7 @@ window.addEventListener("message", (e) => {
   }
 });
 
-// ---------- what a card's page could not draw, passed on for the agent ----------
+// ---------- what a page could not draw, passed on for the agent ----------
 const reported = new Map();   // target -> the last report sent, so a page cannot flood the server
 // The target of a frame, for pages deskc serves: documents and HTML options.
 function targetOfFrame(source) {
@@ -1836,15 +1486,14 @@ function targetOfFrame(source) {
     const o = designOf(overlay.design)?.options.find(x => x.id === id);
     return o?.doc || o?.file ? `${overlay.design}/${id}` : null;
   }
-  for (const [k, c] of cards) {
-    if (c.o?.file && c.el.querySelector("iframe")?.contentWindow === source) return k;
-  }
   return null;
 }
 window.addEventListener("message", (e) => {
   if (e.data?.deskc !== "report") return;
-  const target = targetOfFrame(e.source) || checkTarget(e.source);   // from the frame, never from what the page says
+  const checked = checkTarget(e.source);
+  const target = targetOfFrame(e.source) || checked;   // from the frame, never from what the page says
   if (!target) return;
+  if (checked) { dropCheck(checked); nextChecks(); }   // a page reports once
   const body = { target, version: e.data.version, problems: e.data.problems };
   if (reported.get(target) === JSON.stringify(body)) return;
   reported.set(target, JSON.stringify(body));
@@ -1939,30 +1588,10 @@ window.addEventListener("message", (e) => {
 });
 
 // ---------- contents list ----------
-function focusOn(keys) {
-  const cs = keys.map(k => cards.get(k)).filter(Boolean);
-  if (!cs.length) return;
-  const x0 = Math.min(...cs.map(c => c.x)), y0 = Math.min(...cs.map(c => c.y)) - 50;
-  const x1 = Math.max(...cs.map(c => c.x + cardSize(c).w));
-  const y1 = Math.max(...cs.map(c => c.y + cardSize(c).h));
-  const r = viewport.getBoundingClientRect();
-  const z = Math.min(1, r.width / (x1 - x0 + 120), r.height / (y1 - y0 + 120));
-  view.z = z;
-  view.x = (r.width - (x1 - x0) * z) / 2 - x0 * z;
-  view.y = (r.height - (y1 - y0) * z) / 2 - y0 * z;
-  world.style.transition = "transform .35s ease";
-  applyView();
-  setTimeout(() => { world.style.transition = ""; }, 400);
-  for (const c of cs) {
-    c.el.classList.add("flash");
-    setTimeout(() => c.el.classList.remove("flash"), 900);
-  }
-}
-
-// A document is read in the pane. A design option or screenshot is found on the canvas.
+// ``target`` is "design", "design/option", "doc/slug" or "shot/id".
 function show(target) {
-  if (target.startsWith("doc/")) { if (exists(target)) openOverlay("doc", target.slice(4)); }
-  else focusOn([target]);
+  const [first, id] = target.split("/");
+  if (id ? exists(target) : designs.some(d => d.slug === first)) openOverlay(first, id);
 }
 
 function sideButton(label, sub, onclick, current = false, unread = false, aside = "") {
@@ -2308,10 +1937,8 @@ function renderSide() {
   for (const d of fresh) drawDesign(d, true);
   if (fresh.length && rest.length) parts.push(sub("Earlier", rest.length));
   for (const d of rest) drawDesign(d, false);
-  if (!designs.length) parts.push(heading("h2", "Views"));
-  parts.push(sideButton("Board", "design options and screenshots on a canvas", closeOverlay, !overlay.design));
-  const agents = [...users.values()].filter(u => u.agent);
-  if (agents.length) {
+  const working = [...agents.values()];
+  if (working.length) {
     const box = document.createElement("details");
     box.className = "agents";
     box.open = agentsOpen;
@@ -2319,10 +1946,10 @@ function renderSide() {
     const summary = document.createElement("summary");
     const dot = document.createElement("span");
     dot.className = "dot";
-    dot.style.background = agents[0].color;
-    summary.append(dot, agents.length === 1 ? `${agents[0].name} · ${agents[0].action}` : `${agents.length} agents working`);
+    dot.style.background = working[0].color;
+    summary.append(dot, working.length === 1 ? `${working[0].name} · ${working[0].action}` : `${working.length} agents working`);
     box.append(summary);
-    for (const u of agents) {
+    for (const u of working) {
       const a = document.createElement("div");
       a.className = "agent";
       a.textContent = `${u.name} · ${u.action}`;
@@ -2399,104 +2026,29 @@ grip.addEventListener("keydown", (e) => {
   saveSideWidth();
 });
 
-document.getElementById("ov-compare").onclick = () => {
-  const d = designOf(overlay.design);
-  if (!d) return;
-  closeOverlay();
-  focusOn(d.options.map(o => key(d, o)));
-};
-
-// ---------- agents: where they are and what they just did ----------
-const AGENT_IDLE_MS = 60000;
+// ---------- agents: what each one just did ----------
 const AGENT_GONE_MS = 600000;
 
-function placeAgent(u) {
-  const c = u.target && cards.get(u.target);
-  if (c) { u.x = c.x + cardSize(c).w - 80; u.y = c.y + 8; }
-  else if (u.x == null) { u.x = 24; u.y = 8; }
-  u.el.style.transform = `translate(${u.x}px, ${u.y}px)`;
-  for (const [k, card] of cards) {
-    if (card.agentColor === u.color && k !== u.target) { card.el.classList.remove("agent-here"); card.agentColor = null; }
-  }
-  if (c) {
-    c.el.style.setProperty("--agent-color", u.color);
-    c.el.classList.add("agent-here");
-    c.agentColor = u.color;
-  }
-}
-
-function placeAgents() { for (const u of users.values()) if (u.agent) placeAgent(u); }
-
 function onAgent(m) {
-  let u = users.get(m.id);
-  if (!u) {
-    const el = document.createElement("div");
-    el.className = "cursor agent";
-    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 16 16"><path d="M1 1l5 13 2-5 5-2z" fill="${m.color}" stroke="#fff"/></svg><span style="background:${m.color}"></span>`;
-    world.append(el);
-    u = { el, agent: true };
-    users.set(m.id, u);
-  }
-  Object.assign(u, { name: m.name, color: m.color, action: m.action, target: m.target, seen: Date.now() - (m.age ?? 0) * 1000 });
-  u.el.querySelector("span").textContent = `${m.name} · ${m.action}`;
-  placeAgent(u);
+  agents.set(m.id, { name: m.name, color: m.color, action: m.action, target: m.target, seen: Date.now() - (m.age ?? 0) * 1000 });
   renderPeople();
   renderSide();
 }
 
-// ---------- other people: cursors and live drags ----------
-function onPresence(m) {
-  if (m.id === me.id) return;
-  let u = users.get(m.id);
-  if (!u) {
-    const el = document.createElement("div");
-    el.className = "cursor";
-    el.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M1 1l5 13 2-5 5-2z" fill="${m.color}" stroke="#fff"/></svg><span style="background:${m.color}"></span>`;
-    el.querySelector("span").textContent = m.name;
-    world.append(el);
-    u = { el };
-    users.set(m.id, u);
-  }
-  Object.assign(u, { name: m.name, color: m.color, seen: Date.now() });
-  u.el.style.transform = `translate(${m.x}px, ${m.y}px)`;
-  if (m.drag) {
-    const c = cards.get(m.drag.key);
-    if (c && !(drag && drag.key === m.drag.key)) {
-      setCardPos(c, m.drag.x, m.drag.y);
-      c.el.style.outline = `3px solid ${m.color}`;
-      u.dragging = m.drag.key;
-    }
-  } else if (u.dragging) {
-    const c = cards.get(u.dragging);
-    if (c) c.el.style.outline = "";
-    u.dragging = null;
-  }
-  renderPeople();
-}
-
 function renderPeople() {
-  const all = [{ name: me.name + " (you)", color: me.color }, ...users.values()];
-  people.replaceChildren(...all.map(u => {
+  people.replaceChildren(...[...agents.values()].map(u => {
     const s = document.createElement("span");
     s.className = "chip";
     s.style.background = u.color;
-    s.textContent = u.agent ? `${u.name} · ${u.action}` : u.name;
+    s.textContent = `${u.name} · ${u.action}`;
     return s;
   }));
 }
 
 setInterval(() => {
   let changed = false;
-  for (const [id, u] of users) {
-    const age = Date.now() - u.seen;
-    if (u.agent) {
-      u.el.style.opacity = age > AGENT_IDLE_MS ? 0.45 : 1;
-      if (age > AGENT_GONE_MS) {
-        const c = u.target && cards.get(u.target);
-        if (c) c.el.classList.remove("agent-here");
-        u.el.remove(); users.delete(id); changed = true;
-      }
-    } else if (age > 8000) { u.el.remove(); users.delete(id); changed = true; }
+  for (const [id, u] of agents) {
+    if (Date.now() - u.seen > AGENT_GONE_MS) { agents.delete(id); changed = true; }
   }
   if (changed) { renderPeople(); renderSide(); }
 }, 2000);
@@ -2523,7 +2075,6 @@ function _handleMessage(m) {
       reloadSpaceDocDebounced(overlay.current);
     }
   }
-  else if (m.type === "presence") onPresence(m);
   else if (m.type === "agent") onAgent(m);
   else if (m.type === "files") {
     let needsRefresh = false;
@@ -2571,9 +2122,7 @@ function connect() {
   });
 }
 
-applyView();
-renderPeople();
-// ?embed=1 hides the header and the contents list. ?focus=design/option centers one card.
+// ?embed=1 hides the header and the contents list. ?focus=design/option opens that one.
 const params = new URLSearchParams(location.search);
 document.body.classList.toggle("embed", params.get("embed") === "1");
 // The first load is tried again until the hub answers: with no list there is nothing to reload
@@ -2586,14 +2135,21 @@ function start() {
   });
 }
 function started() {
-  restoreView();
   if (narrow()) document.body.classList.add("side-closed");
-  if (params.get("focus")) show(params.get("focus"));
+  if (params.get("focus")) {
+    replaceAddress = true;
+    show(params.get("focus"));
+    replaceAddress = false;
+  }
   landing();
+  drawHome();
   const now = Date.now() / 1000;
   for (const d of docs) if (now - d.updated < 10) checkDoc(d.slug);   // written while no page was open
+  for (const d of designs) {
+    if (now - d.updated >= 10 || overlay.design === d.slug) continue;
+    for (const o of d.options) if (o.file) reloadFrame(o.file);
+  }
   connect();
-  sendPresence(true);
 }
 start();
 </script>

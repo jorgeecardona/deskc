@@ -6,8 +6,7 @@ Run: ``deskc serve``. The hub listens on ``127.0.0.1:8765``. Each project has it
 - The hub watches ``product/designs/`` and ``product/docs/`` of each project that has an open page.
   A changed file is pushed to every open page of that project, whoever changed it: a person on the
   page, or an agent through the MCP server.
-- Cursors, card drags and the agent's position are relayed live to the pages of that project (not
-  saved). A dropped card is saved as ``x`` and ``y`` in its file.
+- What the agent is doing is relayed live to the pages of that project (not saved).
 - A request is served only when its ``Host`` is ``localhost``, ``127.0.0.1`` or ``*.localhost``,
   and a ``POST`` only when its ``Origin`` (if it has one) is the page's own address. This stops a
   web page from another site from driving the board.
@@ -301,10 +300,9 @@ def watch_files(boards: Boards) -> None:
 
 
 # Added to every option and document page. The board cannot reach into a sandboxed frame, so the
-# page does these on a message from the board: it scrolls (the inner element under the pointer
-# when there is one that can move, else the page), reports the spot a person pins, and draws the
-# pin markers. A marker is drawn only while its element is found with the same text, and a
-# comment on selected text only while those words are found. It also marks what is new in a
+# page does these on a message from the board: it goes to a part, reports the spot a person pins,
+# and draws the pin markers. A marker is drawn only while its element is found with the same text,
+# and a comment on selected text only while those words are found. It also marks what is new in a
 # document: it compares the two sources, so what a page's own script draws is not marked.
 PAGE_BRIDGE = """<script>
 (() => {
@@ -650,19 +648,6 @@ addEventListener("keydown", (e) => {
   else if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey
     && !e.target.closest?.("input, textarea, select, [contenteditable]"))
     parent.postMessage({ deskc: "key", key: "f" }, "*");
-});
-addEventListener("message", (e) => {
-  const m = e.data;
-  if (e.source !== parent || !m || m.deskc !== "scroll") return;
-  const room = (n, dy, dx) => {
-    const s = getComputedStyle(n);
-    const down = /(auto|scroll)/.test(s.overflowY) && (dy < 0 ? n.scrollTop > 0 : dy > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1);
-    const side = /(auto|scroll)/.test(s.overflowX) && (dx < 0 ? n.scrollLeft > 0 : dx > 0 && n.scrollLeft + n.clientWidth < n.scrollWidth - 1);
-    return down || side;
-  };
-  let n = document.elementFromPoint(m.x, m.y);
-  while (n && n !== document.body && n !== document.documentElement && !room(n, m.dy, m.dx)) n = n.parentElement;
-  (n && n !== document.body && n !== document.documentElement ? n : document.scrollingElement).scrollBy(m.dx, m.dy);
 });
 </script>"""
 
@@ -1198,7 +1183,7 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _shot_post(self, board: ProjectBoard) -> None:
-        """Take a pasted image: raw bytes in the body, its size and place in the query."""
+        """Take a pasted image: raw bytes in the body, its size in the query."""
         # Stricter than other posts: only a page of this board, so ``Origin`` must be there.
         if self.headers.get("Origin") is None:
             self._send(HTTPStatus.FORBIDDEN, b"no origin", "text/plain")
@@ -1209,7 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(urlsplit(self.path).query)
         data = self.rfile.read(length)
         try:
-            width, height, x, y = (int(query[k][0]) for k in ("w", "h", "x", "y"))
+            width, height = (int(query[k][0]) for k in ("w", "h"))
+            x, y = (int(query.get(k, ["0"])[0]) for k in ("x", "y"))
             shot, note = board.project.add_shot(data, width, height, x, y)
         except (KeyError, ValueError) as exc:
             self._json(400, {"error": str(exc)})
@@ -1234,10 +1220,10 @@ class Handler(BaseHTTPRequestHandler):
         return cast("dict[str, Any]", body)
 
     def _move(self, project: Project, body: dict[str, Any]) -> None:
-        """Save where the person dragged a card."""
+        """Save ``x`` and ``y`` of an option or screenshot. The page no longer sends it (DK-31)."""
         x, y = round(body["x"]), round(body["y"])
         if body.get("kind") == "doc":
-            raise ValueError("documents are not on the canvas, so they have no place to save")
+            raise ValueError("documents have no place to save")
         if body.get("kind") == "shot":
             project.move_shot(str(body["id"]), x, y)
         else:
@@ -1410,7 +1396,7 @@ class Handler(BaseHTTPRequestHandler):
                 made.number,
             )
 
-    def _board_post(  # noqa: C901, PLR0912 (one branch per route)
+    def _board_post(  # noqa: C901 (one branch per route)
         self, board: ProjectBoard, body: dict[str, Any]
     ) -> dict[str, Any] | None:
         project = board.project
@@ -1450,8 +1436,6 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("attention") is True:
                 target = body.get("target")
                 self.server.open_for(board, target if isinstance(target, str) else None)
-        elif self.path == "/api/presence":
-            board.feed.publish({"type": "presence", **body})
         elif self.path.startswith("/api/spaces/"):
             return self._spaces_post(project, body)
         else:

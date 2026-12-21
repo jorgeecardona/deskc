@@ -78,7 +78,7 @@ def test_a_design_link_opens_the_reading_pane(board: str) -> None:
         tab.go_back()
         tab.wait_for_function("location.hash === '#doc/one'")
 
-        # The canvas is behind the Board button only.
+        # An option that is gone falls back, and Close leaves nothing open.
         tab.goto(f"{board}#look/gone")
         selected(tab, "b")
         tab.click("#ov-close")

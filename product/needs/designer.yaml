@@ -447,6 +447,11 @@ needs:
         date: '2026-12-21'
         quote: "please"
         locator: conversation 2026-12-21, answer to "Did you ask the math agent to talk to deskc, and do you want this recorded as a need for deskc?"
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I want a nice way to see lean work"
+        locator: conversation 2026-12-21
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

@@ -457,6 +457,11 @@ needs:
         date: '2026-12-21'
         quote: "similar to the tools used to show the work of Alpoge for the riemman hypothesis"
         locator: conversation 2026-12-21 (the tools quiet-voltron named: nasqret.github.io/riemann-rev and Riemann Proof Atlas)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "like a reading site"
+        locator: conversation 2026-12-21, answer to: reading site (statement and Lean side by side) or atlas (search over a map)
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

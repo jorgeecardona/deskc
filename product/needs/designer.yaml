@@ -518,6 +518,11 @@ needs:
         date: '2026-12-21'
         quote: "I never say that I need a paper."
         locator: conversation 2026-12-21, on the lean-article-style options (amsthm, Tufte, journal): they imitate a printed paper, which he did not ask for; he asked for a page that reads in order, as you go through
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I need something that reads like a normal markdown document but with the lean uh explanations."
+        locator: conversation 2026-12-21: a Lean page is a normal deskc markdown document (headings, paragraphs, formulas, code blocks), with the explanations in it; no cards, no paper imitation
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

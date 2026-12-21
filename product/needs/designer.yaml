@@ -412,6 +412,11 @@ needs:
         date: '2026-12-21'
         quote: "you say that but I have a har time seeing that document in the list, how meta ;)"
         locator: conversation 2026-12-21, screenshot of the Designs list (10 designs, Folder discovery 4th, no age, no waiting mark)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "\"Decided\" is an unnecessary term deskc is not just to \"DEcide\" on thigns, I dont really care for AB or C you picj or ask fable"
+        locator: conversation 2026-12-21, on the design-visibility options; the list does not use the word decided
     proofs: []
 
   - id: DK-26
@@ -424,4 +429,9 @@ needs:
         date: '2026-12-21'
         quote: "can we add fuzzy search in some intelligent way?"
         locator: conversation 2026-12-21
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I dont really care for AB or C you picj or ask fable"
+        locator: conversation 2026-12-21, on the fuzzy-search options (pm picked A)
     proofs: []

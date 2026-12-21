@@ -6,6 +6,7 @@ name = "decisions"    # the heading in the list; lowercase letters, digits and d
 path = "docs/adr"     # a folder of the repository
 include = "*.md"      # which files: *.md, *.ipynb, *.pdf, *.csv, *.tsv, *.xlsx, *.jsonl or *.ndjson; "**/*.md" reads the folders below. A list such as ["*.md", "*.csv"] reads several kinds
 order = "name"        # "name" or "updated"
+look = "declarations" # optional: draw each declaration of the markdown files as a card
 
 [discover]
 enabled = true        # false stops the search for folders of documents
@@ -42,7 +43,8 @@ MAX_FILES = 500  # per space
 LOOKED_AT = 5000  # files a pattern may name before the count is cut, so ** cannot hang the hub
 MIN_FOUND = 2  # documents a folder needs to be found
 ORDERS = ("name", "updated")
-SPACE_KEYS = ("name", "path", "include", "order")
+SPACE_KEYS = ("name", "path", "include", "order", "look")
+DECLARATIONS = "declarations"  # the one value of ``look`` (DK-27)
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 DRIVE = re.compile(r"^[A-Za-z]:")
 
@@ -59,6 +61,7 @@ class Space:
     path: str
     include: tuple[str, ...] = ("*.md",)
     order: str = "name"
+    look: str = ""  # "" is the plain page
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ class Outside:
     id: str
     space: str
     path: Path
+    look: str = ""
 
 
 def _relative(kind: str, value: object) -> str:
@@ -111,7 +115,12 @@ def _space(raw: object, index: int) -> Space:
         raise ConfigError(f"space {name}: order is {' or '.join(ORDERS)}")
     if PurePosixPath(folder).parts[:1] == ("product",):
         raise ConfigError(f"space {name}: product/ is read already. Point at another folder")
-    return Space(name, folder, include, order)
+    look = table.get("look", "")
+    if "look" in table and look != DECLARATIONS:
+        raise ConfigError(
+            f'space {name}: look {look!r} is not known. Write look = "{DECLARATIONS}" or remove it'
+        )
+    return Space(name, folder, include, order, look)
 
 
 def _unknown_key(key: str) -> str:
@@ -242,7 +251,7 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
             below = PurePosixPath(*path.relative_to(folder).parts)
             ident = _id(space, below, used)
             used.add(ident)
-            found.append(Outside(ident, space.name, path))
+            found.append(Outside(ident, space.name, path, space.look))
     return found
 
 

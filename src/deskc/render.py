@@ -361,9 +361,14 @@ _MARKDOWN = (
 )
 
 
-def markdown_tokens(text: str) -> list[Token]:
-    """The tokens of a markdown text, as the board reads it."""
-    return _MARKDOWN.parse(text)
+def markdown_tokens(text: str, env: dict[str, str] | None = None) -> list[Token]:
+    """The tokens of a markdown text, as the board reads it. ``env`` is for ``tokens_html``."""
+    return _MARKDOWN.parse(_latex_delimiters(text), {} if env is None else env)
+
+
+def tokens_html(tokens: Sequence[Token], env: dict[str, str]) -> str:
+    """Tokens of ``markdown_tokens``, or a part of them, as HTML."""
+    return _MARKDOWN.renderer.render(tokens, _MARKDOWN.options, env)
 
 
 def _double_inline(self: object, tokens: Sequence[Token], idx: int, *rest: object) -> str:

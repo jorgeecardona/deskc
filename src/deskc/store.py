@@ -31,6 +31,7 @@ import yaml
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.charts import draw_charts
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
+from deskc.declarations import declarations_html
 from deskc.fonts import FONTS_CSS
 from deskc.history import DiffLine, History, Version, diff_lines
 from deskc.hub import state_dir
@@ -41,7 +42,7 @@ from deskc.pdf import pdf_fragment
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.sections import part_of
 from deskc.slides import SECTION, deck_page, split_slides
-from deskc.spaces import CONFIG_FILE, ConfigError, Outside, Space, layout, listing
+from deskc.spaces import CONFIG_FILE, DECLARATIONS, ConfigError, Outside, Space, layout, listing
 from deskc.spreadsheet import sheet_page, sheet_source
 from deskc.tables import draw_tables
 from deskc.xlsx import BOOK, book_page, book_source
@@ -565,8 +566,11 @@ def document_asks(path: Path) -> list[Ask]:
     return asks_of(_fragment(path, meta, body))
 
 
-def render_page(path: Path, data: Path | None = None) -> str:
-    """A document file as a full HTML page. ``data`` is where its data files are."""
+def render_page(path: Path, data: Path | None = None, look: str = "") -> str:
+    """A document file as a full HTML page. ``data`` is where its data files are.
+
+    ``look`` is the look of its space. ``"declarations"`` draws markdown declarations as cards.
+    """
     folder = data or path.parent / "data" / path.stem
     meta, body = split_document(path)
 
@@ -581,6 +585,8 @@ def render_page(path: Path, data: Path | None = None) -> str:
         if not H1.search(body):
             body = f"<h1>{html.escape(load_document(path).title)}</h1>\n{body}"
         return page_of(draw(body), meta)
+    if look == DECLARATIONS:
+        return page_of(draw(declarations_html(body)), meta)
     return page_of(draw(_fragment(path, meta, body)), meta)
 
 
@@ -936,7 +942,7 @@ class Project:
             return None  # its words are drawn by the page, not written in the file
         if kind_of(path) is DocumentKind.HTML and "<script" in path.read_text().lower():
             return None
-        page = render_page(path) if kind == "doc" else path.read_text()
+        page = self.render_document(rest) if kind == "doc" else path.read_text()
         return "".join(pin.quote.split()) in page_words(page)
 
     def add_note(  # noqa: PLR0913
@@ -1437,7 +1443,12 @@ class Project:
         Raw HTML in markdown is escaped. An HTML document is used as written: a complete page as
         it is, a part of a page inside the reading layout, under its title.
         """
-        return render_page(self.doc_path(slug))
+        return render_page(self.doc_path(slug), look=self.look_of(slug))
+
+    def look_of(self, slug: str) -> str:
+        """The ``look`` of the space a document is in. "" for any other document."""
+        found = self.outside().get(slug)
+        return found.look if found else ""
 
     def board_stamp(self) -> tuple[str | None, frozenset[tuple[str, int, int, int]]]:
         """What the files of the board look like now. It is different after any of them changes.

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A space with `look = "declarations"` in `deskc.toml` draws each theorem or definition as a numbered card with a short name, chips for what it uses, and long text and proofs folded.
 - The Board canvas is gone: designs, documents and screenshots open from the list into the reading pane, and closing the pane shows an empty page (cards, dragging, zoom, **Fit**, live cursors and note badges on cards went with it).
 - A link to a design (`#name` or `#name/option`) and a press in the list open it in the reading pane, with every option's name and note in tabs, the selected one large below and a **Choose** button.
 - The address of a document carries its heading: `#doc/name/heading`. Following a link to a heading, or pressing a heading (a `#` shows on hover), puts that address in the address bar and copies it. Open it in a new tab and the document scrolls to the heading. Back returns to where you were.

@@ -530,6 +530,56 @@ again. With no `deskc.toml` at all, folders are still found.
 - The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
 - Images with a relative path in these documents are not shown yet.
 
+### Declaration cards
+
+For a space that lists declarations (theorems, definitions), add `look`:
+
+```toml
+[[space]]
+name = "proofs"
+path = "proofs"
+look = "declarations"
+```
+
+Each markdown file then reads as a column of cards. Other spaces do not change. Any other value of
+`look` is an error.
+
+A program that writes these files uses plain markdown, in this order:
+
+```text
+# Pkg.Module
+
+## Pkg.Module.name
+
+Optional doc comment, any markdown.
+
+kind: theorem, Pkg/Module.lean:42
+
+Explanation (agent-written, not checked): What the statement says.
+
+(a code block: the statement)
+
+(a second code block: the proof)
+
+Uses: [a](other.md#pkgothera), [b](other.md#pkgotherb)
+
+Used by: nothing in this project
+```
+
+- A heading (level 2 or lower) with a `kind: X, path:line` paragraph before the next heading is a
+  card. `X` is a word such as `theorem`, `lemma`, `def`, `structure` or `instance`.
+- Cards are numbered by kind in reading order: "Theorem 3.", "Definition 1.".
+- The first code block after the `kind:` line is the statement. Later code blocks start closed.
+- An explanation longer than 170 characters shows 2 lines and opens on a click.
+- `Uses:` and `Used by:` lines hold only links separated by commas, or `nothing in this project`.
+  They are drawn as chips. More than 9 show 8 and "+N more".
+- Names are shortened in the headings and the contents list: the `# ` title, its endings and its
+  first part (`Pkg.Module.`, `Module.`, `Pkg.`), and a prefix that more than half of the names
+  share. Links to a heading still use the full name.
+- Put the main results first yourself: deskc keeps the order of the file.
+- The text is in a serif font unless the reader picks **Editorial**.
+- Search opens a closed part that holds a match. Print and PDF show everything open.
+
 ## Lint rules
 
 Add a `[lint]` table to `deskc.toml` to make deskc check each markdown document against named

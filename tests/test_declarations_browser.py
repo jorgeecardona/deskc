@@ -1,0 +1,92 @@
+# pyright: basic
+"""The declaration cards in a real browser (DK-27)."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from deskc.projects import Registry
+from deskc.server import Boards, make_server
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+USES = ", ".join(f"[use_{n}](m-mod.md#modthe_theorem)" for n in range(12))
+DOCUMENT = f"""# Pkg.Mod
+
+## Mod.the\\_theorem
+
+kind: theorem, Pkg/Mod.lean:9
+
+Explanation (agent-written, not checked): {"Words that fill lines. " * 30}zanzibar
+
+```lean
+∀ n, n = n
+```
+
+```lean
+by rfl
+```
+
+Uses: {USES}
+
+## Mod.b
+
+kind: def, Pkg/Mod.lean:20
+
+## Mod.c
+
+kind: def, Pkg/Mod.lean:30
+"""
+
+
+@pytest.fixture
+def address(tmp_path: Path) -> Iterator[str]:
+    boards = Boards(Registry(tmp_path / "state" / "projects.json"))
+    server = make_server(0, boards, lambda _url: None)
+    assert server is not None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    root = tmp_path / "repo"
+    (root / "lean").mkdir(parents=True)
+    (root / "lean" / "mod.md").write_text(DOCUMENT)
+    (root / "deskc.toml").write_text(
+        '[[space]]\nname = "m"\npath = "lean"\nlook = "declarations"\n'
+    )
+    name = boards.add(root).project.name
+    yield f"http://{name}.localhost:{server.server_address[1]}/docs/m-mod.html"
+    server.shutdown()
+    server.server_close()
+
+
+def test_folds_open_on_click_search_and_print(address: str) -> None:
+    with sync_api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(args=["--host-resolver-rules=MAP *.localhost 127.0.0.1"])
+        except sync_api.Error as error:  # no browser installed
+            pytest.skip(str(error))
+        tab = browser.new_page(viewport={"width": 1280, "height": 900})
+        tab.goto(address)
+        explanation = tab.locator("details.deskc-expl")
+        text = explanation.locator("span")
+        clamped = text.bounding_box()["height"]
+        explanation.locator("b").click()
+        assert text.bounding_box()["height"] > clamped * 2
+        explanation.locator("b").click()
+
+        assert not tab.locator("details.deskc-more a").first.is_visible()
+        tab.locator("details.deskc-more summary").click()
+        assert tab.locator("details.deskc-more a").first.is_visible()
+
+        contents = tab.locator("[data-deskc=contents] button").first
+        assert contents.inner_text().replace("\u200b", "") == "the_theorem"
+
+        tab.evaluate("postMessage({ deskc: 'find', words: ['zanzibar'] }, '*')")
+        tab.wait_for_function("document.querySelector('details.deskc-expl').open")
+
+        assert not tab.locator("details.deskc-proof").evaluate("d => d.open")
+        tab.goto(address + "?print=1&export=1&paper=A4")
+        assert tab.locator("details.deskc-fold:not([open])").count() == 0
+        browser.close()

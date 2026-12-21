@@ -43,6 +43,7 @@ from deskc.asks import ASK_RUNNER, has_ask, with_answers
 from deskc.charts import chart_runner, has_chart
 from deskc.code import CODE_RUNNER, HIGHLIGHT_FILE, HIGHLIGHT_URL, has_code
 from deskc.data import data_stamp, with_data
+from deskc.declarations import open_folds
 from deskc.events import Notifier
 from deskc.export import PAPERS, ExportError, page_url, to_pdf
 from deskc.fonts import FONT_FILES
@@ -357,7 +358,9 @@ const selectorOf = (el) => {
   nav.setAttribute("data-deskc", "contents");
   for (const h of headings) {
     const b = document.createElement("button");
-    b.textContent = h.textContent;
+    // A card's heading is listed by its short name, which may wrap at "_" and ".".
+    b.textContent = h.dataset.short?.replace(/([_.])/g, "$1\u200b") || h.textContent;
+    if (h.dataset.kind) b.dataset.kind = h.dataset.kind;
     if (h.localName === "h3") b.className = "sub";
     b.onclick = () => h.scrollIntoView({ behavior: "smooth" });
     nav.append(b);
@@ -416,6 +419,19 @@ const highlight = (ranges) => {
   highlightStyle();
   CSS.highlights.set("deskc", new Highlight(...ranges));
 };
+// A card folds long text (DK-27). Whatever is found, linked or commented in a fold opens it, and
+// printing opens them all.
+const reveal = (node) => {
+  for (let d = (node?.nodeType === 1 ? node : node?.parentElement)?.closest("details.deskc-fold"); d;
+    d = d.parentElement.closest("details.deskc-fold")) d.open = true;
+};
+// Selecting words of a folded text does not open or close it.
+addEventListener("click", (e) => {
+  if (e.target.closest?.("details.deskc-expl > summary") && !getSelection().isCollapsed) e.preventDefault();
+});
+addEventListener("beforeprint", () => {
+  for (const d of document.querySelectorAll("details.deskc-fold")) d.open = true;
+});
 // Words a person searched for are marked for a few seconds, and the first is scrolled to. Letters
 // are folded as the search folds them: lower case, no accents.
 const fold = (text) => {
@@ -443,6 +459,7 @@ const find = (words) => {
   if (!spans.length) return;
   spans.sort((a, b) => a[0] - b[0]);
   const ranges = spans.map(([a, b]) => span(nodes, a, b));
+  for (const r of ranges) reveal(r.startContainer);
   highlightStyle();
   CSS.highlights.set("deskc-find", new Highlight(...ranges));
   const first = ranges[0].startContainer.parentElement;
@@ -548,6 +565,7 @@ addEventListener("deskc-drawn", () => {
   draw();
 });
 addEventListener("deskc-moved", draw);
+addEventListener("toggle", draw, true);  // a fold moves what is below it
 addEventListener("scroll", draw, true);
 addEventListener("resize", draw);
 // A link in a document must not load over the document. Another document opens on the board, and
@@ -637,7 +655,10 @@ addEventListener("message", (e) => {
   if (m.deskc === "pins") {
     if (draft?.quote && !m.draft) getSelection().removeAllRanges();
     pins = m.pins; draft = m.draft;
-    for (const p of draft ? [...pins, draft] : pins) if (p.quote) p.range = locate(p);
+    for (const p of draft ? [...pins, draft] : pins) {
+      if (p.quote) p.range = locate(p);
+      if (p.range) reveal(p.range.startContainer);
+    }
     draw();
   }
 });
@@ -658,7 +679,10 @@ def changes_script(project: Project, slug: str, page: str) -> str:
     if before is None:
         return ""
     versions = json.dumps(
-        {"old": render_page(before, project.data_folder(slug)), "now": page}
+        {
+            "old": render_page(before, project.data_folder(slug), project.look_of(slug)),
+            "now": page,
+        }
     ).replace("<", "\\u003c")
     return f"<script>window.deskcChanges = {versions};</script>"
 
@@ -1091,6 +1115,7 @@ class Handler(BaseHTTPRequestHandler):
             if look and "nb-cell" in page:  # a notebook, in the look the reader chose
                 page += f"<script>window.deskcNotebookLook = {json.dumps(look)};</script>"
             if printing:
+                page = open_folds(page)
                 # The browser prints the title where it would print the address.
                 page = with_title(page, load_document(project.doc_path(slug)).title)
                 if paper is None:

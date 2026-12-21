@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 import os
 import threading
-import urllib.request
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -50,8 +49,11 @@ def make_pdf(path: Path, pages: list[str]) -> Path:
     return path
 
 
-def get(url: str) -> Any:
-    return urllib.request.urlopen(url)  # noqa: S310  a local address
+def get(port: int, host: str, path: str) -> http.client.HTTPResponse:
+    """GET ``path`` from the hub on this machine, as the page ``host`` (no DNS needed)."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    connection.request("GET", path, headers={"Host": host})
+    return connection.getresponse()
 
 
 @pytest.fixture
@@ -368,14 +370,15 @@ def test_the_hub_answers_with_the_page_the_state_and_how_many_are_being_read(
     assert server is not None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     name = boards.add(root).project.name
-    base = f"http://{name}.localhost:{server.server_address[1]}"
+    port = server.server_address[1]
+    host = f"{name}.localhost:{port}"
     try:
         pdf_text.shared().wait()
-        get(f"{base}/api/pdfs")  # starts the reading
+        get(port, host, "/api/pdfs").read()  # starts the reading
         assert pdf_text.shared().wait()
-        states = json.loads(get(f"{base}/api/pdfs").read())
+        states = json.loads(get(port, host, "/api/pdfs").read())
         assert states == {"papers-pump": "indexed", "papers-scan": "scanned"}
-        reply = get(f"{base}/api/search?q=cavitation")
+        reply = get(port, host, "/api/search?q=cavitation")
         [hit] = json.loads(reply.read())
         assert (hit["slug"], hit["page"]) == ("papers-pump", 2)
         assert reply.headers["X-Deskc-Indexing"] == "0"

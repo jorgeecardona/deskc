@@ -606,4 +606,6 @@ needs:
         date: '2026-12-21'
         quote: "Sure, let's have it."
         locator: conversation 2026-12-21, answer to: do you want the Guest chip and the other people's presence marks back (removed in 0.1.132 with the canvas)
-    proofs: []
+    proofs:
+      - "test:tests/test_presence_browser.py::test_two_people_see_each_other_until_one_leaves"
+      - "test:tests/test_server.py::test_a_page_that_says_it_is_here_reaches_the_other_pages"

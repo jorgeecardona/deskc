@@ -301,6 +301,13 @@ let shots = [];            // screenshots a person pasted or dropped
 let catalogUrl = null;     // the project's running catalog (Storybook), or null
 let notes = [];               // the events of product/notes.jsonl, oldest first
 const agents = new Map();     // id -> { name, color, action, target, seen }
+const others = new Map();     // id -> { name, color, seen }: the other pages of this project
+const PALETTE = ["#e5484d", "#2f5bea", "#2e9e5b", "#c47a00", "#8e4ec6", "#0e8f8f"];
+const me = {
+  id: Math.random().toString(36).slice(2, 8),
+  name: "Guest-" + Math.random().toString(36).slice(2, 5),
+  color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+};
 
 const key = (d, o) => `${d.slug}/${o.id}`;
 
@@ -2035,12 +2042,15 @@ function onAgent(m) {
   renderSide();
 }
 
+// The chips at the top right: this person, the other people, then the agents.
 function renderPeople() {
-  people.replaceChildren(...[...agents.values()].map(u => {
+  const all = [{ name: `${me.name} (you)`, color: me.color }, ...others.values(),
+    ...[...agents.values()].map(u => ({ name: `${u.name} · ${u.action}`, color: u.color }))];
+  people.replaceChildren(...all.map(u => {
     const s = document.createElement("span");
     s.className = "chip";
     s.style.background = u.color;
-    s.textContent = `${u.name} · ${u.action}`;
+    s.textContent = u.name;
     return s;
   }));
 }
@@ -2050,8 +2060,30 @@ setInterval(() => {
   for (const [id, u] of agents) {
     if (Date.now() - u.seen > AGENT_GONE_MS) { agents.delete(id); changed = true; }
   }
+  for (const [id, u] of others) {
+    if (Date.now() - u.seen > PERSON_GONE_MS) { others.delete(id); changed = true; }
+  }
   if (changed) { renderPeople(); renderSide(); }
 }, 2000);
+
+// ---------- other people: who else has this project open ----------
+const BEAT_MS = 3000;
+const PERSON_GONE_MS = 8000;
+
+// Only a page a person can see says it is here: a tab in the background is not looking.
+function sendPresence() {
+  if (document.visibilityState === "visible") post("/api/presence", me).catch(() => {});
+}
+function onPresence(m) {
+  if (m.id === me.id) return;
+  const known = others.has(m.id);
+  others.set(m.id, { name: m.name, color: m.color, seen: Date.now() });
+  if (known) return;
+  renderPeople();
+  sendPresence();   // a newcomer sees this page at once, not at the next beat
+}
+setInterval(sendPresence, BEAT_MS);
+document.addEventListener("visibilitychange", sendPresence);
 
 // ---------- live connection ----------
 // After the hub restarted with a newer deskc, this page is the old one: it loads again, unless
@@ -2076,6 +2108,7 @@ function _handleMessage(m) {
     }
   }
   else if (m.type === "agent") onAgent(m);
+  else if (m.type === "presence") onPresence(m);
   else if (m.type === "files") {
     let needsRefresh = false;
     for (const c of m.changes) {
@@ -2150,6 +2183,8 @@ function started() {
     for (const o of d.options) if (o.file) reloadFrame(o.file);
   }
   connect();
+  sendPresence();
 }
+renderPeople();
 start();
 </script>

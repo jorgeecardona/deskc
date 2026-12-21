@@ -1349,3 +1349,23 @@ def test_a_change_to_the_files_shows_in_the_next_board(hub_client: tuple[Client,
     (folder / "deskc.toml").write_text("not toml [")
     _status, data = client.call("GET", "/api/board", "shop.localhost")
     assert data["spaces"]["problem"]
+
+
+def test_a_page_that_says_it_is_here_reaches_the_other_pages(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    host = f"shop.localhost:{client.port}"
+    connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
+    connection.request("GET", "/events", headers={"Host": host})
+    reply = connection.getresponse()
+    assert reply.fp is not None
+    reply.fp.readline()  # hello
+    reply.fp.readline()
+    who = {"id": "g1", "name": "Guest-abc", "color": "#2f5bea"}
+    assert client.call("POST", "/api/presence", host, {**who, "type": "files"})[0] == 200
+    message = json.loads(reply.fp.readline().decode().removeprefix("data: "))
+    assert message == {"type": "presence", **who}
+    assert client.call("POST", "/api/presence", host, {"id": "g1"})[0] == 400
+    connection.close()

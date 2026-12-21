@@ -6,7 +6,8 @@ Run: ``deskc serve``. The hub listens on ``127.0.0.1:8765``. Each project has it
 - The hub watches ``product/designs/`` and ``product/docs/`` of each project that has an open page.
   A changed file is pushed to every open page of that project, whoever changed it: a person on the
   page, or an agent through the MCP server.
-- What the agent is doing is relayed live to the pages of that project (not saved).
+- What the agent is doing, and which people have a page open, is relayed live to the pages of that
+  project (not saved).
 - A request is served only when its ``Host`` is ``localhost``, ``127.0.0.1`` or ``*.localhost``,
   and a ``POST`` only when its ``Origin`` (if it has one) is the page's own address. This stops a
   web page from another site from driving the board.
@@ -767,6 +768,15 @@ def agent_message(body: dict[str, Any]) -> dict[str, Any]:
     return {"type": "agent", **{k: str(v)[:80] for k, v in fields.items()}, "target": target}
 
 
+def presence_message(body: dict[str, Any]) -> dict[str, Any]:
+    """Return the ``presence`` message for a posted body. Raises ``ValueError`` if it is invalid."""
+    fields = {key: body.get(key) for key in ("id", "name", "color")}
+    if not all(isinstance(v, str) and v for v in fields.values()):
+        msg = "id, name and color must be non-empty strings"
+        raise ValueError(msg)
+    return {"type": "presence", **{k: str(v)[:80] for k, v in fields.items()}}
+
+
 def home_page(boards: Boards, port: int) -> str:
     """The list of every project, as HTML."""
     rows: list[str] = []
@@ -1421,7 +1431,7 @@ class Handler(BaseHTTPRequestHandler):
                 made.number,
             )
 
-    def _board_post(  # noqa: C901 (one branch per route)
+    def _board_post(  # noqa: C901, PLR0912 (one branch per route)
         self, board: ProjectBoard, body: dict[str, Any]
     ) -> dict[str, Any] | None:
         project = board.project
@@ -1461,6 +1471,8 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("attention") is True:
                 target = body.get("target")
                 self.server.open_for(board, target if isinstance(target, str) else None)
+        elif self.path == "/api/presence":
+            board.feed.publish(presence_message(body))
         elif self.path.startswith("/api/spaces/"):
             return self._spaces_post(project, body)
         else:

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Your name chip (`Guest-xxx (you)`) is back at the top right, with a chip for each other person who has the same project on screen.
 - A space with `look = "declarations"` in `deskc.toml` draws each theorem or definition as a numbered card with a short name, chips for what it uses, and long text and proofs folded.
 - The Board canvas is gone: designs, documents and screenshots open from the list into the reading pane, and closing the pane shows an empty page (cards, dragging, zoom, **Fit**, live cursors and note badges on cards went with it).
 - A link to a design (`#name` or `#name/option`) and a press in the list open it in the reading pane, with every option's name and note in tabs, the selected one large below and a **Choose** button.

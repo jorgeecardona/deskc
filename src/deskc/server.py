@@ -362,6 +362,13 @@ const selectorOf = (el) => {
     // A card's heading is listed by its short name, which may wrap at "_" and ".".
     b.textContent = h.dataset.short?.replace(/([_.])/g, "$1\u200b") || h.textContent;
     if (h.dataset.kind) b.dataset.kind = h.dataset.kind;
+    // A name with a formula is copied as the card draws it: its short name is TeX source.
+    const name = h.querySelector(".deskc-name .math")?.closest(".deskc-name");
+    if (name) {
+      const copy = () => b.replaceChildren(...name.cloneNode(true).childNodes);
+      copy();
+      addEventListener("deskc-drawn", copy);
+    }
     if (h.localName === "h3") b.className = "sub";
     b.onclick = () => h.scrollIntoView({ behavior: "smooth" });
     nav.append(b);

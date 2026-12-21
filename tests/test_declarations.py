@@ -103,11 +103,46 @@ def test_relations_are_chips_and_the_rest_is_behind_more(page: str) -> None:
 
 def test_long_text_and_proofs_start_folded(page: str) -> None:
     assert page.count('<details class="deskc-fold deskc-expl">') == 1
-    assert '<p class="deskc-expl"><b>Explanation (agent-written, not checked):</b>' in page
+    assert (
+        '<p class="deskc-expl"><b class="deskc-label">Explanation (agent-written, not checked):</b>'
+        in page
+    )
     assert page.count('<div class="deskc-statement">') == 2
     assert '<details class="deskc-fold deskc-proof"><summary>Proof</summary>' in page
     assert "<details open" not in page
     assert open_folds(page).count("<details open ") == page.count("<details ")
+
+
+def _card_of(explanation: str) -> str:
+    return declarations_html(
+        f"## Mod.a\n\nkind: def, A.lean:1\n\n{explanation}\n\n```lean\nNat\n```\n\nUses: [u](x.md)\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "tag"), [("Short.", "div"), ("A long explanation. " * 20, "details")]
+)
+def test_an_explanation_runs_to_the_statement(first: str, tag: str) -> None:
+    page = _card_of(
+        f"Explanation (agent-written, not checked): {first}\n\n$$\nx^2\n$$\n\n- one\n- two\n\nCaveat."
+    )
+    box = page[page.index("deskc-expl") : page.index(f'</{tag}>\n<div class="deskc-statement">')]
+    assert "math block" in box
+    assert "<li>one</li>" in box
+    assert "<p>Caveat.</p>" in box
+
+
+@pytest.mark.parametrize("stop", ["Uses: [u](x.md)", "Used by: nothing in this project"])
+def test_an_explanation_ends_at_the_relations(stop: str) -> None:
+    page = _card_of(f"Explanation (agent-written, not checked): Short.\n\n{stop}")
+    assert '<p class="deskc-expl">' in page
+
+
+def test_a_shortened_name_keeps_its_formula() -> None:
+    page = declarations_html("# Pkg.Mod\n\n## Mod.bound $x^2$\n\nkind: def, A.lean:1\n")
+    assert (
+        '<span class="deskc-prefix">Mod.</span>bound <span class="math inline">x^2</span>' in page
+    )
 
 
 def _space_file(tmp_path: Path, settings: str) -> tuple[str, str]:

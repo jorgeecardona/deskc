@@ -58,13 +58,15 @@ html{--measure:800px; --font:var(--serif)}
 .deskc-statement pre{font-size:.95em;line-height:1.65;background:#f7f8fa;border:0;border-radius:6px;
   padding:14px 16px;margin:.6em 0 1em;white-space:pre-wrap;overflow-wrap:break-word}
 .deskc-expl{margin:0 0 .8em}
-.deskc-expl b{display:block;font:600 .78em var(--sans);color:var(--mute)}
-details.deskc-expl summary{display:block;cursor:pointer;list-style:none}
+.deskc-expl p,.deskc-expl ul,.deskc-expl ol{margin:0 0 .5em}
+.deskc-label{display:block;font:600 .78em var(--sans);color:var(--mute)}
+details.deskc-expl summary{display:block;cursor:pointer;list-style:none;margin:0 0 .5em}
 details.deskc-expl summary::-webkit-details-marker{display:none}
-details.deskc-expl summary span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-details.deskc-expl[open] summary span{display:block}
+.deskc-lead{display:block}
+details.deskc-expl:not([open]) .deskc-lead{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 details.deskc-expl summary::after{content:"more";font:.78em var(--sans);color:var(--kind);text-decoration:underline}
-details.deskc-expl[open] summary::after{content:"less"}
+details.deskc-expl[open] summary::after{content:none}
+details.deskc-expl[open] .deskc-label::after{content:"less";margin-left:8px;font-weight:400;color:var(--kind);text-decoration:underline}
 .deskc-proof{margin:0 0 .8em}
 .deskc-proof summary{cursor:pointer;font:600 .8em var(--sans);color:var(--mute)}
 .deskc-rel{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px;margin:0 0 .6em;font:.8em/1.6 var(--sans)}
@@ -85,8 +87,7 @@ details.deskc-expl[open] summary::after{content:"less"}
 @media print{
   .deskc-decl{border-radius:0;padding:8px 14px 2px}
   .deskc-head,.deskc-statement{break-after:avoid}
-  details.deskc-expl summary span{display:block}
-  details.deskc-expl summary::after{content:none}
+  details.deskc-expl summary::after,details.deskc-expl .deskc-label::after{content:none !important}
   .deskc-statement pre{font-size:9.5pt}
 }
 </style>
@@ -218,14 +219,37 @@ def _links(children: list[Token]) -> list[list[Token]] | None:
     return links if links and not open_link else None
 
 
-def _explanation(inline: Token, env: dict[str, str]) -> str | None:
-    rest = _strip_start(list(inline.children or ()), EXPLANATION)
-    if rest is None:
-        return None
-    body = f"<b>{EXPLANATION}</b> <span>{_inline(rest, env)}</span>"
-    if len(inline.content) - len(EXPLANATION) <= LONG_EXPLANATION:
-        return f'<p class="deskc-expl">{body}</p>\n'
-    return f'<details class="deskc-fold deskc-expl"><summary>{body}</summary></details>\n'
+def _ends_explanation(tokens: Sequence[Token], at: int) -> bool:
+    """Whether the statement or a list of relations starts at ``tokens[at]``."""
+    token = tokens[at]
+    if token.level:
+        return False
+    if token.type in ("fence", "code_block"):
+        return True
+    return token.type == "paragraph_open" and any(
+        _strip_start(list(tokens[at + 1].children or ()), f"{label}:") is not None
+        for label in RELATIONS
+    )
+
+
+def _explanation(tokens: Sequence[Token], env: dict[str, str]) -> str:
+    """The explanation: its first paragraph, which has the label, and the blocks that follow."""
+    inline = tokens[1]
+    lead = _strip_start(list(inline.children or ()), EXPLANATION) or []
+    first = (
+        f'<b class="deskc-label">{EXPLANATION}</b> '
+        f'<span class="deskc-lead">{_inline(lead, env)}</span>'
+    )
+    rest = tokens_html(tokens[3:], env)
+    length = len(inline.content) - len(EXPLANATION)
+    length += sum(len(t.content) for t in tokens[3:])
+    if length > LONG_EXPLANATION:
+        return (
+            f'<details class="deskc-fold deskc-expl"><summary>{first}</summary>\n{rest}</details>\n'
+        )
+    if rest:
+        return f'<div class="deskc-expl"><p>{first}</p>\n{rest}</div>\n'
+    return f'<p class="deskc-expl">{first}</p>\n'
 
 
 def _relation(inline: Token, env: dict[str, str]) -> str | None:
@@ -253,10 +277,13 @@ def _relation(inline: Token, env: dict[str, str]) -> str | None:
 
 def _head(card: Card, tokens: Sequence[Token], env: dict[str, str]) -> str:
     tag = tokens[card.start].tag
-    name = tokens_html([tokens[card.start + 1]], env)
+    inline = tokens[card.start + 1]
+    name = tokens_html([inline], env)
     if card.short != card.name and card.name.endswith(card.short):
-        prefix = html.escape(card.name[: -len(card.short)])
-        name = f'<span class="deskc-prefix">{prefix}</span>{html.escape(card.short)}'
+        prefix = card.name[: -len(card.short)]
+        rest = _strip_start(list(inline.children or ()), prefix)
+        if rest is not None:  # the rest keeps its formulas and code
+            name = f'<span class="deskc-prefix">{html.escape(prefix)}</span>{_inline(rest, env)}'
     return (
         f'<{tag} id="{html.escape(card.ident)}" class="deskc-head" data-kind="{card.colour}" '
         f'data-short="{html.escape(card.short)}">'
@@ -296,7 +323,15 @@ def _card(card: Card, tokens: Sequence[Token], env: dict[str, str]) -> str:
                 )
         elif after and token.type == "paragraph_open":
             inline = tokens[i + 1]
-            drawn = _explanation(inline, env) or _relation(inline, env)
+            if _strip_start(list(inline.children or ()), EXPLANATION) is not None:
+                end = i + 3
+                while end < card.end and not _ends_explanation(tokens, end):
+                    end += 1
+                flush()
+                out.append(_explanation(tokens[i:end], env))
+                i = end
+                continue
+            drawn = _relation(inline, env)
             if drawn:
                 flush()
                 out.append(drawn)

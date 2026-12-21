@@ -33,9 +33,21 @@ by rfl
 
 Uses: {USES}
 
-## Mod.b
+## Mod.b $x^2$
 
 kind: def, Pkg/Mod.lean:20
+
+Explanation (agent-written, not checked): With $c=(1-\\alpha)^{{\\kappa}}$ and $N=n+1$, {"words fill lines. " * 12}
+
+$$
+{" + ".join(f"a_{{{{{n}}}}}" for n in range(60))}
+$$
+
+A caveat after the formula.
+
+```lean
+Nat
+```
 
 ## Mod.c
 
@@ -69,12 +81,33 @@ def test_folds_open_on_click_search_and_print(address: str) -> None:
             pytest.skip(str(error))
         tab = browser.new_page(viewport={"width": 1280, "height": 900})
         tab.goto(address)
-        explanation = tab.locator("details.deskc-expl")
-        text = explanation.locator("span")
+        explanation = tab.locator("details.deskc-expl").first
+        text = explanation.locator(".deskc-lead")
         clamped = text.bounding_box()["height"]
         explanation.locator("b").click()
         assert text.bounding_box()["height"] > clamped * 2
         explanation.locator("b").click()
+
+        second = tab.locator("details.deskc-expl").nth(1)
+        formula = second.locator(".deskc-lead .katex-html").first
+        wide = second.locator(".math.block")
+        for state in ("closed", "open"):
+            tab.wait_for_function("document.querySelector('.math .katex')")
+            # One line: every piece of the formula overlaps the middle of its box.
+            assert formula.evaluate(
+                """f => { const all = f.getBoundingClientRect(), y = all.y + all.height / 2;
+                  return all.height < 40 && [...f.querySelectorAll('.mord,.mrel,.mbin')]
+                    .every((s) => { const r = s.getBoundingClientRect(); return r.top < y + 8 && r.bottom > y - 8; }); }"""
+            ), state
+            if state == "closed":
+                assert not wide.is_visible()
+                second.locator(".deskc-label").click()
+        card = second.locator("xpath=..").bounding_box()
+        box = wide.bounding_box()
+        assert box["x"] + box["width"] <= card["x"] + card["width"]
+        assert wide.evaluate("e => e.scrollWidth > e.clientWidth")
+        heading = tab.locator("[data-deskc=contents] button").nth(1)
+        assert heading.locator(".katex").count() == 1
 
         assert not tab.locator("details.deskc-more a").first.is_visible()
         tab.locator("details.deskc-more summary").click()

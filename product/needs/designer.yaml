@@ -489,3 +489,26 @@ needs:
         quote: "A is probably best"
         locator: conversation 2026-12-21, option A: a Python PDF reader (pypdf) in the hub
     proofs: []
+
+  - id: DK-29
+    text: >
+      A person can navigate a large Lean proof in a meaningful way in one sitting: find the final
+      theorem, follow what it uses a few steps down, and come back. The first two tests are the
+      announced proof of the Riemann hypothesis and OpenAI's Navier-Stokes Lean repository.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I wonder if having as goal to be able to navigate in a meaningful way the Riemman hypothesis and the navier stokes rpoblem is a good goalpost"
+        locator: conversation 2026-12-21
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "openAi hsa a repo with the NS one"
+        locator: conversation 2026-12-21 (pm found github.com/openai/NavierStokesAndEuler by one web search, not opened)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "yes please"
+        locator: conversation 2026-12-21, record it as a need
+    proofs: []

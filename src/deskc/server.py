@@ -990,7 +990,15 @@ class Handler(BaseHTTPRequestHandler):
             self._events(board)
         elif path == "/api/search":
             wanted = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
-            self._json(200, [asdict(h) for h in board.search.search(project, wanted)])
+            found = [asdict(h) for h in board.search.search(project, wanted)]
+            self._send(
+                200,
+                json.dumps(found).encode(),
+                "application/json",
+                {"X-Deskc-Indexing": str(board.search.indexing)},
+            )
+        elif path == "/api/pdfs":
+            self._json(200, board.search.pdf_states(project))
         elif path == "/api/report":
             wanted = parse_qs(urlsplit(self.path).query).get("target", [""])[0]
             report = board.reports.get(wanted)

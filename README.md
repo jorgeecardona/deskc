@@ -493,7 +493,12 @@ again. With no `deskc.toml` at all, folders are still found.
   notebooks. An open notebook changes at once. Print and Save PDF keep the theme but print code
   cells light, so a dark theme prints readable. A table output keeps its own light style.
 - A PDF is drawn with pdf.js, which ships with deskc. The words can be selected, so a person can
-  comment on them. The text of a PDF is not searched yet.
+  comment on them. The search finds words inside the text of a PDF, and a result shows the page
+  ("p. 12"). The hub reads each PDF once in the background, one at a time, with `pypdf` (installed
+  with deskc), and keeps the text in `pdf-text/` of the state folder (`DESKC_STATE`). Limits: a file
+  up to 50 MB, 3,000 pages, 60 seconds. A file that hits a page or time limit is searched in part.
+  A scanned PDF (pictures only, no OCR), a PDF with a password and a broken file are not searched
+  by text, and the list says so. While PDFs are being read, a search says how many are left.
 - A CSV or TSV file is shown as a spreadsheet: column letters, row numbers, a formula bar that shows
   the whole text of the cell you click, sorting on the first row, and a filter box. Cells show as written. The
   separator (`,` `;` tab or `|`) and the encoding (UTF-8, UTF-16, Windows) are found from the file.

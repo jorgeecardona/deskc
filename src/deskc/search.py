@@ -6,13 +6,16 @@ import contextlib
 import re
 import threading
 import unicodedata
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from deskc import pdf_text
 from deskc.data import newest
+from deskc.kinds import DocumentKind, kind_of
+from deskc.pdf_text import PdfIndexer
 
 if TYPE_CHECKING:
     from deskc.store import Project
@@ -48,6 +51,8 @@ class Hit:
     marks: tuple[tuple[int, int], ...]
     hits: int
     in_title: bool
+    page: int = 0  # the page of a PDF where the first words are, 0 when there is none
+    state: str = ""  # a PDF that is searched in part, or not at all: see ``deskc.pdf_text``
 
 
 class _Text(HTMLParser):
@@ -188,6 +193,9 @@ class _Entry:
     folded: str
     folded_title: str
     words: dict[str, int]  # each word of the document and its best weight
+    starts: tuple[int, ...] = ()  # PDF: where the text of each page starts in ``text``
+    numbers: tuple[int, ...] = ()  # PDF: the page number of each of ``starts``
+    state: str = ""  # PDF: what is known of its text
 
 
 class SearchIndex:
@@ -203,7 +211,9 @@ class SearchIndex:
     heading and 1 elsewhere, less for a part of a word and less again for a typo.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, pdfs: PdfIndexer | None = None) -> None:
+        self._pdfs = pdfs
+        self.indexing = 0  # PDFs of the project that wait to be read
         self._lock = threading.RLock()
         self._entries: dict[str, _Entry] = {}
         self._posting: dict[str, dict[str, int]] = {}  # word -> document -> weight
@@ -230,8 +240,53 @@ class SearchIndex:
         for o in project.outside().values():
             with contextlib.suppress(OSError):
                 at = o.path.stat()
-                found[o.id] = (o.path, (at.st_mtime_ns, at.st_size, 0))
+                ready = 0.0
+                if kind_of(o.path) is DocumentKind.PDF:
+                    # The state of the text is part of the stamp: the entry is built again when
+                    # the background reading ends.
+                    ready = float(
+                        self._indexer().ask(o.path, at.st_mtime_ns, at.st_size) is not None
+                    )
+                found[o.id] = (o.path, (at.st_mtime_ns, at.st_size, ready))
         return found
+
+    def _indexer(self) -> PdfIndexer:
+        return self._pdfs or pdf_text.shared()
+
+    def _read_pdf(self, path: Path, stamp: tuple[int, int, float]) -> _Entry:
+        """The entry of a PDF: its name, and its text when the background reading has ended."""
+        from deskc.store import load_document
+
+        title = load_document(path).title
+        found = self._indexer().ask(path, stamp[0], stamp[1])
+        state = found.state if found else pdf_text.INDEXING
+        pages = self._indexer().pages(path, stamp[0], stamp[1]) if found else ()
+        parts: list[str] = []
+        starts: list[int] = []
+        numbers: list[int] = []
+        at = 0
+        for number, page in enumerate(pages, 1):
+            if page:
+                starts.append(at)
+                numbers.append(number)
+                parts.append(page)
+                at += len(page) + 1
+        text = " ".join(parts)
+        words = dict.fromkeys(_TOKEN.findall(fold_text(text)), BODY_WEIGHT)
+        for word in _TOKEN.findall(fold_text(title)):
+            words[word] = TITLE_WEIGHT
+        return _Entry(
+            title,
+            path.stat().st_mtime,
+            stamp,
+            text,
+            fold_text(text),
+            fold_text(title),
+            words,
+            tuple(starts),
+            tuple(numbers),
+            state,
+        )
 
     @staticmethod
     def _read(path: Path, stamp: tuple[int, int, float]) -> _Entry:
@@ -269,6 +324,9 @@ class SearchIndex:
 
     def _refresh(self, project: Project) -> None:
         listing = self._listing(project)
+        self.indexing = sum(
+            1 for p, st in listing.values() if kind_of(p) is DocumentKind.PDF and not st[2]
+        )
         changed = False
         for slug in set(self._entries) - set(listing):
             self._drop(slug)
@@ -278,7 +336,11 @@ class SearchIndex:
             if kept and kept.stamp == stamp:
                 continue
             try:
-                entry = self._read(path, stamp)
+                entry = (
+                    self._read_pdf(path, stamp)
+                    if kind_of(path) is DocumentKind.PDF
+                    else self._read(path, stamp)
+                )
             except (OSError, ValueError):
                 continue  # gone or unreadable since it was listed
             if kept:
@@ -365,6 +427,12 @@ class SearchIndex:
             found = [(origin[s], origin[e - 1] + 1) for s, e in found]
         return _merge(found), len(found)
 
+    def pdf_states(self, project: Project) -> dict[str, str]:
+        """The state of the text of each PDF of the project, by slug. Starts the reading."""
+        with self._lock:
+            self._refresh(project)
+            return {slug: e.state for slug, e in self._entries.items() if e.state}
+
     def search(self, project: Project, query: str) -> list[Hit]:
         """The documents that hold the words of ``query``, the best first.
 
@@ -403,5 +471,9 @@ class SearchIndex:
                     else any(t in self._near_words(word) for t in _TOKEN.findall(e.folded_title))
                     for word in words
                 )
-                hits.append(Hit(slug, e.title, snippet, marks, n, in_title))
+                page = (
+                    e.numbers[bisect_right(e.starts, spans[0][0]) - 1] if spans and e.starts else 0
+                )
+                state = e.state if e.state != pdf_text.INDEXED else ""
+                hits.append(Hit(slug, e.title, snippet, marks, n, in_title, page, state))
             return hits

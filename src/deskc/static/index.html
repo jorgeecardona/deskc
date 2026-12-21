@@ -445,6 +445,21 @@ async function refresh() {
   catalogUrl = board.catalog.url;
   if (!document.getElementById("settings").hidden) renderFolders();
   sync();
+  loadPdfStates();
+}
+
+// The state of the text of each PDF. The hub starts reading the PDFs when this asks, and the list
+// asks again while one is still being read.
+let pdfStates = {}, pdfTimer = 0;
+async function loadPdfStates() {
+  clearTimeout(pdfTimer);
+  if (!docs.length) return;
+  const states = await fetch("/api/pdfs").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!states) return;
+  const changed = JSON.stringify(states) !== JSON.stringify(pdfStates);
+  pdfStates = states;
+  if (changed) renderDocList();
+  if (Object.values(states).includes("indexing")) pdfTimer = setTimeout(loadPdfStates, 2000);
 }
 
 function sync() {
@@ -1996,7 +2011,8 @@ function renderDocList() {
   const shown = overlay.design === "doc" ? overlay.current : null;
   const button = doc => {
     const b = sideButton(doc.title,
-      [doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug))].filter(Boolean).join(" · "),
+      [doc.slides ? "slides" : "", doc.changed ? "changed" : "", noteWords(noteCount("doc/" + doc.slug)),
+        PDF_STATES[pdfStates[doc.slug]] || ""].filter(Boolean).join(" · "),
       () => openOverlay("doc", doc.slug), shown === doc.slug, doc.changed, ago(doc.updated));
     b.dataset.key = `doc:${doc.slug}`;
     return b;
@@ -2096,6 +2112,8 @@ function renderDocList() {
   document.getElementById("side-docs").replaceChildren(
     ...recentItems,
     ...(showDocuments ? [heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length)] : []),
+    ...(hits && search.indexing ? [Object.assign(document.createElement("div"), { className: "empty", id: "side-indexing",
+      textContent: `${search.indexing} PDF${search.indexing > 1 ? "s" : ""} still being read.` })] : []),
     ...(spaces.problem ? [problem] : []), ...items, ...rest);
   renderChips();
   if (place) {
@@ -2125,13 +2143,17 @@ document.getElementById("side").addEventListener("keydown", (e) => {
 });
 
 // ---------- search in the text of all documents ----------
-const search = { q: "", results: null, asked: 0, timer: 0 };   // results are for q
+const search = { q: "", results: null, asked: 0, timer: 0, indexing: 0 };   // results are for q
+// What the board says of the text of a PDF that is not fully searched.
+const PDF_STATES = { indexing: "reading text", scanned: "no text", protected: "password", broken: "unreadable",
+  "too large": "too large", partial: "partly searched" };
 const searchBox = document.getElementById("side-find");
 const searchWords = () => search.q.split(/\s+/).filter(Boolean).slice(0, 6);
 
 function resultButton(r) {
   const doc = docs.find(d => d.slug === r.slug);
-  const b = sideButton(r.title, "", () => openFound(r), overlay.design === "doc" && overlay.current === r.slug, doc?.changed);
+  const where = [r.page ? "p. " + r.page : "", r.state && PDF_STATES[r.state]].filter(Boolean).join(" · ");
+  const b = sideButton(r.title, "", () => openFound(r), overlay.design === "doc" && overlay.current === r.slug, doc?.changed, where);
   b.dataset.key = `doc:${r.slug}`;
   const small = document.createElement("small");
   small.className = "snippet";
@@ -2161,11 +2183,15 @@ async function runSearch() {
   const q = searchBox.value.trim();
   if (q.length < 2) return;
   const n = ++search.asked;
-  const res = await fetch("/api/search?q=" + encodeURIComponent(q)).then(r => r.ok ? r.json() : null).catch(() => null);
+  let indexing = 0;
+  const res = await fetch("/api/search?q=" + encodeURIComponent(q))
+    .then(r => { indexing = Number(r.headers.get("X-Deskc-Indexing")) || 0; return r.ok ? r.json() : null; }).catch(() => null);
   if (n !== search.asked || !res) return;   // a newer question was asked
   search.q = q;
   search.results = res;
+  search.indexing = indexing;
   renderDocList();
+  if (indexing) setTimeout(() => { if (n === search.asked) runSearch(); }, 2000);   // PDFs are read in the background
 }
 
 searchBox.addEventListener("input", () => {

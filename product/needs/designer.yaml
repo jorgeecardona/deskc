@@ -482,6 +482,11 @@ needs:
         date: '2026-12-21'
         quote: "I think I'm in between A and C, but all of them seem okay to me."
         locator: conversation 2026-12-21, on the lean-page-look options (A cards, B rows, C reading article); pm picks A with the folding of C
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "I like A because it's very each card is just a unit but I like C because that's usually how a math article looks like. It's just you read it as you go through."
+        locator: conversation 2026-12-21 (transcribed from speech; the screenshot of the options was not the source)
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

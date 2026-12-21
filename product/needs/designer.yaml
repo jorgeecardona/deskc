@@ -19,14 +19,20 @@ needs:
 
   - id: DK-2
     text: >
-      When the person compares options, they can move the cards themselves and choose one, and the
-      position and the choice stay in the files.
+      When the person compares options, they can choose one, and the choice stays in the files.
+      Moving the cards on a canvas was part of this need until 2026-12-21: DK-31 removes the
+      canvas, so that part is superseded and only the choice remains.
     sources:
       - kind: primary
         who: Jorge
         date: '2026-12-03'
         quote: "is noot a board like miro, I can't move myself anything"
         locator: conversation 2026-12-03
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "That board where you have all the documents, I don't need that. So I want you to remove that."
+        locator: conversation 2026-12-21 (see DK-31)
     proofs:
       - "test:tests/test_store.py::test_choose_marks_the_others_rejected"
       - "test:tests/test_store.py::test_replacing_an_option_keeps_its_position_and_state"

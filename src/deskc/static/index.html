@@ -217,11 +217,18 @@
   #ov-head { display:flex; gap:10px; align-items:center; padding:8px 14px; background:var(--paper); border-bottom:1px solid var(--line); }
   #ov-title { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #ov-head button { white-space:nowrap; flex:none; }
-  #ov-tabs { display:flex; gap:6px; }
-  #ov-tabs button { min-width:34px; border-color:var(--line); color:var(--ink); }
-  #ov-tabs button.current { background:var(--ink); border-color:var(--ink); color:var(--paper); }
+  /* The options of a design: all named and described in one row, the selected one large below. */
+  #ov-tabs { display:flex; flex:none; gap:8px; padding:8px 14px; overflow:auto; max-height:35vh; background:var(--paper); border-bottom:1px solid var(--line); }
+  #ov-tabs[hidden] { display:none; }
+  #ov-tabs button { flex:1 0 170px; max-width:340px; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:3px; text-align:left; padding:6px 9px; border:2px solid var(--line); border-radius:4px; color:var(--ink); background:var(--paper); }
+  #ov-tabs button:hover { background:var(--soft); color:var(--ink); }
+  #ov-tabs button.current { border-color:var(--ink); background:var(--soft); }
   #ov-tabs button.chosen { border-color:#2e9e5b; }
-  #ov-tabs button.rejected { opacity:.55; }
+  #ov-tabs button.chosen.current { box-shadow:inset 0 0 0 1px #2e9e5b; }
+  #ov-tabs button.rejected:not(.current) { opacity:.55; }
+  #ov-tabs b { font-size:13px; overflow-wrap:anywhere; }
+  #ov-tabs small { font-size:12px; line-height:1.35; color:var(--mute); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  #ov-tabs button.current small { display:block; color:var(--ink); }
   #ov-note { flex:1; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #ov-body { flex:1; position:relative; overflow:hidden; }
   #ov-body iframe { position:absolute; top:0; border:0; background:#fff; transform-origin:0 0; }
@@ -299,10 +306,11 @@
 <div id="side-grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the panel" aria-controls="side" title="Drag to resize the panel. Double-click for the default width."></div>
 <div id="overlay" hidden>
   <div id="ov-head">
-    <span id="ov-title"></span><div id="ov-tabs"></div><span id="ov-note"></span>
+    <span id="ov-title"></span><span id="ov-note"></span>
     <button id="ov-back" hidden></button><button id="ov-choose">Choose</button><button id="ov-look" hidden title="Style and text size">Aa</button><button id="ov-width" hidden title="Page width" aria-haspopup="menu" aria-expanded="false">Width</button><button id="ov-save" hidden title="Save this document as a PDF file">Save PDF</button><button id="ov-history" hidden title="Earlier versions of this document" aria-pressed="false">History</button><button id="ov-fullscreen" hidden title="Show this document full screen (F). Esc comes back." aria-pressed="false">Full screen</button><button id="ov-print" hidden>Print</button><button id="ov-remove" hidden>Remove</button><button id="ov-compare" hidden title="Show all options of this design on the board">Compare on board</button><button id="ov-close" title="The board of all cards">Board</button>
   </div>
   <div id="ov-looks" hidden></div>
+  <div id="ov-tabs" role="tablist" aria-label="Options of this design" hidden></div>
   <div id="ov-body"></div>
   <div id="ov-link" hidden><span></span><a target="_blank" rel="noopener noreferrer">Open in a new tab</a><button>Dismiss</button></div>
   <div id="ov-foot">
@@ -1145,7 +1153,7 @@ function closeOverlay(go = true) {
   renderSide();
 }
 
-// #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
+// #design, #design/option, #doc/slug or #shot/id opens that page. #board is the canvas of all cards.
 // A document is not a card: it is in the list.
 // A document may carry a heading: #doc/slug/heading. The heading is percent-encoded.
 const exists = (k) => k.startsWith("doc/") ? docs.some(d => d.slug === k.slice(4)) : cards.has(k);
@@ -1162,14 +1170,19 @@ function parseAddress(hash) {
 function openFromHash() {
   const a = parseAddress(location.hash);
   if (a.key === "board" || !a.design) { if (overlay.design) closeOverlay(false); renderSide(); return; }
-  if (!exists(a.key)) return;
+  const isDesign = designs.some(d => d.slug === a.design);
+  if (!isDesign && !exists(a.key)) return;
   // The same document, only another heading (Back after a heading was chosen): scroll, no reload.
   if (a.design === "doc" && overlay.design === "doc" && overlay.current === a.option) {
     overlay.anchor = a.part;
     currentFrame()?.contentWindow.postMessage({ deskc: "goto", part: a.part }, "*");
     return;
   }
-  openOverlay(a.design, a.option, a.part);
+  replaceAddress = true;   // the address is there already: completing it is not a step in history
+  // Another option of the design on show: select it, the pages stay loaded.
+  if (isDesign && overlay.design === a.design) showOption(a.option);
+  else openOverlay(a.design, a.option, a.part);
+  replaceAddress = false;
 }
 window.addEventListener("hashchange", openFromHash);
 
@@ -1201,7 +1214,8 @@ function showOption(id) {
 function buildOverlay() {
   const d = designOf(overlay.design);
   if (!d) return closeOverlay();
-  if (!d.options.some(o => o.id === overlay.current)) overlay.current = d.options[0].id;
+  // No option named, or one that is gone: the chosen one, else the first.
+  if (!d.options.some(o => o.id === overlay.current)) overlay.current = (d.options.find(o => o.state === "chosen") || d.options[0]).id;
   document.getElementById("ov-title").textContent = d.title;
   const isShot = d.slug === "shot", isDesign = !isShot && d.slug !== "doc";
   document.getElementById("ov-choose").hidden = !isDesign;
@@ -1223,17 +1237,29 @@ function buildOverlay() {
   setAddress(addressOf(d.slug, overlay.current, d.slug === "doc" ? overlay.anchor : ""));
   remember("last", `${d.slug}/${overlay.current}`);
   renderSide();
-  document.getElementById("ov-tabs").replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
+  const tabs = document.getElementById("ov-tabs");
+  const typing = tabs.contains(document.activeElement);   // the row is drawn again: keep the place
+  tabs.hidden = !isDesign;
+  tabs.replaceChildren(...(isDesign ? d.options : []).map((o, n) => {
     const b = document.createElement("button");
-    b.textContent = o.id.toUpperCase();
+    const name = document.createElement("b");
+    name.textContent = o.id.toUpperCase() + (o.state === "proposed" ? "" : ` · ${o.state}`);
+    const note = document.createElement("small");
+    note.textContent = o.note;
+    b.append(name, note);
     b.title = `${n + 1}: ${o.note}`;
     b.className = o.state + (o.id === overlay.current ? " current" : "");
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(o.id === overlay.current));
     b.onclick = () => showOption(o.id);
     return b;
   }));
+  if (typing) tabs.querySelector(".current")?.focus();
   const now = d.options.find(o => o.id === overlay.current);
-  document.getElementById("ov-note").textContent = isDesign ? `${now.state}: ${now.note}` : now.note;
-  document.getElementById("ov-choose").onclick = () => post("/api/choose", { design: d.slug, option: now.id });
+  document.getElementById("ov-note").textContent = isDesign ? "" : now.note;
+  const choose = document.getElementById("ov-choose");
+  choose.textContent = `${now.state === "chosen" ? "Chosen:" : "Choose"} ${isDesign ? now.id.toUpperCase() : ""}`;
+  choose.onclick = () => post("/api/choose", { design: d.slug, option: now.id });
   for (const id of [...overlay.frames.keys()]) {
     if (!d.options.some(o => o.id === id)) { overlay.frames.get(id).remove(); overlay.frames.delete(id); }
   }
@@ -2261,7 +2287,7 @@ function renderSide() {
   const fresh = designs.filter(d => !d.chosen).sort(byNewest);
   const rest = designs.filter(d => d.chosen).sort(byNewest);
   const drawDesign = (d, isNew) => {
-    const b = sideButton(d.title, d.view, () => openOverlay(d.slug, d.options[0].id), overlay.design === d.slug, isNew, ago(d.updated));
+    const b = sideButton(d.title, d.view, () => openOverlay(d.slug), overlay.design === d.slug, isNew, ago(d.updated));
     b.classList.add("design");
     if (isNew) b.classList.add("fresh");
     parts.push(b);
@@ -2300,7 +2326,10 @@ function renderSide() {
       const a = document.createElement("div");
       a.className = "agent";
       a.textContent = `${u.name} · ${u.action}`;
-      if (u.target) { a.style.cursor = "pointer"; a.onclick = () => show(u.target); }
+      if (u.target) {
+        a.style.cursor = "pointer";
+        a.onclick = () => { if (exists(u.target)) openOverlay(...u.target.split("/")); };
+      }
       box.append(a);
     }
     parts.push(box);

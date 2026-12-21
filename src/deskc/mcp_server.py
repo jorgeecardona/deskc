@@ -102,8 +102,8 @@ A shared board of design options and documents. People watch it live in a browse
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
-- After you propose options or write a document, give the person the "Read it" or "See it" link
-  from the tool result when there is one, else the "Board:" link, and say what to look at. Call wait_for_feedback to
+- After you propose options, give the person the "All options:" link from the tool result. After
+  you write a document, give the "Read it" link, else the "Board:" link. Say what to look at. Call wait_for_feedback to
   wait for a choice or a note, or get_feedback to read what is waiting. Answer each event with
   reply_feedback (it marks the event handled). A tool result that ends with "unhandled" means a
   person left feedback: read it before you go on.
@@ -1054,9 +1054,12 @@ def _run_tool(tool: Tool, arguments: Any) -> str:  # noqa: ANN401 (parsed JSON)
     output = tool.run(**args)
     text = output if isinstance(output, str) else json.dumps(output)
     if tool.name in BOARD_TOOLS and SESSION.registration is not None:
-        text += f"\n\nBoard: {SESSION.registration.url} (give this link to the person)"
+        url = SESSION.registration.url
         if tool.name in PROPOSE_TOOLS:
-            text += f"\nSee it: {SESSION.registration.url}#{args['design']}/{args['option_id']}"
+            text += f"\n\nAll options: {url}#{args['design']} (give this link to the person)"
+            text += f"\nSee it: {url}#{args['design']}/{args['option_id']}"
+        else:
+            text += f"\n\nBoard: {url} (give this link to the person)"
     if tool.name not in FEEDBACK_TOOLS:
         waiting = len(SESSION.project.unhandled())
         if waiting:

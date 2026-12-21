@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A link to a design (`#name` or `#name/option`) and a press in the list open it in the reading pane, with every option's name and note in tabs, the selected one large below and a **Choose** button. The canvas is only behind **Board**.
 - The address of a document carries its heading: `#doc/name/heading`. Following a link to a heading, or pressing a heading (a `#` shows on hover), puts that address in the address bar and copies it. Open it in a new tab and the document scrolls to the heading. Back returns to where you were.
 - A ```lean code block (or ```lean4) is coloured: keywords, names, symbols like ∀ and →, numbers, comments. In the full-size view the **Copy** button no longer covers the end of a long line.
 - Search finds words inside the text of a PDF and shows the page. The hub reads PDFs in the background with `pypdf` (now installed with deskc), up to 50 MB, 3,000 pages and 60 seconds each, and says when a PDF has no text, has a password or is broken.

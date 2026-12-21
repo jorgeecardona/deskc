@@ -90,6 +90,8 @@ There is one hub per user, on port 8765. Every project has its own address on it
 http://localhost:8765/            the list of all projects
 http://cabildo.localhost:8765/    the project "cabildo"
 http://cabildo.localhost:8765/#doc/plan    one document
+http://cabildo.localhost:8765/#home        one design, its options in tabs
+http://cabildo.localhost:8765/#home/b      the same design with option b selected
 http://cabildo.localhost:8765/#board       the canvas of all cards
 ```
 
@@ -122,9 +124,10 @@ project, share it.
   tools that change the board), or at once if it already has a design or a document. An agent that
   only reads never adds a project. When the hub starts, it drops projects with no design and no
   document.
-- Every write result ends with `Board: <address>`, so the agent can give you the link.
+- Every write result has a link the agent can give you: `All options: <address>#<design>` for a
+  proposal, else `Board: <address>`.
 - When an agent proposes an option or writes a document and no page of that project is open, the
-  hub opens the board in your browser, centered on the new card. It does this at most once every
+  hub opens the new page in your browser. It does this at most once every
   10 minutes per project. It does nothing over SSH or without a display. Set `DESKC_NO_OPEN=1` in
   your shell profile to turn it off, then run `deskc stop` so the next hub picks it up.
 - `?embed=1` hides the header and the contents list, for a program that shows the board inside its
@@ -155,8 +158,9 @@ product/shots/<id>.png, <id>.yaml screenshots you pasted (ignored by git)
 
 - Give every option of a design the same `width`. The card shows the real layout, scaled down.
   Without `width` the page is shown at the card width (about 420 px), as before.
-- Press a design in the list to see its options in the pane. Flip to the others with the tabs,
-  the left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
+- Press a design in the list, or open its `#<design>` link, to see its options in the pane: a row
+  of tabs with each name and note, and the selected option large below. Flip with the tabs, the
+  left and right arrow keys, or the keys 1 to 9. Click **Choose** there to choose.
   **Compare on board** shows all the options of the design on the canvas. **Esc** drops a pin.
 
 ## Feedback

@@ -74,6 +74,7 @@ class Design:
     title: str
     chosen: str | None
     options: tuple[Option, ...]
+    updated: float = 0
 
 
 PIN_SPACES = ("page", "frame", "image")
@@ -759,7 +760,16 @@ class Project:
         return self.designs / f"{check_name('design', slug)}.yaml"
 
     def load_designs(self) -> list[Design]:
-        return [load_design(p) for p in sorted(self.designs.glob("*.yaml"))]
+        return [self._aged(load_design(p), p) for p in sorted(self.designs.glob("*.yaml"))]
+
+    def _aged(self, design: Design, path: Path) -> Design:
+        """``design`` with ``updated``: the newest change of its YAML file or option files."""
+        times = [path.stat().st_mtime]
+        for option in design.options:
+            with contextlib.suppress(OSError):
+                if option.file:
+                    times.append((self.designs / option.file).stat().st_mtime)
+        return replace(design, updated=max(times))
 
     def _save_design(self, slug: str, raw: dict[str, Any]) -> None:
         write_atomic(self.design_path(slug), yaml.safe_dump(raw, sort_keys=False))

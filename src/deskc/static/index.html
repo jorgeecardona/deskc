@@ -50,6 +50,8 @@
   body.embed header, body.embed #side { display:none; }
   body.embed #overlay { inset:0; }
   body.embed #viewport { inset:0; }
+  #side h3.new-heading { display:flex; justify-content:space-between; font-size:12px; font-weight:500; color:var(--mute); margin:10px 0 2px; padding:0 2px; }
+  #side h3.new-heading small { font-weight:500; }
   #side h2, #side h3.group { display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--mute); margin:14px -10px 4px; padding:4px 10px 3px; background:var(--board); border-top:1px solid var(--line); }
   #side h3.group { margin-top:10px; font-weight:500; }
   #side-docs > h2:first-child, #side-docs > h3.group:first-child { margin-top:10px; border-top:0; }
@@ -2202,20 +2204,32 @@ let agentsOpen = false;   // the list of agents stays as the person left it
 function renderSide() {
   const parts = [];
   if (designs.length) parts.push(heading("h2", "Designs", designs.length));
-  for (const d of designs) {
-    parts.push(sideButton(d.title, d.view, () => openOverlay(d.slug, d.options[0].id), overlay.design === d.slug));
+  // Designs with no option marked chosen come first, then the others. Newest change first in each.
+  const byNewest = (a, b) => b.updated - a.updated;
+  const fresh = designs.filter(d => !d.chosen).sort(byNewest);
+  const rest = designs.filter(d => d.chosen).sort(byNewest);
+  const drawDesign = (d, isNew) => {
+    const b = sideButton(d.title, d.view, () => openOverlay(d.slug, d.options[0].id), overlay.design === d.slug, isNew, ago(d.updated));
+    b.classList.add("design");
+    if (isNew) b.classList.add("fresh");
+    parts.push(b);
     const row = document.createElement("div");
     row.className = "opts";
     for (const o of d.options) {
-      const b = document.createElement("button");
-      b.textContent = o.id.toUpperCase();
-      b.className = o.state;
-      b.title = `${o.state}: ${o.note}`;
-      b.onclick = () => openOverlay(d.slug, o.id);
-      row.append(b);
+      const ob = document.createElement("button");
+      ob.textContent = o.id.toUpperCase();
+      ob.className = o.state;
+      ob.title = `${o.state}: ${o.note}`;
+      ob.onclick = () => openOverlay(d.slug, o.id);
+      row.append(ob);
     }
     parts.push(row);
-  }
+  };
+  const sub = (label, n) => { const h = heading("h3", label, n); h.className = "new-heading"; return h; };
+  if (fresh.length) parts.push(sub("New", fresh.length));
+  for (const d of fresh) drawDesign(d, true);
+  if (fresh.length && rest.length) parts.push(sub("Earlier", rest.length));
+  for (const d of rest) drawDesign(d, false);
   if (!designs.length) parts.push(heading("h2", "Views"));
   parts.push(sideButton("Board", "design options and screenshots on a canvas", closeOverlay, !overlay.design));
   const agents = [...users.values()].filter(u => u.agent);

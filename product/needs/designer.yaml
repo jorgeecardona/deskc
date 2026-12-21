@@ -384,3 +384,15 @@ needs:
         quote: "for notebook I like the 3 but I want this to be a setting so the user can pick any theme or even change it to their liking"
         locator: conversation 2026-12-20
     proofs: []
+
+  - id: DK-24
+    text: >
+      The board finds the folders of documents in a repository by itself, so the person does not
+      have to list each folder in deskc.toml first.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "better discovery fo folders? we still need to add some folders ot the .desck config file no?"
+        locator: conversation 2026-12-21
+    proofs: []

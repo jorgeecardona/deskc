@@ -498,6 +498,11 @@ needs:
         date: '2026-12-21'
         quote: "yes, build the mix of A and C"
         locator: conversation 2026-12-21, go-ahead for the A+C look (look = "declarations", cards numbered like an article)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "Just a bit. I would like to be able to see the formulas in latex, no? Like the markdown documents allow us to show formulas in either inline math or block math. I would like the same here."
+        locator: conversation 2026-12-21, screenshot of Bessel.H1Close in 0.1.133 (the explanation shows c·|y|^κ as plain text); his message ended with "And maybe", cut off
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'

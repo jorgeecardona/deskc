@@ -473,4 +473,9 @@ needs:
         date: '2026-12-21'
         quote: "is it big? because that would be nice to have"
         locator: conversation 2026-12-21, on adding a PDF reader so the search finds PDF text
+      - kind: primary
+        who: Jorge
+        date: '2026-12-21'
+        quote: "A is probably best"
+        locator: conversation 2026-12-21, option A: a Python PDF reader (pypdf) in the hub
     proofs: []

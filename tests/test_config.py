@@ -315,3 +315,83 @@ def test_a_repository_cannot_hold_an_env_table() -> None:
     for text in ('[env]\nA = "1"\n', '[settings.env]\nA = "1"\n', '[settings]\nenv = "~/e"\n'):
         with pytest.raises(ConfigError, match="env cannot be set in a repository"):
             parse_config(text)
+
+
+MODEL_TOML = '[model]\ndefault = "claude-sonnet-5-6"\nexplain = "claude-haiku-5-5"\n'
+
+
+def test_model_default_per_task_and_none() -> None:
+    assert config.model() is None
+    assert config.model("explain") is None
+    write_settings(MODEL_TOML)
+    assert config.model() == "claude-sonnet-5-6"
+    assert config.model("explain") == "claude-haiku-5-5"
+    assert config.model("other") == "claude-sonnet-5-6"
+
+
+def test_model_task_without_default() -> None:
+    write_settings('[model]\nexplain = "claude-haiku-5-5"\n')
+    assert (config.model("explain"), config.model(), config.model("x")) == (
+        "claude-haiku-5-5",
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("[model]\ndefault = 5\n", "model.default"),
+        ('[model]\nexplain = ""\n', "model.explain"),
+        ('[model]\ndefault = ["a"]\n', "model.default"),
+        ('model = "x"\n', "model must be a table"),
+    ],
+)
+def test_model_bad_types_name_the_file_and_key(text: str, key: str) -> None:
+    write_settings(text)
+    with pytest.raises(config.SettingsError, match=key) as err:
+        config.model()
+    assert "config.toml" in str(err.value)
+
+
+def test_cli_get_model_found_and_not_found() -> None:
+    write_settings(MODEL_TOML)
+    found = run_cli("config", "get", "model.default")
+    assert (found.returncode, found.stdout) == (0, "claude-sonnet-5-6\n")
+    task = run_cli("config", "get", "model.explain")
+    assert (task.returncode, task.stdout) == (0, "claude-haiku-5-5\n")
+    missing = run_cli("config", "get", "model.other")
+    assert (missing.returncode, missing.stdout) == (1, "")
+    assert "model.other is not set" in missing.stderr
+
+
+def test_cli_list_and_check_show_models() -> None:
+    write_settings(MODEL_TOML)
+    listed = run_cli("config", "list")
+    assert "model.default = claude-sonnet-5-6" in listed.stdout
+    assert "model.explain = claude-haiku-5-5" in listed.stdout
+    checked = run_cli("config", "check")
+    assert checked.returncode == 0
+    assert "default = claude-sonnet-5-6" in checked.stdout
+    assert checked.stderr == ""
+
+
+def test_unknown_model_warns_once_and_exits_zero() -> None:
+    write_settings('[model]\ndefault = "my-model"\nexplain = "my-model"\n')
+    checked = run_cli("config", "check")
+    assert checked.returncode == 0
+    assert checked.stderr.count("not in deskc's list") == 1
+    assert "may still be valid" in checked.stderr
+
+
+def test_model_function_warns_once_per_process(capsys: pytest.CaptureFixture[str]) -> None:
+    config._warned.clear()  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+    write_settings('[model]\ndefault = "my-model"\n')
+    assert (config.model(), config.model("x")) == ("my-model", "my-model")
+    assert capsys.readouterr().err.count("not in deskc's list") == 1
+
+
+def test_a_repository_cannot_set_the_model() -> None:
+    for text in ('[model]\ndefault = "x"\n', '[settings]\nmodel = "x"\n'):
+        with pytest.raises(ConfigError, match="must not choose what model"):
+            parse_config(text)

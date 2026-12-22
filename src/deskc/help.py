@@ -35,6 +35,7 @@ TOPICS: dict[str, str] = {
     "catalog": "Component catalog",
     "key": "Set the Anthropic key file",
     "env": "Where deskc keeps keys and tokens",
+    "model": "Set the model a tool uses",
     "tools": "Agent tools",
     "hub": "The hub",
     "limits": "Limits",

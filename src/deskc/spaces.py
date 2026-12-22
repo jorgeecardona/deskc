@@ -141,6 +141,11 @@ def _unknown_key(key: str) -> str:
             "anthropic_api_key_file cannot be set in a repository. "
             "Put it in ~/.config/deskc/config.toml"
         )
+    if key == "model":
+        return (
+            "model cannot be set in a repository: a cloned repository must not choose what "
+            "model a tool pays for. Put it in ~/.config/deskc/config.toml"
+        )
     if key == "env":
         return (
             "env cannot be set in a repository: keys and tokens go in "
@@ -160,7 +165,7 @@ class Settings:
 def _refuse_user_settings(settings: object) -> None:
     """Raise ``ConfigError`` if a ``[settings]`` table holds a setting that is the user's own."""
     if isinstance(settings, dict):
-        for name in ("anthropic_api_key_file", "env"):
+        for name in ("anthropic_api_key_file", "env", "model"):
             if name in settings:
                 raise ConfigError(_unknown_key(name))
 

@@ -2,11 +2,18 @@
 
 ```toml
 anthropic_api_key_file = "~/.config/deskc/anthropic.key"
+
+[model]
+default = "claude-sonnet-5-6"
+explain = "claude-haiku-5-5"
 ```
 
 The setting is a path to a file. It is never the key. deskc does not read the key file: it checks
 the path and its mode, and gives the path to the tool that needs the key. A repository's
 ``deskc.toml`` cannot set it: a cloned repository must not choose which file is sent as a key.
+
+``[model]`` is the model a tool uses when it has no choice of its own: ``default``, and one
+optional name per task. See ``model()``. A repository's ``deskc.toml`` cannot set it.
 
 Keys and tokens that a tool needs in its environment go in ``~/.config/deskc/env.toml``, one
 ``NAME = "value"`` per line. ``deskc env run -- <tool>`` adds them to that tool's environment.
@@ -18,6 +25,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any, cast
@@ -27,7 +35,20 @@ import yaml
 from deskc.events import config_path as yaml_path
 
 KEY_FILE = "anthropic_api_key_file"
-VALID_KEYS = (KEY_FILE,)
+MODEL_TABLE = "model"
+VALID_KEYS = (KEY_FILE, MODEL_TABLE)
+
+# Read from https://platform.claude.com/docs/en/about-claude/models/overview on 2026-12-22.
+# It can be out of date: an id that is not here is warned about, never refused.
+KNOWN_MODELS = (
+    "claude-fable-5-2",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-haiku-5-5",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+)
+_warned: set[str] = set()
 
 
 class SettingsError(ValueError):
@@ -55,7 +76,54 @@ def _read_toml() -> dict[str, Any]:
         raise SettingsError(
             f"{path}: {unknown[0]!r} is not a setting. Valid settings: {', '.join(VALID_KEYS)}"
         )
+    _check_model_table(raw.get(MODEL_TABLE), path)
     return raw
+
+
+def _check_model_table(table: object, path: Path) -> None:
+    """Raise ``SettingsError`` unless ``[model]`` is a table of non-empty strings."""
+    if table is None:
+        return
+    if not isinstance(table, dict):
+        raise SettingsError(f'{path}: model must be a table: [model] default = "<id>"')
+    for key, value in cast("dict[str, object]", table).items():
+        if not isinstance(value, str) or not value.strip():
+            raise SettingsError(f"{path}: model.{key} must be a non-empty string")
+
+
+def warn_unknown_model(model_id: str) -> None:
+    """Print one warning to stderr per process for an id that is not in ``KNOWN_MODELS``."""
+    if model_id in KNOWN_MODELS or model_id in _warned:
+        return
+    _warned.add(model_id)
+    sys.stderr.write(
+        f"deskc: warning: model {model_id!r} is not in deskc's list, it may still be valid; "
+        "the list can be out of date\n"
+    )
+
+
+def model_settings() -> dict[str, str]:
+    """The ``[model]`` table of ``config.toml`` (``default`` and task names), or ``{}``.
+
+    Raise ``SettingsError`` if the table or a value is wrong. Model ids are not secrets.
+    """
+    table = _read_toml().get(MODEL_TABLE)
+    return dict(cast("dict[str, str]", table)) if table else {}
+
+
+def model(task: str | None = None) -> str | None:
+    """The model id for ``task``, else the ``default``, else None.
+
+    Precedence: a tool's own explicit choice beats both. The tool decides, and deskc only
+    supplies the fallback. An id that is not in ``KNOWN_MODELS`` prints one warning to stderr
+    per process, and is still returned. Raise ``SettingsError`` if ``config.toml`` is wrong.
+    """
+    found = model_settings()
+    chosen = found.get(task) if task is not None else None
+    chosen = chosen or found.get("default")
+    if chosen is not None:
+        warn_unknown_model(chosen)
+    return chosen
 
 
 def _read_yaml_keys() -> dict[str, Any]:

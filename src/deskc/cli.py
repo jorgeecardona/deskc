@@ -132,7 +132,11 @@ def main(argv: list[str] | None = None) -> None:
 def _add_config_parser(add_parser: Callable[..., argparse.ArgumentParser]) -> None:
     settings = add_parser("config", help="show your own settings (~/.config/deskc/config.toml)")
     settings.add_argument("action", choices=("get", "check", "list"))
-    settings.add_argument("name", nargs="?", help="for get: anthropic_api_key_path or a NAME")
+    settings.add_argument(
+        "name",
+        nargs="?",
+        help="for get: anthropic_api_key_path, model.default, model.<task> or a NAME",
+    )
     env = add_parser("env", help="run a tool with the keys of ~/.config/deskc/env")
     env.add_argument("action", choices=("run",))
     env.add_argument("tool", nargs=argparse.REMAINDER, help="-- tool and its arguments")
@@ -147,6 +151,7 @@ def _config_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -
             names = config.env_names()
             if config.anthropic_api_key_path() is not None:
                 names.append(config.KEY_FILE)
+            names += [f"model.{k} = {v}" for k, v in config.model_settings().items()]
             sys.stdout.write("".join(f"{name}\n" for name in names))
             return
         if args.action == "get":
@@ -169,8 +174,17 @@ def _config_get(parser: argparse.ArgumentParser, name: str | None) -> None:
             parser.exit(1, f"deskc: {config.KEY_FILE} is not set in {config.toml_path()}\n")
         sys.stdout.write(f"{path}\n")
         return
+    if name is not None and name.startswith("model."):
+        value = config.model_settings().get(name.removeprefix("model."))
+        if value is None:
+            parser.exit(1, f"deskc: {name} is not set in {config.toml_path()}\n")
+        sys.stdout.write(f"{value}\n")
+        return
     if name is None or not config.ENV_NAME.fullmatch(name):
-        parser.error("config get takes anthropic_api_key_path or a NAME such as ANTHROPIC_API_KEY")
+        parser.error(
+            "config get takes anthropic_api_key_path, model.default, model.<task> "
+            "or a NAME such as ANTHROPIC_API_KEY"
+        )
     is_set = name in config.env_names()
     sys.stdout.write("set\n" if is_set else "not set\n")
     if not is_set:
@@ -191,6 +205,9 @@ def _config_check() -> None:
         lines.append(f"env file  {config.env_path()} ({len(names)} names, only you can access it)")
     else:
         lines.append(f"env file  {config.env_path()} (not found)")
+    for task, model_id in config.model_settings().items():
+        lines.append(f"model     {task} = {model_id}")
+        config.warn_unknown_model(model_id)
     if path is not None and config.API_KEY_ENV in names:
         lines.append(f"note      {config.API_KEY_ENV} is in the env file: the env file wins")
     sys.stdout.write("\n".join(lines) + "\n")

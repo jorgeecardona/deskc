@@ -724,6 +724,45 @@ deskc never prints a value. `deskc env run` gives them to a tool you start.
 - A value is never in a log line, a hub `/api/*` answer, an error message or `deskc config`
   output.
 
+## Set the model a tool uses
+
+One global setting says which Claude model a tool uses when it has no choice of its own. A model
+id is not a secret.
+
+1. Pick the id from the models page, for example `claude-sonnet-5-6`:
+   <https://platform.claude.com/docs/en/about-claude/models/overview>
+2. Add a `[model]` table to `~/.config/deskc/config.toml`. `default` is for every task. Any other
+   name is one task, for example `explain`:
+
+    ```toml
+    [model]
+    default = "claude-sonnet-5-6"
+    explain = "claude-haiku-5-5"
+    ```
+
+3. Check it:
+
+    ```bash
+    deskc config get model.default
+    deskc config get model.explain
+    deskc config check
+    ```
+
+A tool reads it with `deskc.config.model("explain")`. It returns the task id if set, else
+`default`, else `None`.
+
+- A tool's own explicit choice beats both. The tool decides. deskc only supplies the fallback.
+- Values are non-empty strings. Anything else is an error that names the file and the key.
+- `deskc config get model.<task>` prints the id, or exits 1 when it is not set. `deskc config list`
+  lists the model keys with their values.
+- Any string is accepted. An id that is not in deskc's short list (`KNOWN_MODELS`) prints one
+  warning to stderr per process, from `config check` and `model()`. It is not an error.
+- The list can be out of date. It was read from the models page on 2026-12-22: `claude-fable-5-2`,
+  `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`, and the older `claude-opus-5-5`
+  and `claude-sonnet-5-5`.
+- A repository's `deskc.toml` cannot set `[model]`: a cloned repository must not choose what
+  model a tool pays for.
+
 ## Agent tools
 
 - `help`: what deskc can do. With no topic it lists the topics. With a topic (`documents`, `math`,

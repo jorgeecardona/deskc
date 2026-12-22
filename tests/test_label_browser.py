@@ -74,7 +74,7 @@ def test_number_keys_save_at_once_and_z_undoes(site: tuple[str, Path], tab: Any)
     frame.get_by_text("item number 3").wait_for()
     tab.wait_for_timeout(300)
     assert {k: v.label for k, v in current(out).items()} == {"t1": "pos", "t2": "neg"}
-    assert "2 done, 2 left" in frame.locator(".dl-head").inner_text()
+    assert "2 done, 0 skipped, 2 left" in frame.locator(".dl-head").inner_text()
     tab.keyboard.press("z")
     frame.get_by_text("item number 2").wait_for()
     tab.wait_for_timeout(300)
@@ -95,3 +95,26 @@ def test_a_key_with_the_focus_on_the_board_goes_to_the_block(
     frame.get_by_text("item number 2").wait_for()
     tab.wait_for_timeout(300)
     assert {k: v.label for k, v in current(out).items()} == {"t1": "neg"}
+
+
+def test_s_skips_and_the_bar_and_the_stop_button_work(site: tuple[str, Path], tab: Any) -> None:
+    url, out = site
+    tab.goto(f"{url}#doc/tweets")
+    frame = tab.frame_locator("iframe").first
+    frame.locator(".dl-item").click()
+    tab.keyboard.press("s")
+    frame.get_by_text("item number 2").wait_for()
+    tab.keyboard.press("1")
+    frame.get_by_text("item number 3").wait_for()
+    assert "1 done, 1 skipped, 2 left" in frame.locator(".dl-head").inner_text()
+    assert frame.locator(".dl-bar").get_attribute("aria-valuenow") == "2"
+    tab.keyboard.press("g")
+    assert frame.locator(".dl-guide").get_attribute("open") is None
+    frame.get_by_role("button", name="Done for now").click()
+    frame.get_by_text("Saved.").wait_for()
+    tab.wait_for_timeout(300)
+    lines = [json.loads(x) for x in out.read_text().splitlines()]
+    assert [(x["id"], x["answer"], x["label"]) for x in lines] == [
+        ("t1", "skip", None),
+        ("t2", "accept", "pos"),
+    ]

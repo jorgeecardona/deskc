@@ -100,6 +100,10 @@ A shared board of design options and documents. People watch it live in a browse
   person picks and presses Send. You read it with get_feedback as kind answer, with `ask` (the
   question), `ask_id` and `choices` (a list). Only the newest answer to a question is listed.
   For free words the person writes a note. Answer with reply_feedback, as for any event.
+- To have the person label the rows of a .jsonl file, add the file and a scheme (.json) with
+  add_data, then write a ```label block: `data:`, `scheme:`, `labels:`. help("labeling") has the
+  files. You get one event per sitting, kind labeling, when the person pauses or finishes. Read
+  the answers file (product/docs/labels/<document>/) for the labels.
 - Options of one design share CSS: write it once with write_design_css and link it from each
   option with <link rel="stylesheet" href="shared.css">. Change one option with patch_option
   instead of sending the whole page again.
@@ -894,8 +898,8 @@ TOOLS: dict[str, Tool] = {
             "get_feedback",
             "The choices and notes that people left on the board and you have not handled yet. "
             "Each has an id, target (design/option or doc/slug), kind (note, changes = changes "
-            "wanted, choice, image, answer) and text. answer is a choice in an ask block of a document: "
-            "it has ask (the question), ask_id and choices. image means the person pasted a screenshot (target "
+            "wanted, choice, image, answer, labeling) and text. answer is a choice in an ask block of a document: "
+            "it has ask (the question), ask_id and choices. labeling means a labeling sitting ended (paused or finished); its text says how many items are done and left. image means the person pasted a screenshot (target "
             "shot/id): read the file at path. A note can have a pin: the spot the person clicked. On an "
             "HTML option or a document, pin.quote is the text the person selected, if any, and "
             "pin.text and pin.selector name the element. quote_found false means the page no longer "

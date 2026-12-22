@@ -176,7 +176,8 @@ class Note:
     ``unfindable`` says the quoted words were not in the page's source when the note was written,
     as with words in a drawn diagram, so their absence later says nothing. An ``answer`` is a
     person's answer to a question of the document: ``ask`` is the question, ``ask_id`` its id, and
-    ``text`` the chosen options, one per line.
+    ``text`` the chosen options, one per line. A ``labeling`` event says a labeling sitting ended
+    (the person paused, went quiet for two minutes, or finished); its ``text`` has the counts.
     """
 
     id: str

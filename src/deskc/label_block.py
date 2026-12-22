@@ -334,6 +334,8 @@ LABEL_CSS = """<style>
   color:var(--ink,#17191b);outline:none}
 .deskc-label:focus-visible{outline:2px solid var(--accent,#8c2f1b);outline-offset:4px}
 .dl-head{display:flex;justify-content:space-between;gap:16px;font-size:13px;color:var(--mute,#575c5a)}
+.dl-bar{height:4px;margin:6px 0 0;background:var(--line,#c8cbc4);border-radius:2px;overflow:hidden}
+.dl-fill{height:100%;background:var(--ink,#17191b)}
 .dl-body{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;margin-top:10px}
 @media (max-width:640px){.dl-body{grid-template-columns:1fr}}
 .dl-item{font-size:18px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;min-height:4.5em;
@@ -345,7 +347,9 @@ LABEL_CSS = """<style>
   background:var(--ink,#17191b);color:#fff}
 .dl-buttons button[aria-pressed=true]{background:var(--ink,#17191b);color:#fff}
 .dl-buttons button[aria-pressed=true] b{background:#fff;color:var(--ink,#17191b)}
-.dl-guide{font-size:14px;color:var(--mute,#575c5a);border-left:1px solid var(--line,#c8cbc4);padding-left:16px}
+.dl-skip{border-style:dashed!important}
+.dl-stop{margin-left:14px;font:inherit;font-size:13px;padding:2px 10px;border:1px solid var(--line,#c8cbc4);border-radius:3px;background:none;color:inherit;cursor:pointer}
+.dl-guide{position:sticky;top:8px;align-self:start;font-size:14px;color:var(--mute,#575c5a);border-left:1px solid var(--line,#c8cbc4);padding-left:16px}
 .dl-guide summary{cursor:pointer;font-weight:600;color:var(--ink,#17191b)}
 .dl-guide div{white-space:pre-wrap;margin-top:6px}
 .dl-note{margin:10px 0 0;font-size:13px;color:var(--mute,#575c5a);min-height:1.4em}

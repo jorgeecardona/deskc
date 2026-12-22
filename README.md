@@ -445,9 +445,13 @@ labels: tweets-labels.jsonl
 
 - A person sees one item, the labels as buttons, and the guidelines beside the item.
 - Key `1` to `9` saves that label at once and shows the next item. There is no Enter. `Z` undoes
-  the last answer.
+  the last answer. `S` skips the item: a skip is its own answer (`skip`, no label), not a label.
+  `G` shows or hides the guidelines.
 - The block starts at the first item with no answer, so closing the page and coming back resumes.
-  The header shows how many items are done and how many are left.
+  The header shows done, skipped and left, with a progress bar.
+- You get one event per sitting, not one per item. It has kind `labeling` and arrives when the
+  person presses "Done for now", goes quiet for 2 minutes, or answers the last item. Its text
+  has the counts. Read the labels from the answers file.
 - `data` is a `.jsonl` file and `scheme` a `.json` file, both copied in with `add_data`. A scheme
   has 1 to 9 labels. A label has a stable `id` (lower case letters, digits, `-`, `_`) and a `name`
   for people. Change `name` freely. Never change an `id`.

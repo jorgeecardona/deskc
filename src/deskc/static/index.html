@@ -1482,7 +1482,7 @@ window.addEventListener("keydown", (e) => {
   if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;
   // In a document with a label block the number keys and Z belong to the block, not to the board.
   const labeling = overlay.design === "doc" ? currentFrame()?.contentWindow : null;
-  if (labeling && labelFrames.has(labeling) && /^[1-9zZ]$/.test(e.key)) {
+  if (labeling && labelFrames.has(labeling) && /^[1-9sSzZgG]$/.test(e.key)) {
     e.preventDefault();
     labeling.postMessage({ deskc: "labelkey", key: e.key }, "*");
     return;

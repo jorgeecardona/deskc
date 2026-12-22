@@ -305,3 +305,14 @@ def test_a_sitting_that_goes_quiet_ends_by_itself() -> None:
     sittings.touch(key, Counts(0, 0, 2), -1)  # undone: nothing was labeled in the sitting
     sittings.end(key, "paused")
     assert len(said) == 1
+
+
+def test_a_skip_is_its_own_answer_with_no_label(hub: tuple[Hub, Project, HubServer]) -> None:
+    client, project, _ = hub
+    status, data = client.post(body(answer="skip", label=None))
+    assert status == 200 and data["state"]["a"] == "skip" and data["state"]["l"] is None
+    client.post(body(item="2", answer="skip", label="pos"))  # a label sent with a skip is dropped
+    (first, second) = read_lines(answers_file(project))
+    assert (first.answer, first.label, second.answer, second.label) == ("skip", None, "skip", None)
+    state = project.label_state("tweets")["tweets-labels.jsonl"]
+    assert state["a"]["a"] == "skip"

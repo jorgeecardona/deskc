@@ -17,7 +17,7 @@ const el = (tag, cls, text) => {
 
 function start(root) {
   const cfg = JSON.parse(root.dataset.label);
-  const b = { root, cfg, rows: [], ans: new Map(), history: [], viewing: null, shownAt: 0, note: "", bad: false };
+  const b = { root, cfg, guideOpen: true, rows: [], ans: new Map(), history: [], viewing: null, shownAt: 0, note: "", bad: false };
   try {
     b.rows = window.deskcData(cfg.data);
   } catch (error) {
@@ -46,7 +46,15 @@ function render(b) {
   const c = counts(b);
   const root = b.root;
   const head = el("div", "dl-head");
-  head.append(el("span", "", b.cfg.title || b.cfg.task), el("span", "dl-count", `${c.done} done, ${c.left} left`));
+  head.append(el("span", "", b.cfg.title || b.cfg.task), el("span", "dl-count", `${c.done} done, ${c.skipped} skipped, ${c.left} left`));
+  const bar = el("div", "dl-bar");
+  const fill = el("div", "dl-fill");
+  fill.style.width = `${Math.round(((c.done + c.skipped) / b.rows.length) * 100)}%`;
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", String(b.rows.length));
+  bar.setAttribute("aria-valuenow", String(c.done + c.skipped));
+  bar.append(fill);
   const body = el("div", "dl-body");
   const main = el("div", "dl-main");
   if (row) {
@@ -62,6 +70,12 @@ function render(b) {
       button.addEventListener("click", () => { active = b; choose(b, i); });
       buttons.append(button);
     });
+    const skip = el("button", "dl-skip");
+    skip.type = "button";
+    skip.setAttribute("aria-pressed", String(here?.a === "skip"));
+    skip.append(el("b", "", "S"), "Skip");
+    skip.addEventListener("click", () => { active = b; skipItem(b); });
+    buttons.append(skip);
     main.append(text, buttons);
     b.shownAt = performance.now();
   } else {
@@ -70,13 +84,21 @@ function render(b) {
   body.append(main);
   if (b.cfg.guidelines) {
     const guide = el("details", "dl-guide");
-    guide.open = true;
-    guide.append(el("summary", "", "Guidelines"), el("div", "", b.cfg.guidelines));
+    guide.open = b.guideOpen;
+    guide.addEventListener("toggle", () => { b.guideOpen = guide.open; });
+    guide.append(el("summary", "", "Guidelines (G)"), el("div", "", b.cfg.guidelines));
     body.append(guide);
   }
-  const keys = row ? `Keys 1 to ${b.cfg.labels.length} save and move on. Z undoes.` : "";
-  const note = el("p", `dl-note${b.bad ? " dl-bad" : ""}`, b.note || (alone ? "Open this document on the board to save answers." : keys));
-  root.replaceChildren(head, body, note);
+  const keys = row ? `Keys 1 to ${b.cfg.labels.length} save and move on. S skips. Z undoes.` : "";
+  const note = el("p", `dl-note${b.bad ? " dl-bad" : ""}`);
+  note.append(b.note || (alone ? "Open this document on the board to save answers." : keys));
+  if (!alone && b.ans.size) {
+    const stop = el("button", "dl-stop", "Done for now");
+    stop.type = "button";
+    stop.addEventListener("click", () => { active = b; pause(b); });
+    note.append(stop);
+  }
+  root.replaceChildren(head, bar, body, note);
 }
 
 function send(b, item, answer, label) {
@@ -101,6 +123,28 @@ function choose(b, index) {
   render(b);
 }
 
+function skipItem(b) {
+  const row = shown(b);
+  if (!row) return;
+  const item = rowId(row);
+  send(b, item, "skip", null);
+  b.prev = b.prev || new Map();
+  b.prev.set(item, b.ans.get(item));
+  b.ans.set(item, { a: "skip", l: null, at: new Date().toISOString() });
+  b.history.push(item);
+  b.viewing = null;
+  b.note = "";
+  b.bad = false;
+  render(b);
+}
+
+function pause(b) {
+  send(b, "-", "pause", null);
+  b.note = "Saved. Your place is kept: come back and it resumes.";
+  b.bad = false;
+  render(b);
+}
+
 function undo(b) {
   let item = b.history.pop();
   if (item === undefined) {  // after a reload: the answer written last
@@ -120,6 +164,8 @@ function press(key) {
   if (!b) return false;
   if (/^[1-9]$/.test(key)) { if (+key <= b.cfg.labels.length) choose(b, +key - 1); return true; }
   if (key === "z" || key === "Z") { undo(b); return true; }
+  if (key === "s" || key === "S") { skipItem(b); return true; }
+  if (key === "g" || key === "G") { b.guideOpen = !b.guideOpen; render(b); return true; }
   return false;
 }
 
@@ -136,9 +182,13 @@ addEventListener("message", (e) => {
   const b = blocks.find((x) => x.cfg.id === e.data.block);
   if (!b) return;
   const item = e.data.item;
+  if (e.data.ok && e.data.answer === "pause") return;
   if (e.data.ok) {
     if (e.data.state) b.ans.set(item, e.data.state); else b.ans.delete(item);
     if (e.data.answer !== "undo") b.prev?.delete(item);
+  } else if (e.data.answer === "pause") {
+    b.note = String(e.data.message || "Not saved.").slice(0, 200);
+    b.bad = true;
   } else {
     const before = e.data.answer === "undo" ? b.ans.get(item) : b.prev?.get(item);
     if (e.data.answer !== "undo") { if (before) b.ans.set(item, before); else b.ans.delete(item); }

@@ -1613,7 +1613,8 @@ function sideButton(label, sub, onclick, current = false, unread = false, aside 
   b.title = label;
   const t = document.createElement("span");
   t.className = "t";
-  t.textContent = label;
+  // A long name wraps after a dot, not in the middle of a word.
+  label.split(/(?<=\.)/).forEach((part, i) => { if (i) t.append(document.createElement("wbr")); t.append(part); });
   b.append(t);
   if (aside) { const m = document.createElement("time"); m.textContent = aside; b.append(m); }
   if (sub) { const m = document.createElement("small"); m.textContent = sub; b.append(m); }

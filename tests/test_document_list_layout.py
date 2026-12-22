@@ -35,6 +35,11 @@ def test_a_long_title_is_cut_and_does_not_push_the_age() -> None:
     assert "grid-template-columns:minmax(0, 1fr) auto" in rule("#side .item")
 
 
+def test_a_long_name_wraps_after_a_dot() -> None:
+    assert "label.split(/(?<=\\.)/)" in PAGE
+    assert 'document.createElement("wbr")' in PAGE
+
+
 def run_hook(tmp_path: Path, message: str) -> subprocess.CompletedProcess[str]:
     """Run the commit-msg hook on a message file."""
     file = tmp_path / "MSG"

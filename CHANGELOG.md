@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A long name in the document list wraps after a dot, not in the middle of a word.
 - In a document a heading has more space above than below, and each h2 after the first heading has a thin rule above it.
 - A paragraph that starts with `Uses:` or `Used by:` and holds only links is drawn small and grey, and `nothing in this project` is hidden, in every document.
 - A search result in a document with headings shows the heading the words are under, and a press opens the document at that heading (`#doc/name/heading`).

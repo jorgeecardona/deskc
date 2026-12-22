@@ -8,8 +8,8 @@ The setting is a path to a file. It is never the key. deskc does not read the ke
 the path and its mode, and gives the path to the tool that needs the key. A repository's
 ``deskc.toml`` cannot set it: a cloned repository must not choose which file is sent as a key.
 
-Keys and tokens that a tool needs in its environment go in ``~/.config/deskc/env``, one
-``NAME=value`` per line. ``deskc env run -- <tool>`` adds them to that tool's environment.
+Keys and tokens that a tool needs in its environment go in ``~/.config/deskc/env.toml``, one
+``NAME = "value"`` per line. ``deskc env run -- <tool>`` adds them to that tool's environment.
 Nothing here returns all the values at once, and no message holds a value.
 """
 
@@ -125,27 +125,24 @@ API_KEY_ENV = "ANTHROPIC_API_KEY"
 
 def env_path() -> Path:
     """The user's env file, next to ``config.toml``."""
-    return toml_path().with_name("env")
+    return toml_path().with_name("env.toml")
 
 
 def _parse_env(text: str, path: Path) -> dict[str, str]:
-    """The ``NAME=value`` lines of ``text``. A bad line raises with its number, never its value."""
-    found: dict[str, str] = {}
-    for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        name, sign, value = line.partition("=")
-        name = name.strip()
-        value = value.strip()
-        if not sign or not ENV_NAME.fullmatch(name):
-            raise SettingsError(f"{path} line {number}: expected NAME=value, with NAME in A-Z0-9_")
-        if value[:1] in ("'", '"'):
-            if not value[1:] or value[-1] != value[0]:
-                raise SettingsError(f"{path} line {number}: the quote is not closed")
-            value = value[1:-1]
-        found[name] = value
-    return found
+    """The top-level ``NAME = "value"`` pairs of ``text``. An error never holds a value."""
+    try:
+        raw = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        # Report only the place: the parser text is not trusted to leave the value out.
+        found = re.search(r"line (\d+)", str(exc))
+        where = f" line {found.group(1)}" if found else ""
+        raise SettingsError(f"{path}{where} is not valid TOML") from None
+    for name, value in raw.items():
+        if not ENV_NAME.fullmatch(name):
+            raise SettingsError(f"{path}: the name {name!r} must be A-Z, 0-9 and _")
+        if not isinstance(value, str):
+            raise SettingsError(f'{path}: {name} must be a string, as in {name} = "..."')
+    return cast("dict[str, str]", raw)
 
 
 def _read_env() -> dict[str, str]:

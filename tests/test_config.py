@@ -155,12 +155,11 @@ def write_env(text: str, mode: int = 0o600) -> Path:
     return path
 
 
-def test_the_parser_reads_names_values_quotes_and_skips_comments() -> None:
-    write_env(f"# a comment\n\nA_KEY={ENV_SENTINEL}\nQ1=\"two words\"\nQ2='x=y'\nEMPTY=\n")
-    assert config.env_names() == ["A_KEY", "Q1", "Q2", "EMPTY"]
+def test_the_parser_reads_names_strings_and_skips_comments() -> None:
+    write_env(f'# a comment\n\nA_KEY = "{ENV_SENTINEL}"\nQ1 = \'x=y "z"\'\nEMPTY = ""\n')
+    assert config.env_names() == ["A_KEY", "Q1", "EMPTY"]
     assert config.get_env("A_KEY") == ENV_SENTINEL
-    assert config.get_env("Q1") == "two words"
-    assert config.get_env("Q2") == "x=y"
+    assert config.get_env("Q1") == 'x=y "z"'
     assert config.get_env("EMPTY") == ""
     assert config.get_env("NOPE") is None
 
@@ -170,39 +169,63 @@ def test_a_missing_env_file_is_empty() -> None:
     assert config.get_env("A") is None
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        f"lower={ENV_SENTINEL}",
-        f"1ABC={ENV_SENTINEL}",
-        f"no equals {ENV_SENTINEL}",
-        f'Q="{ENV_SENTINEL}',
-        f"export A={ENV_SENTINEL}",
-    ],
-)
-def test_a_bad_line_names_the_file_and_line_but_not_the_value(bad: str) -> None:
-    path = write_env(f"GOOD=1\n# c\n{bad}\n")
+def test_a_toml_syntax_error_names_the_file_and_line_but_not_the_value() -> None:
+    path = write_env(f'GOOD = "1"\n# c\nA_KEY = "{ENV_SENTINEL}\\q"\n')
     with pytest.raises(config.SettingsError) as caught:
         config.env_names()
     assert f"{path} line 3" in str(caught.value)
     assert ENV_SENTINEL not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    ("bad", "key"),
+    [
+        (f'lower = "{ENV_SENTINEL}"', "lower"),
+        (f"A_KEY = 5\nOTHER = '{ENV_SENTINEL}'", "A_KEY"),
+        (f'[TABLE]\nA = "{ENV_SENTINEL}"', "TABLE"),
+        (f'A_LIST = ["{ENV_SENTINEL}"]', "A_LIST"),
+    ],
+)
+def test_a_bad_name_or_a_non_string_names_the_key_but_not_the_value(bad: str, key: str) -> None:
+    path = write_env(bad + "\n")
+    with pytest.raises(config.SettingsError) as caught:
+        config.env_names()
+    assert str(path) in str(caught.value)
+    assert key in str(caught.value)
+    assert ENV_SENTINEL not in str(caught.value)
+
+
+ONE_LINER = (
+    "printf 'A_KEY = \"%s\"\\n' "
+    '"$(printf %s "$KEY" | sed \'s/\\\\/\\\\\\\\/g; s/"/\\\\"/g\')" >> "$P"'
+)
+
+
+def test_the_one_liner_of_the_readme_writes_a_line_that_reads_back() -> None:
+    value = 'p"a\\ss\tword-' + ENV_SENTINEL
+    path = config.env_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["install", "-m", "600", "/dev/null", str(path)], check=True)  # noqa: S603, S607
+    env = {**os.environ, "KEY": value, "P": str(path)}
+    subprocess.run(["bash", "-c", ONE_LINER], check=True, env=env)  # noqa: S603, S607
+    assert config.get_env("A_KEY") == value
+
+
 @pytest.mark.parametrize("mode", [0o644, 0o640, 0o604])
 def test_an_env_file_open_to_others_is_refused(mode: int) -> None:
-    path = write_env(f"A={ENV_SENTINEL}\n", mode)
+    path = write_env(f'A = "{ENV_SENTINEL}"\n', mode)
     with pytest.raises(config.SettingsError, match=f"chmod 600 {path}") as caught:
         config.env_names()
     assert ENV_SENTINEL not in str(caught.value)
 
 
 def test_mode_600_is_accepted() -> None:
-    write_env("A=1\n", 0o600)
+    write_env('A = "1"\n', 0o600)
     assert config.env_names() == ["A"]
 
 
 def test_cli_list_prints_names_only() -> None:
-    write_env(f"A_KEY={ENV_SENTINEL}\nB_TOKEN=2\n")
+    write_env(f'A_KEY = "{ENV_SENTINEL}"\nB_TOKEN = "2"\n')
     write_settings('anthropic_api_key_file = "~/k"')
     done = run_cli("config", "list")
     assert done.returncode == 1  # the key file named in the setting does not exist
@@ -210,7 +233,7 @@ def test_cli_list_prints_names_only() -> None:
 
 
 def test_cli_list_names_the_setting_and_the_env_names(tmp_path: Path) -> None:
-    write_env(f"A_KEY={ENV_SENTINEL}\nB_TOKEN=2\n")
+    write_env(f'A_KEY = "{ENV_SENTINEL}"\nB_TOKEN = "2"\n')
     write_settings(f'anthropic_api_key_file = "{key_file(tmp_path)}"')
     done = run_cli("config", "list")
     assert (done.returncode, done.stdout) == (0, "A_KEY\nB_TOKEN\nanthropic_api_key_file\n")
@@ -218,7 +241,7 @@ def test_cli_list_names_the_setting_and_the_env_names(tmp_path: Path) -> None:
 
 
 def test_cli_get_says_set_or_not_set_with_the_exit_code() -> None:
-    write_env(f"A_KEY={ENV_SENTINEL}\n")
+    write_env(f'A_KEY = "{ENV_SENTINEL}"\n')
     yes = run_cli("config", "get", "A_KEY")
     no = run_cli("config", "get", "OTHER")
     assert (yes.returncode, yes.stdout) == (0, "set\n")
@@ -240,7 +263,7 @@ def run_env(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_env_run_passes_the_value_and_the_exit_code() -> None:
-    write_env(f"A_KEY={ENV_SENTINEL}\n")
+    write_env(f'A_KEY = "{ENV_SENTINEL}"\n')
     code = "import os, sys; print(len(os.environ['A_KEY'])); sys.exit(7)"
     done = run_env(sys.executable, "-c", code)
     assert (done.returncode, done.stdout) == (7, f"{len(ENV_SENTINEL)}\n")
@@ -261,7 +284,7 @@ def test_env_run_does_not_inject_the_key_file_setting(tmp_path: Path) -> None:
 
 
 def test_env_run_refuses_an_open_file_and_a_missing_command() -> None:
-    write_env(f"A={ENV_SENTINEL}\n", 0o644)
+    write_env(f'A = "{ENV_SENTINEL}"\n', 0o644)
     done = run_env(sys.executable, "-c", "print(1)")
     assert done.returncode == 1
     assert (done.stdout, "chmod 600" in done.stderr) == ("", True)
@@ -274,7 +297,7 @@ def test_env_run_refuses_an_open_file_and_a_missing_command() -> None:
 def test_check_reports_the_env_file_and_that_it_wins(tmp_path: Path) -> None:
     path = key_file(tmp_path)
     write_settings(f'anthropic_api_key_file = "{path}"')
-    write_env(f"ANTHROPIC_API_KEY={ENV_SENTINEL}\n")
+    write_env(f'ANTHROPIC_API_KEY = "{ENV_SENTINEL}"\n')
     done = run_cli("config", "check")
     assert done.returncode == 0
     assert "env file wins" in done.stdout

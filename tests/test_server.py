@@ -1401,9 +1401,9 @@ def test_an_env_file_value_is_in_no_api_answer_and_no_log_line(
     hub_client: tuple[Client, Path],
 ) -> None:
     sentinel = "SENTINEL-env-never-in-an-answer-5544332211"
-    env_file = config_path().with_name("env")
+    env_file = config_path().with_name("env.toml")
     env_file.parent.mkdir(parents=True, exist_ok=True)
-    env_file.write_text(f"ANTHROPIC_API_KEY={sentinel}\n")
+    env_file.write_text(f'ANTHROPIC_API_KEY = "{sentinel}"\n')
     env_file.chmod(0o600)
     client, folder = hub_client
     register(client, folder)

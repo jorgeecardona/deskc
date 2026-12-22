@@ -144,7 +144,7 @@ def _unknown_key(key: str) -> str:
     if key == "env":
         return (
             "env cannot be set in a repository: keys and tokens go in "
-            "~/.config/deskc/env, never in a repo file"
+            "~/.config/deskc/env.toml, never in a repo file"
         )
     return f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]], [lint] or [discover]"
 

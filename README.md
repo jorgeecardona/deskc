@@ -684,8 +684,8 @@ deskc does not read the key. It checks the file and gives the path to the tool t
 
 ## Where deskc keeps keys and tokens
 
-Keys and tokens go in one file, `~/.config/deskc/env`, with one `NAME=value` per line. deskc
-never prints a value. `deskc env run` gives them to a tool you start.
+Keys and tokens go in one file, `~/.config/deskc/env.toml`, with one `NAME = "value"` per line.
+deskc never prints a value. `deskc env run` gives them to a tool you start.
 
 1. Type the key without saving it in shell history:
 
@@ -696,13 +696,13 @@ never prints a value. `deskc env run` gives them to a tool you start.
 2. Create the file with mode 600 (deskc refuses a file that group or others can read):
 
     ```bash
-    install -m 600 /dev/null ~/.config/deskc/env
+    install -m 600 /dev/null ~/.config/deskc/env.toml
     ```
 
-3. Add the line, then forget the key:
+3. Add the line. `sed` escapes backslashes and double quotes in the key. Then forget the key:
 
     ```bash
-    printf 'ANTHROPIC_API_KEY=%s\n' "$KEY" >> ~/.config/deskc/env; unset KEY
+    printf 'ANTHROPIC_API_KEY = "%s"\n' "$(printf %s "$KEY" | sed 's/\\/\\\\/g; s/"/\\"/g')" >> ~/.config/deskc/env.toml; unset KEY
     ```
 
 4. Run a tool with the values in its environment, and list the names:
@@ -712,8 +712,9 @@ never prints a value. `deskc env run` gives them to a tool you start.
     deskc config list
     ```
 
-- Lines: `NAME=value`. Names are `A-Z`, `0-9` and `_`. Blank lines and `# comment` lines are
-  ignored. A value may be in single or double quotes.
+- The file is plain TOML: top-level `NAME = "value"` strings only. Names are `A-Z`, `0-9` and
+  `_`. A table or a non-string is an error that names the file and the key, not the value. A
+  syntax error names the file and the line.
 - `deskc config list` prints names only. `deskc config get NAME` prints `set` or `not set` (exit
   0 or 1). `deskc config check` shows the file and its mode.
 - `deskc env run` runs the command without a shell and returns its exit code.
@@ -721,7 +722,7 @@ never prints a value. `deskc env run` gives them to a tool you start.
   wins. `deskc config get anthropic_api_key_path` still prints the path.
 - A repository's `deskc.toml` cannot hold an `env` table or an env file path.
 - A value is never in a log line, a hub `/api/*` answer, an error message or `deskc config`
-  output. A bad line is reported with the file and line number only.
+  output.
 
 ## Agent tools
 

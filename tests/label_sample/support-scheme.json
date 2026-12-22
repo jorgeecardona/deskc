@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "task": "ticket type",
+  "labels": [
+    {
+      "id": "billing",
+      "name": "Billing"
+    },
+    {
+      "id": "bug",
+      "name": "Bug"
+    },
+    {
+      "id": "how-to",
+      "name": "How-to"
+    },
+    {
+      "id": "feature",
+      "name": "Feature request"
+    },
+    {
+      "id": "other",
+      "name": "Other"
+    }
+  ],
+  "guidelines": "Pick the main thing the customer needs.\n\nBilling: money, invoices, charges, discount codes.\nBug: something that should work and does not.\nHow-to: the customer asks how to do something that exists.\nFeature request: something that does not exist yet.\n\nEdge case: a bug report that also asks for a feature is a bug.\nIf nothing fits, or it is only thanks or a complaint about waiting, choose Other. If you cannot decide, press S to skip.",
+  "merge": {}
+}

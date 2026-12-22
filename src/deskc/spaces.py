@@ -329,9 +329,9 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
     for space in spaces:
         below = _folder_stamps(root, root / space.path)
         if below is None:
-            return _scan(root, spaces, taken)  # too many folders to watch
+            return scan_uncached(root, spaces, taken)  # too many folders to watch
         folders += below
-    found = _scan(root, spaces, taken)
+    found = scan_uncached(root, spaces, taken)
     files = [_stat_stamp(o.path) for o in found]
     if not _young(tuple(folders + files)):
         with _remembered_lock:
@@ -341,7 +341,7 @@ def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside
     return list(found)
 
 
-def _scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside]:
+def scan_uncached(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside]:
     """``scan`` without the memory."""
     real_root = root.resolve()
     used = set(taken)

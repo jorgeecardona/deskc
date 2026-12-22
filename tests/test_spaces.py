@@ -7,7 +7,7 @@ import pytest
 
 from deskc.projects import find_root
 from deskc.search import SearchIndex
-from deskc.spaces import ConfigError, parse_config, scan
+from deskc.spaces import ConfigError, Outside, Space, parse_config, scan
 from deskc.store import Project
 
 
@@ -225,8 +225,13 @@ def test_scan_is_kept_until_a_file_or_folder_changes(
     ids = lambda: sorted(project.outside())  # noqa: E731
     first = ids()
     calls: list[int] = []
-    real = spaces._scan  # noqa: SLF001
-    monkeypatch.setattr(spaces, "_scan", lambda *a: calls.append(1) or real(*a))
+    real = spaces.scan_uncached
+
+    def counting(root: Path, found: tuple[Space, ...], taken: set[str]) -> list[Outside]:
+        calls.append(1)
+        return real(root, found, taken)
+
+    monkeypatch.setattr(spaces, "scan_uncached", counting)
     assert ids() == first
     assert calls == []  # unchanged folder: nothing is listed again
     new = tmp_path / "docs" / "adr" / "0003-new.md"

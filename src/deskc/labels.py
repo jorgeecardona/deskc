@@ -20,12 +20,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-MAX_LABELS = 9  # one number key each
+BUTTON_LABELS = 9  # up to this many offered labels show as buttons with a number key each
+MAX_LABELS = 100_000  # a taxonomy of thousands is searched, not shown
+MAX_QUERY = 200  # characters of the search text kept in an answer line
 MAX_MS = 30_000  # idle time is not thinking time: a long pause counts as 30 s
 ID_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 type Answer = Literal["accept", "skip", "undo"]
 ANSWERS: tuple[str, ...] = ("accept", "skip", "undo")
+SOURCES: tuple[str, ...] = ("button", "search", "recent")  # how the person picked the label
 
 
 def now() -> str:
@@ -35,10 +38,18 @@ def now() -> str:
 
 @dataclass(frozen=True)
 class Label:
-    """One label: a stable ``id`` kept in the file and a ``name`` shown to people."""
+    """One label: a stable ``id`` kept in the file and a ``name`` shown to people.
+
+    ``aliases`` are other words for it, found by the search box. ``parent`` is the ``id`` of the
+    label above it in a tree. A ``deprecated`` label is not offered, but old answers keep it.
+    """
 
     id: str
     name: str
+    aliases: tuple[str, ...] = ()
+    parent: str | None = None
+    description: str = ""
+    deprecated: bool = False
 
 
 def _no_merge() -> dict[str, str]:
@@ -67,11 +78,70 @@ class Scheme:
             label = self.merge[label]
         return label
 
+    @property
+    def offered(self) -> tuple[Label, ...]:
+        """The labels a person can pick: those that are not deprecated."""
+        return tuple(x for x in self.labels if not x.deprecated)
+
+    @property
+    def searched(self) -> bool:
+        """Whether the page shows a search box: more than 9 labels are offered."""
+        return len(self.offered) > BUTTON_LABELS
+
     def key(self, number: int) -> Label:
-        """The label of number key ``number`` (1 is the first label)."""
-        if not 1 <= number <= len(self.labels):
-            raise ValueError(f"no label on key {number}: the scheme has {len(self.labels)}")
-        return self.labels[number - 1]
+        """The label of number key ``number`` (1 is the first offered label)."""
+        offered = self.offered
+        if not 1 <= number <= len(offered):
+            raise ValueError(f"no label on key {number}: the scheme offers {len(offered)}")
+        return offered[number - 1]
+
+
+def _text_list(value: object, label_id: str) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not all(isinstance(a, str) for a in cast("list[Any]", value)):
+        raise ValueError(f"label {label_id!r}: aliases is a list of text")
+    return tuple(a.strip() for a in cast("list[str]", value) if a.strip())
+
+
+def _label(entry: object) -> Label:
+    item = cast("dict[str, Any]", entry) if isinstance(entry, dict) else {}
+    label_id, name = item.get("id"), item.get("name")
+    if not isinstance(label_id, str) or not ID_NAME.match(label_id):
+        raise ValueError(f"a label id is lower case letters, digits, - and _: {label_id!r}")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"label {label_id!r} needs a display name")
+    parent, description = item.get("parent"), item.get("description", "")
+    if parent is not None and not isinstance(parent, str):
+        raise ValueError(f"label {label_id!r}: parent is the id of another label")
+    if not isinstance(description, str):
+        raise ValueError(f"label {label_id!r}: description is text")  # noqa: TRY004
+    deprecated = item.get("deprecated", False)
+    if not isinstance(deprecated, bool):
+        raise ValueError(f"label {label_id!r}: deprecated is true or false")  # noqa: TRY004
+    return Label(
+        label_id, name.strip(), _text_list(item.get("aliases"), label_id), parent, description,
+        deprecated,
+    )  # fmt: skip
+
+
+def _check_parents(labels: tuple[Label, ...]) -> None:
+    parents = {x.id: x.parent for x in labels}
+    for x in labels:
+        if x.parent is not None and x.parent not in parents:
+            raise ValueError(f"label {x.id!r}: parent {x.parent!r} is not a label of the scheme")
+    state: dict[str, bool] = {}  # id to "all of its parents are checked"
+    for start in parents:
+        path: list[str] = []
+        here: str | None = start
+        while here is not None and here not in state:
+            state[here] = False
+            path.append(here)
+            here = parents[here]
+        if here is not None and not state[here]:
+            raise ValueError(f"the parents of label {here!r} loop back to it")
+        for done in path:
+            state[done] = True
 
 
 def _labels(raw: object) -> tuple[Label, ...]:
@@ -80,18 +150,13 @@ def _labels(raw: object) -> tuple[Label, ...]:
     entries = cast("list[object]", raw)
     if len(entries) > MAX_LABELS:
         raise ValueError(f"a scheme has at most {MAX_LABELS} labels, this one has {len(entries)}")
-    labels: list[Label] = []
-    for entry in entries:
-        item = cast("dict[str, Any]", entry) if isinstance(entry, dict) else {}
-        label_id, name = item.get("id"), item.get("name")
-        if not isinstance(label_id, str) or not ID_NAME.match(label_id):
-            raise ValueError(f"a label id is lower case letters, digits, - and _: {label_id!r}")
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError(f"label {label_id!r} needs a display name")
-        labels.append(Label(label_id, name.strip()))
+    labels = tuple(_label(entry) for entry in entries)
     if len({label.id for label in labels}) != len(labels):
         raise ValueError("a label id is used twice")
-    return tuple(labels)
+    _check_parents(labels)
+    if all(x.deprecated for x in labels):
+        raise ValueError("a scheme needs a label that is not deprecated")
+    return labels
 
 
 def _check_merge(scheme: Scheme) -> None:
@@ -108,8 +173,8 @@ def parse_scheme(value: object) -> Scheme:
     """A ``Scheme`` from the JSON value of a scheme file.
 
     Raises:
-        ValueError: With no labels or more than 9, a label id that is not a stable lower case
-            name, a repeated id, a merge that points at an unknown label or loops, or a field
+        ValueError: With no labels, a label id that is not a stable lower case
+            name, a repeated id, a parent that is unknown or loops, a merge that points at an unknown label or loops, or a field
             of the wrong type.
     """
     data = cast("dict[str, Any]", value) if isinstance(value, dict) else {}
@@ -161,6 +226,11 @@ class LabelLine:
 
     ``answer`` is ``accept`` (with a ``label``), ``skip`` (its own answer, no label) or ``undo``
     (no answer left). ``undo`` is true on a line written by an undo. ``ms`` is capped at 30 s.
+
+    ``source`` says how an accepted label was picked: ``button``, ``search`` or ``recent``.
+    ``query`` is the text typed in the search box and ``rank`` the 1-based place of the chosen
+    label in the results for that text. Both are None for a button or a recent label picked
+    with an empty box.
     """
 
     id: str
@@ -174,6 +244,9 @@ class LabelLine:
     ms: int = 0
     prefill: Prefill | None = None
     undo: bool = False
+    query: str | None = None
+    rank: int | None = None
+    source: str | None = None
 
     def __post_init__(self) -> None:
         if self.answer not in ANSWERS:
@@ -182,6 +255,12 @@ class LabelLine:
             raise ValueError("an accept has a label, and a skip or an undo has none")
         if self.answer == "undo" and not self.undo:
             raise ValueError("an undo answer comes from an undo")
+        if self.source is not None and self.source not in SOURCES:
+            raise ValueError(f"source is {', '.join(SOURCES)}, not {self.source!r}")
+        if self.rank is not None and (isinstance(self.rank, bool) or self.rank < 1):
+            raise ValueError("rank is a whole number from 1")
+        if self.query is not None:
+            object.__setattr__(self, "query", self.query[:MAX_QUERY] or None)
         object.__setattr__(self, "ms", max(0, min(int(self.ms), MAX_MS)))
 
     def to_json(self) -> str:
@@ -196,6 +275,9 @@ class LabelLine:
             "at": self.at,
             "ms": self.ms,
             "scheme": self.scheme,
+            "query": self.query,
+            "rank": self.rank,
+            "source": self.source,
             "prefill": None
             if self.prefill is None
             else {
@@ -228,6 +310,9 @@ def parse_line(text: str) -> LabelLine:
             ms=int(d.get("ms", 0)),
             prefill=None if pre is None else Prefill(**pre),
             undo=bool(d.get("undo", False)),
+            query=d.get("query"),
+            rank=d.get("rank"),
+            source=d.get("source"),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"not a label line: {error}") from error

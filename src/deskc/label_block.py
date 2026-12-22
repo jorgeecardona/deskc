@@ -82,7 +82,12 @@ class LabelBlock:
             "title": self.title,
             "task": self.scheme.task,
             "version": self.scheme.version,
-            "labels": [{"id": x.id, "name": x.name} for x in self.scheme.labels],
+            "search": self.scheme.searched,
+            "scheme": self.scheme_file,
+            # Buttons need only id and name. A search box reads the whole scheme from its data file.
+            "labels": []
+            if self.scheme.searched
+            else [{"id": x.id, "name": x.name} for x in self.scheme.offered],
             "guidelines": self.scheme.guidelines,
             "total": len(self.rows),
         }
@@ -183,7 +188,7 @@ def draw_labels(page: str, folder: Path) -> str:
         return (
             f'<div class="deskc-label" tabindex="0" role="group" aria-label="Label items"'
             f' data-label="{text}"><p class="deskc-label-note">Label block: {len(block.rows)} '
-            f"items, {len(block.scheme.labels)} labels. Open this document on the board to "
+            f"items, {len(block.scheme.offered)} labels. Open this document on the board to "
             "label.</p></div>"
         )
 
@@ -228,11 +233,15 @@ def record(  # noqa: PLR0913
     answer: str,
     label: str | None,
     ms: int,
+    query: str | None = None,
+    rank: int | None = None,
+    source: str | None = None,
 ) -> dict[str, str | None] | None:
     """Write the person's answer to one item of ``block`` and return the item's new state.
 
     ``answer`` is ``accept`` (with a ``label`` id of the scheme), ``skip`` or ``undo``. Nothing is
-    written for an item that is not in the data or a label that is not in the scheme. The new
+    written for an item that is not in the data, or a label that is not in the scheme or is
+    deprecated. ``query``, ``rank`` and ``source`` say how the person found the label. The new
     state is None when the item has no answer left. Raises ``ValueError`` when refused.
     """
     row = block.row(item)
@@ -247,8 +256,8 @@ def record(  # noqa: PLR0913
         else:
             if answer not in ("accept", "skip"):
                 raise ValueError("answer is accept, skip or undo")
-            if answer == "accept" and label not in {x.id for x in block.scheme.labels}:
-                raise ValueError("that is not a label of the scheme")
+            if answer == "accept" and label not in {x.id for x in block.scheme.offered}:
+                raise ValueError("that is not a label of the scheme, or it is deprecated")
             new = store.LabelLine(
                 id=item,
                 input_hash=store.input_hash(row),
@@ -258,6 +267,9 @@ def record(  # noqa: PLR0913
                 by="person",
                 scheme=version,
                 ms=ms,
+                query=query if answer == "accept" else None,
+                rank=rank if answer == "accept" else None,
+                source=source if answer == "accept" else None,
             )
             before = store.current(path).get(item)
             if before is None or (before.answer, before.label) != (new.answer, new.label):
@@ -352,6 +364,15 @@ LABEL_CSS = """<style>
 .dl-guide{position:sticky;top:8px;align-self:start;font-size:14px;color:var(--mute,#575c5a);border-left:1px solid var(--line,#c8cbc4);padding-left:16px}
 .dl-guide summary{cursor:pointer;font-weight:600;color:var(--ink,#17191b)}
 .dl-guide div{white-space:pre-wrap;margin-top:6px}
+.dl-search{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line,#c8cbc4);border-radius:3px;background:none;color:inherit}
+.dl-results{list-style:none;margin:6px 0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line,#c8cbc4);border-radius:3px}
+.dl-results li{display:flex;gap:10px;align-items:baseline;padding:5px 10px;cursor:pointer}
+.dl-results li[aria-selected=true]{background:var(--ink,#17191b);color:#fff}
+.dl-results li b{font:600 11px/1 ui-monospace,monospace;opacity:.7;min-width:3.2em}
+.dl-results li small{opacity:.7}
+.dl-results .dl-empty{cursor:default;opacity:.7}
+.dl-actions{display:flex;gap:8px}
+.dl-actions button{font:inherit;font-size:13px;padding:4px 10px;border:1px dashed var(--line,#c8cbc4);border-radius:3px;background:none;color:inherit;cursor:pointer}
 .dl-note{margin:10px 0 0;font-size:13px;color:var(--mute,#575c5a);min-height:1.4em}
 .dl-note.dl-bad{color:#b42318}
 .deskc-label-note,.deskc-label-error{color:var(--mute,#575c5a);font:13px system-ui}

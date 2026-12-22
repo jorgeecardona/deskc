@@ -1503,8 +1503,22 @@ class Handler(BaseHTTPRequestHandler):
         if answer == "pause":
             self.server.sittings.end(key, "paused", counts_of(block, project.data_folder(slug)))
             return {"ok": True}
-        ms = body.get("ms")
-        state = project.label(slug, block_id, item, answer, label, ms if isinstance(ms, int) else 0)
+        ms, query, rank, source = (
+            body.get("ms"),
+            body.get("query"),
+            body.get("rank"),
+            body.get("source"),
+        )
+        if query is not None and not isinstance(query, str):
+            raise ValueError("query is text")
+        if rank is not None and (not isinstance(rank, int) or isinstance(rank, bool)):
+            raise ValueError("rank is a whole number")
+        if source is not None and not isinstance(source, str):
+            raise ValueError("source is text")
+        state = project.label(
+            slug, block_id, item, answer, label, ms if isinstance(ms, int) else 0,
+            query=query, rank=rank, source=source,
+        )  # fmt: skip
         counts = counts_of(block, project.data_folder(slug))
         self.server.sittings.touch(key, counts, -1 if answer == "undo" else 1)
         return {"ok": True, "state": state}

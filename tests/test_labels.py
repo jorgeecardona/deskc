@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from deskc.labels import (
-    MAX_LABELS,
+    BUTTON_LABELS,
     LabelLine,
     Scheme,
     append,
@@ -16,6 +16,7 @@ from deskc.labels import (
     input_hash,
     item_ids,
     load_scheme,
+    parse_line,
     parse_scheme,
     read_lines,
     resume,
@@ -58,7 +59,8 @@ def test_a_line_has_the_agreed_fields(tmp_path: Path) -> None:
     append(path, line("a", ms=999_999), sync=True)
     raw = json.loads(path.read_text())
     assert list(raw) == [
-        "id", "input_hash", "task", "answer", "label", "by", "at", "ms", "scheme", "prefill",
+        "id", "input_hash", "task", "answer", "label", "by", "at", "ms", "scheme", "query", "rank",
+        "source", "prefill",
     ]  # fmt: skip
     assert raw["ms"] == 30_000
     assert raw["prefill"] is None
@@ -149,10 +151,42 @@ def test_a_merge_map_is_applied_on_read_only(tmp_path: Path) -> None:
     assert current(path)["a"].label == "old"
 
 
-def test_a_scheme_has_at_most_nine_labels() -> None:
-    assert len(parse_scheme(scheme_value(MAX_LABELS)).labels) == 9
-    with pytest.raises(ValueError, match="at most 9"):
-        parse_scheme(scheme_value(10))
+def test_nine_labels_are_buttons_and_more_are_searched() -> None:
+    assert not parse_scheme(scheme_value(BUTTON_LABELS)).searched
+    assert parse_scheme(scheme_value(BUTTON_LABELS + 1)).searched
+    assert len(parse_scheme(scheme_value(2000)).labels) == 2000
+
+
+def test_a_deprecated_label_is_not_offered_and_not_counted() -> None:
+    value = scheme_value(10)
+    value["labels"][0]["deprecated"] = True
+    scheme = parse_scheme(value)
+    assert not scheme.searched
+    assert scheme.offered[0].id == "l2"
+    assert scheme.key(1).id == "l2"
+    assert len(scheme.labels) == 10
+
+
+def test_a_scheme_keeps_aliases_parents_and_descriptions() -> None:
+    value = scheme_value(2)
+    value["labels"][0].update(aliases=[" Cup ", "mug"], description="drinks")
+    value["labels"][1]["parent"] = "l1"
+    scheme = parse_scheme(value)
+    assert scheme.labels[0].aliases == ("Cup", "mug")
+    assert scheme.labels[0].description == "drinks"
+    assert scheme.labels[1].parent == "l1"
+
+
+def test_an_answer_line_keeps_query_rank_and_source() -> None:
+    text = line("a", query="mug", rank=3, source="search").to_json()
+    again = parse_line(text)
+    assert (again.query, again.rank, again.source) == ("mug", 3, "search")
+    assert (line("a").query, line("a").rank, line("a").source) == (None, None, None)
+    assert parse_line(line("a").to_json().replace('"source":null,', "")).source is None
+    with pytest.raises(ValueError, match="source"):
+        line("a", source="tree")
+    with pytest.raises(ValueError, match="rank"):
+        line("a", rank=0)
 
 
 @pytest.mark.parametrize(
@@ -165,6 +199,18 @@ def test_a_scheme_has_at_most_nine_labels() -> None:
         scheme_value(2, merge={"old": "nope"}),
         scheme_value(2, merge={"l1": "l2"}),
         scheme_value(2, merge={"a": "b", "b": "a"}),
+        {**scheme_value(), "labels": [{"id": "a", "name": "x", "parent": "nope"}]},
+        {**scheme_value(), "labels": [{"id": "a", "name": "x", "parent": "a"}]},
+        {
+            **scheme_value(),
+            "labels": [
+                {"id": "a", "name": "x", "parent": "b"},
+                {"id": "b", "name": "y", "parent": "c"},
+                {"id": "c", "name": "z", "parent": "a"},
+            ],
+        },
+        {**scheme_value(), "labels": [{"id": "a", "name": "x", "aliases": "cup"}]},
+        {**scheme_value(), "labels": [{"id": "a", "name": "x", "deprecated": True}]},
     ],
 )
 def test_a_wrong_scheme_is_refused(value: dict[str, Any]) -> None:

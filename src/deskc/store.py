@@ -1097,7 +1097,16 @@ class Project:
         return {b.id: label_block.state_of(b, folder) for b in blocks}
 
     def label(  # noqa: PLR0913
-        self, slug: str, block_id: str, item: str, answer: str, label: str | None, ms: int
+        self,
+        slug: str,
+        block_id: str,
+        item: str,
+        answer: str,
+        label: str | None,
+        ms: int,
+        query: str | None = None,
+        rank: int | None = None,
+        source: str | None = None,
     ) -> dict[str, str | None] | None:
         """Write the person's answer to one item of a label block, and return its new state.
 
@@ -1107,8 +1116,9 @@ class Project:
         """
         block = self.find_label_block(slug, block_id)
         return label_block.record(
-            block, self.data_folder(slug), item=item, answer=answer, label=label, ms=ms
-        )
+            block, self.data_folder(slug), item=item, answer=answer, label=label, ms=ms,
+            query=query, rank=rank, source=source,
+        )  # fmt: skip
 
     def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:
         """Answer one of the person's events: an optional reply, and mark it handled."""

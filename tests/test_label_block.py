@@ -5,7 +5,7 @@ import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -113,6 +113,52 @@ def test_a_valid_answer_writes_one_full_line(tmp_path: Path) -> None:
     assert line.ms == 30_000
     assert line.input_hash
     assert answers_file(project).read_text().endswith("\n")
+
+
+def test_how_the_label_was_found_is_written(tmp_path: Path) -> None:
+    project = make_project(tmp_path)
+    block = "tweets-labels.jsonl"
+    project.label("tweets", block, "a", "accept", "pos", 5, query="posit", rank=2, source="search")
+    project.label("tweets", block, "2", "accept", "neg", 5, source="button")
+    project.label("tweets", block, "c", "skip", None, 5, query="x", rank=1, source="search")
+    first, second, third = read_lines(answers_file(project))
+    assert (first.query, first.rank, first.source) == ("posit", 2, "search")
+    assert (second.query, second.rank, second.source) == (None, None, "button")
+    assert (third.query, third.rank, third.source) == (None, None, None)  # a skip has no label
+    with pytest.raises(ValueError, match="source"):
+        project.label("tweets", block, "a", "accept", "pos", 5, source="tree")
+    with pytest.raises(ValueError, match="rank"):
+        project.label("tweets", block, "a", "accept", "pos", 5, rank=0)
+
+
+def test_a_deprecated_label_is_refused_but_old_answers_keep_it(tmp_path: Path) -> None:
+    project = make_project(tmp_path)
+    block = "tweets-labels.jsonl"
+    project.label("tweets", block, "a", "accept", "neu", 5)
+    labels = list(cast("list[dict[str, Any]]", SCHEME["labels"]))
+    labels[2] = {**labels[2], "deprecated": True}
+    scheme = {**SCHEME, "labels": labels}
+    (project.data_folder("tweets") / "tweets-scheme.json").write_text(json.dumps(scheme))
+    with pytest.raises(ValueError, match="deprecated"):
+        project.label("tweets", block, "2", "accept", "neu", 5)
+    assert project.label_state("tweets")[block]["a"]["l"] == "neu"
+
+
+def test_more_than_nine_labels_open_a_search_box(tmp_path: Path) -> None:
+    project = make_project(tmp_path)
+    folder = project.data_folder("tweets")
+
+    def config(count: int) -> dict[str, Any]:
+        labels = [{"id": f"l{i}", "name": f"Label {i}"} for i in range(count)]
+        (folder / "tweets-scheme.json").write_text(
+            json.dumps({**SCHEME, "labels": labels, "merge": {}})
+        )
+        (block,) = blocks_of(markdown_html(DOC), folder)
+        return block.config()
+
+    assert config(9)["search"] is False and len(config(9)["labels"]) == 9
+    ten = config(10)
+    assert ten["search"] is True and ten["labels"] == [] and ten["scheme"] == "tweets-scheme.json"
 
 
 def test_an_unknown_label_or_item_writes_nothing(tmp_path: Path) -> None:
@@ -316,3 +362,17 @@ def test_a_skip_is_its_own_answer_with_no_label(hub: tuple[Hub, Project, HubServ
     assert (first.answer, first.label, second.answer, second.label) == ("skip", None, "skip", None)
     state = project.label_state("tweets")["tweets-labels.jsonl"]
     assert state["a"]["a"] == "skip"
+
+
+def test_the_endpoint_caps_ms_and_keeps_how_the_label_was_found(
+    hub: tuple[Hub, Project, HubServer],
+) -> None:
+    client, project, _ = hub
+    sent = body(ms=86_400_000, query="posit", rank=2, source="search")
+    assert client.post(sent)[0] == 200
+    (line,) = read_lines(answers_file(project))
+    assert line.ms == 30_000
+    assert (line.query, line.rank, line.source) == ("posit", 2, "search")
+    assert client.post(body(item="2", rank="two"))[0] == 400
+    assert client.post(body(item="2", source="tree"))[0] == 400
+    assert len(read_lines(answers_file(project))) == 1

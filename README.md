@@ -453,17 +453,39 @@ labels: tweets-labels.jsonl
   person presses "Done for now", goes quiet for 2 minutes, or answers the last item. Its text
   has the counts. Read the labels from the answers file.
 - `data` is a `.jsonl` file and `scheme` a `.json` file, both copied in with `add_data`. A scheme
-  has 1 to 9 labels. A label has a stable `id` (lower case letters, digits, `-`, `_`) and a `name`
-  for people. Change `name` freely. Never change an `id`.
+  has 1 or more labels. A label has a stable `id` (lower case letters, digits, `-`, `_`) and a
+  `name` for people. Change `name` freely. Never change an `id`.
+- With 9 labels or fewer the page shows buttons. With 10 or more the page shows a search box
+  instead, so a taxonomy of thousands works. The count leaves out `deprecated` labels.
+- A label can also have `aliases` (a list of other words for it), `parent` (the `id` of the label
+  above it: it must exist, and parents must not loop), `description` and `deprecated` (`true`: the
+  label is not offered and the hub refuses it, but old answers keep it).
+
+```json
+{"id": "water-bottles", "name": "Water bottles", "parent": "drinkware",
+ "aliases": ["flask", "canteen"]}
+```
+
+- Search box: type, then Up, Down and Enter to pick. Alt+1 to Alt+9 pick the first nine results.
+  A digit is part of the text. Esc clears the box. Alt+S skips and Alt+Z undoes. Each result
+  shows its path (`Kitchen > Drinkware`) and the alias that matched. With an empty box the last
+  8 labels you picked are listed. Results are ordered: the name is the text, the name starts with
+  it, each word starts a word of the name, an alias, a word of a parent, then a small typo. The
+  search runs in the page: 10,000 labels answer in under 50 ms.
+- The page reads the scheme from the data file once per page load. It sends only the item id and
+  the label id to the hub.
 - `labels` names the answers file. The default is the data name plus `-labels.jsonl`. The file is
   `product/docs/labels/<document>/<name>`. It is the export: copy it.
 - `show` is the row field to draw (default `text`). `title` is optional.
 - `merge` maps an old label `id` to a new one, such as `{"bad": "neg"}`. It is applied when the
   file is read. The file is never rewritten. Raise `version` when the labels change.
 - The answers file is append-only JSONL. Each line has `id`, `input_hash`, `task`, `answer`
-  (`accept`), `label`, `by`, `at`, `ms`, `scheme` (the version) and `prefill`. The last line of an
-  id is its answer. Undo adds a line that restores the answer before (`"undo": true`). An `undo`
-  answer means no answer is left.
+  (`accept`), `label`, `by`, `at`, `ms`, `scheme` (the version), `query`, `rank`, `source` and
+  `prefill`. `source` is `button`, `search` or `recent`. `query` is the text typed in the search box
+  and `rank` is the 1-based place of the label in the results for it: both are `null` for a button
+  or for a recent label picked with an empty box. `ms` is the time the item was visible.
+  The last line of an id is its answer. Undo adds a line that restores the answer before
+  (`"undo": true`). An `undo` answer means no answer is left.
 - The hub is the only writer, under one lock. The page sends only the item id and the label id.
   The hub reads the document, the data and the scheme again, and writes nothing for an id or a
   label that is not there. Do not edit the file while the hub runs.

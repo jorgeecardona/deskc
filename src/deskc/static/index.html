@@ -1600,7 +1600,10 @@ window.addEventListener("message", (e) => {
   const item = String(e.data.item).slice(0, 200);
   const answer = String(e.data.answer).slice(0, 10);
   const label = e.data.label == null ? null : String(e.data.label).slice(0, 40);
-  const body = { target, block, item, answer, label, ms: Math.max(0, Math.round(Number(e.data.ms) || 0)) };
+  const rank = Number.isInteger(e.data.rank) && e.data.rank >= 1 ? e.data.rank : null;
+  const query = typeof e.data.query === "string" ? e.data.query.slice(0, 200) : null;
+  const source = typeof e.data.source === "string" ? e.data.source.slice(0, 10) : null;
+  const body = { target, block, item, answer, label, ms: Math.max(0, Math.round(Number(e.data.ms) || 0)), query, rank, source };
   const reply = (ok, message, state) => e.source.postMessage({ deskc: "labeled", block, item, answer, ok, message, state }, "*");
   labelQueue = labelQueue.then(async () => {
     try {

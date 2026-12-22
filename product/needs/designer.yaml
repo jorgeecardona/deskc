@@ -648,4 +648,9 @@ needs:
         date: '2026-12-22'
         quote: "can we have global deskc seting where to put the anthropic key to be used?"
         locator: conversation 2026-12-22, for the explanation step of the Lean pages (math agent, instructor)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "like we have some .deskc/config.toml no?"
+        locator: conversation 2026-12-22, he expects a global config file in TOML like the repo deskc.toml (today the global file is ~/.config/deskc/config.yaml)
     proofs: []

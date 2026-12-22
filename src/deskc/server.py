@@ -54,7 +54,7 @@ from deskc.kinds import SPECS, DocumentKind, kind_of
 from deskc.label_block import LABEL_RUNNER, Sittings, counts_of, has_label, with_state
 from deskc.log import LOG
 from deskc.notebook_look import clean_look, looks_for_board
-from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
+from deskc.pdf import PDF_MARK, PDFJS_FILES, PDFJS_URL, pdf_token, token_ok
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
 from deskc.render import (
@@ -90,7 +90,23 @@ SWITCH_SECONDS = 0.0005
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
-SANDBOXED = {"Content-Security-Policy": "sandbox allow-scripts"}
+# A page may use its own code, styles, images and fonts (inline, data:, blob:, or this hub), and
+# nothing else: no request leaves the page, so a document from a cloned repo cannot send the
+# board's data out. ``connect-src``, ``form-action``, ``frame-src`` and ``base-uri`` are shut.
+# Forms and pop-ups are blocked by the sandbox itself.
+FRAME_RULES = (
+    "default-src 'none'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' data: blob:",
+    "connect-src 'none'",
+    "form-action 'none'",
+    "frame-src 'none'",
+    "base-uri 'none'",
+)
+SANDBOXED = {"Content-Security-Policy": "; ".join(("sandbox allow-scripts", *FRAME_RULES))}
 VENDORED = {
     MERMAID_URL: MERMAID_FILE,
     REACT_URL: REACT_FILE,
@@ -105,7 +121,25 @@ VENDORED_TYPES = {
     ".css": "text/css",
     ".woff2": "font/woff2",
 }
-PRINTING = {"Content-Security-Policy": "sandbox allow-scripts allow-modals"}
+PRINTING = {
+    "Content-Security-Policy": "; ".join(("sandbox allow-scripts allow-modals", *FRAME_RULES))
+}
+
+
+def frame_headers(page: str, *, printing: bool = False) -> dict[str, str]:
+    """The security headers of a page of an agent.
+
+    A page that draws a PDF may also read that one file from this hub (``connect-src 'self'``):
+    the file is sent only with the token in the page.
+    """
+    headers = dict(PRINTING if printing else SANDBOXED)
+    if PDFJS_URL in page:
+        headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
+            "connect-src 'none'", "connect-src 'self'"
+        )
+    return headers
+
+
 SLIDE_PAGE = "@page{size:1280px 720px"  # a slide deck prints at the size of its slides
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 MAX_POST_BYTES = 1024 * 1024  # every post but a screenshot
@@ -1243,9 +1277,13 @@ class Handler(BaseHTTPRequestHandler):
             self._not_found()
         else:
             # The print dialog is a modal, which the sandbox blocks unless allowed.
-            headers = PRINTING if printing else SANDBOXED
-            bridged = with_page_bridge(page).encode()
-            self.send_body(200, bridged, "text/html; charset=utf-8", headers)
+            bridged = with_page_bridge(page)
+            self.send_body(
+                200,
+                bridged.encode(),
+                "text/html; charset=utf-8",
+                frame_headers(bridged, printing=printing),
+            )
 
     def _send_logs(self) -> None:
         """The end of the hub log, to the board page only. Paths in it are private."""

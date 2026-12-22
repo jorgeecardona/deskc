@@ -118,3 +118,39 @@ def test_s_skips_and_the_bar_and_the_stop_button_work(site: tuple[str, Path], ta
         ("t1", "skip", None),
         ("t2", "accept", "pos"),
     ]
+
+
+def test_ms_counts_from_when_the_item_was_shown(site: tuple[str, Path], tab: Any) -> None:
+    url, out = site
+    tab.goto(f"{url}#doc/tweets")
+    frame = tab.frame_locator("iframe").first
+    frame.locator(".dl-item").click()
+    tab.keyboard.press("1")
+    frame.get_by_text("item number 2").wait_for()
+    tab.wait_for_timeout(600)
+    tab.keyboard.press("g")  # a redraw of the same item must not restart the clock
+    tab.wait_for_timeout(600)
+    tab.keyboard.press("2")
+    frame.get_by_text("item number 3").wait_for()
+    tab.wait_for_timeout(300)
+    assert 1100 <= current(out)["t2"].ms <= 3000
+
+
+def test_a_hidden_tab_pauses_the_clock(site: tuple[str, Path], tab: Any) -> None:
+    url, out = site
+    tab.goto(f"{url}#doc/tweets")
+    frame = tab.frame_locator("iframe").first
+    frame.locator(".dl-item").click()
+    tab.keyboard.press("1")
+    frame.get_by_text("item number 2").wait_for()
+    flip = (
+        "state => { Object.defineProperty(document, 'visibilityState',"
+        " {value: state, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }"
+    )
+    frame.locator("body").evaluate(f"(_, s) => ({flip})(s)", "hidden")
+    tab.wait_for_timeout(1500)
+    frame.locator("body").evaluate(f"(_, s) => ({flip})(s)", "visible")
+    tab.keyboard.press("2")
+    frame.get_by_text("item number 3").wait_for()
+    tab.wait_for_timeout(300)
+    assert current(out)["t2"].ms < 1000

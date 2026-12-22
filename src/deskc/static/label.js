@@ -17,7 +17,7 @@ const el = (tag, cls, text) => {
 
 function start(root) {
   const cfg = JSON.parse(root.dataset.label);
-  const b = { root, cfg, guideOpen: true, rows: [], ans: new Map(), history: [], viewing: null, shownAt: 0, note: "", bad: false };
+  const b = { root, cfg, guideOpen: true, rows: [], ans: new Map(), history: [], viewing: null, clock: null, note: "", bad: false };
   try {
     b.rows = window.deskcData(cfg.data);
   } catch (error) {
@@ -77,8 +77,9 @@ function render(b) {
     skip.addEventListener("click", () => { active = b; skipItem(b); });
     buttons.append(skip);
     main.append(text, buttons);
-    b.shownAt = performance.now();
+    startClock(b, rowId(row));
   } else {
+    b.clock = null;
     main.append(el("p", "dl-item", `Every item has an answer: ${c.done} labeled. Press Z to undo the last one.`));
   }
   body.append(main);
@@ -101,9 +102,31 @@ function render(b) {
   root.replaceChildren(head, bar, body, note);
 }
 
+// Time the item has been visible: it restarts when another item is shown, not on a redraw of the
+// same item, and it stops while the tab is hidden.
+function startClock(b, item) {
+  if (b.clock?.item === item) return;
+  b.clock = { item, spent: 0, since: document.visibilityState === "hidden" ? null : performance.now() };
+}
+
+function spent(b) {
+  const c = b.clock;
+  return c ? c.spent + (c.since === null ? 0 : performance.now() - c.since) : 0;
+}
+
+document.addEventListener("visibilitychange", () => {
+  for (const b of blocks) {
+    const c = b.clock;
+    if (!c) continue;
+    if (document.visibilityState === "hidden") {
+      if (c.since !== null) { c.spent += performance.now() - c.since; c.since = null; }
+    } else if (c.since === null) c.since = performance.now();
+  }
+});
+
 function send(b, item, answer, label) {
   if (alone) return;
-  const ms = Math.min(MAX_MS, Math.round(performance.now() - b.shownAt));
+  const ms = Math.min(MAX_MS, Math.round(spent(b)));
   parent.postMessage({ deskc: "label", block: b.cfg.id, item, answer, label, ms }, "*");
 }
 

@@ -748,3 +748,16 @@ needs:
         quote: "I like that the A is simple but I like to see the graph, like the taxonomy in B and if there are agents involved that would be great in C.  I like all of them I guess. Whatever."
         locator: conversation 2026-12-22, on the three large-taxonomy options (design large-taxonomy): A search only, B search plus tree, C search plus agent suggestions; he wants all three together
     proofs: []
+
+  - id: DK-40
+    text: >
+      deskc shows the documents that prodc keeps: needs with their sources and proofs, releases,
+      the issue board and the plan. The person reads them on the board like any other document,
+      with links between them, and does not open YAML files.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "So, maybe we should have support also for prodc releated documents no? releases, needs, the boards and so on"
+        locator: conversation 2026-12-22, after the labeling sample
+    proofs: []

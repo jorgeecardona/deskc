@@ -699,3 +699,20 @@ needs:
         quote: "we should laso have a configuration for what model to use in general"
         locator: conversation 2026-12-22, after the first paid run of the Lean explanations (claude-haiku-5-5)
     proofs: []
+
+  - id: DK-37
+    text: >
+      The deskc hub is fast and stays responsive when something is slow. It is built on a modern
+      async design, and its code is easy to read.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "the desck hub should be fast anad async and modern and easy to read"
+        locator: conversation 2026-12-22, after the blank page and 16 s document page on the lean-demo project (605 documents); he also asked "arent we the masters of asyn stuff?" and shared aosabook.org/en/v2/nginx.html
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "deskc is very slow now"
+        locator: conversation 2026-12-22
+    proofs: []

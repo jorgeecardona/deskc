@@ -676,3 +676,16 @@ needs:
         quote: "I would prefer toml files"
         locator: conversation 2026-12-22: the env-like values live in a TOML file (env.toml), not a KEY=value file
     proofs: []
+
+  - id: DK-36
+    text: >
+      One global deskc setting says which model to use in general (and the person can name a
+      different model for a kind of task), so every tool that writes text for the board reads the
+      same choice.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "we should laso have a configuration for what model to use in general"
+        locator: conversation 2026-12-22, after the first paid run of the Lean explanations (claude-haiku-5-5)
+    proofs: []

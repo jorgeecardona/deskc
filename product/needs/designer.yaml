@@ -637,3 +637,15 @@ needs:
         quote: "The idea is that code like this we should be able to translate it into a human readable proof."
         locator: conversation 2026-12-21, screenshot of Theorem 10, gdat_w (Bessel/EvenKernel21.lean:57): a raw Lean statement with no explanation
     proofs: []
+
+  - id: DK-34
+    text: >
+      One global deskc setting says where the Anthropic API key is, so every tool that writes
+      explanations for the board can use it, and the key is never in a repository.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "can we have global deskc seting where to put the anthropic key to be used?"
+        locator: conversation 2026-12-22, for the explanation step of the Lean pages (math agent, instructor)
+    proofs: []

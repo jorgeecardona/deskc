@@ -699,6 +699,12 @@ at the top of the page. `prodc-by-state`, "Needs by state", has the same rows wi
 are not delivered first. They are markdown tables, not `table` blocks, because a `table` block cannot
 hold a link to the page of a need. The board's search finds a row by its words.
 
+`prodc-issues`, "Issue board", is a table per status (open first, done last) from the front matter
+of the issue files: title, needs as links, owner and filed date. `prodc-plan`, "Plan", lists the
+releases in the order of the files with shipped, number of needs and delivered, and marks the current
+one when `prodc plan --json` names it. A file may write `releases:` or `milestones:` (prodc 0.11.22);
+with `milestones:` the column and the plan say "Milestone". `shipped:` may be `true` or a date.
+
 Each need is a page named `prodc-need-<id>`, for example `prodc-need-dk-27`. It shows the text, each
 source (who, date, quote, locator), the proofs, the releases that list it and the issues that name it
 in `needs:`. A file that does not parse is listed on the page `prodc-problems`.

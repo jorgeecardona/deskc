@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- The `prodc` space has an "Issue board" (a table per status from the issue front matter, needs as links) and a "Plan" page (releases in order, shipped, delivered, and the current one from `prodc plan --json`). `milestones:` is read as well as `releases:`, and `shipped:` may be a date.
 - The `prodc` space opens with a "Needs board": one row per need (state, proofs, open issues, last source) grouped by release with "12 of 20 delivered" on top, and a "Needs by state" page with the needs that are not delivered first. Release pages list their needs in the same table, and each need page links back to the board.
 - The `prodc` space has a page per release (its needs as links with their state, shipped flag, delivered and total), and a need links to its releases. `prodc` now runs in a background thread: a page never waits for it and says "state loading" until the answer arrives.
 - A repository with `prodc.toml` or `product/needs` gets a read-only `prodc` space with one page per need (text, sources with who, date and quote, proofs, release, issues, and the state when `prodc` is installed), made from the files and refreshed when they change. `help("prodc")` has the details.

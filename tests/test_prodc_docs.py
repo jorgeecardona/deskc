@@ -110,7 +110,7 @@ def test_the_page_names_its_release_and_its_issues(tmp_path: Path, no_prodc: Non
     p = project(tmp_path)
     text = page(p, "prodc-need-dk-1")
     assert "- [0\\.2](prodc-release-0-2.md)" in text
-    assert "- A bug in DK-1 (open)" in text
+    assert "[A bug in DK-1](prodc-issues.md) (open)" in text
     assert "No release lists this need." in page(p, "prodc-need-dk-2")
 
 
@@ -242,7 +242,7 @@ def test_prodc_toml_lists_the_files(tmp_path: Path, no_prodc: None) -> None:
     (p.root / "other").mkdir()
     (p.root / "other" / "n.yaml").write_text("needs:\n  - id: Z-1\n")
     (p.root / "prodc.toml").write_text('[prodc]\nfiles = ["other/*.yaml"]\n')
-    assert set(p.outside()) - {"prodc-board", "prodc-by-state"} == {"prodc-need-z-1"}
+    assert {k for k in p.outside() if "need" in k} == {"prodc-need-z-1"}
 
 
 def test_state_comes_from_prodc_as_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -290,7 +290,7 @@ def test_prodc_is_run_once_for_an_unchanged_repository(
     page_with(p, "prodc-need-dk-1", "State: prodc does not list")
     for _ in range(3):
         p.outside()
-    assert log.read_text().splitlines() == ["status --json"]
+    assert log.read_text().splitlines() == ["status --json", "plan --json"]
 
 
 def test_the_state_object_says_when_it_is_missing(no_prodc: None, tmp_path: Path) -> None:
@@ -341,7 +341,7 @@ def test_a_release_is_a_page_with_its_needs_and_links(tmp_path: Path, no_prodc: 
     text = page(p, "prodc-release-0-2")
     assert "# Release 0\\.2: The second release." in text
     assert 'title: "Release 0.2: The second release."' in text
-    assert "Shipped: yes (plan.yaml)." in text
+    assert "Shipped: yes." in text
     assert "| [DK-1](prodc-need-dk-1.md) | The person sees the change. |" in text
     assert "Delivered: state unavailable (prodc not found)." in text
     assert "[0\\.2](prodc-release-0-2.md)" in page(p, "prodc-need-dk-1")
@@ -445,7 +445,69 @@ def test_a_need_page_links_back_to_the_board(tmp_path: Path, no_prodc: None) -> 
 
 
 def test_the_who_column_shows_when_the_needs_differ(tmp_path: Path, no_prodc: None) -> None:
-    needs = "needs:\n  - {id: A, text: x, who: ana}\n  - {id: B, text: y, who: Bo}\n"
+    needs = "needs:\n  - {id: A, text: x, who: ana, release: M}\n  - {id: B, text: y, who: Bo}\n"
     p = project(tmp_path, needs)
     assert "| Need | Text | Who | State |" in page(p, "prodc-board")
     assert "| Need | Text | Who | State | Release |" in page(p, "prodc-by-state")
+
+
+PLAN_FILES = """\
+needs:
+  - {id: A, text: first}
+  - {id: B, text: second}
+milestones:
+  - {id: M1, text: One, needs: [A], shipped: 2026-12-21}
+  - {id: M2, text: Two, needs: [B, GONE]}
+"""
+
+
+def test_milestones_are_read_and_the_column_says_milestone(tmp_path: Path, no_prodc: None) -> None:
+    p = project(tmp_path, PLAN_FILES)
+    assert "| Need | Text | State | Proofs |" in page(p, "prodc-board")  # no need has a release
+    assert "| Milestone |" in page(p, "prodc-by-state")
+    assert "Shipped: yes (2026-12-21)." in page(p, "prodc-release-m1")
+    assert "Shipped: not recorded in the files." in page(p, "prodc-release-m2")
+    assert "GONE (no such need in the files)" in page(p, "prodc-release-m2")
+
+
+def test_the_plan_lists_the_releases_in_order_and_the_current_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {"needs": [{"id": "A", "state": "delivered"}, {"id": "B", "state": "hole"}]}
+    fake = f"print(json.dumps({{'current_milestone': {{'id': 'M2'}}}} if args[0] == 'plan' else {answer!r}))"
+    fake_prodc(tmp_path, monkeypatch, fake)
+    p = project(tmp_path, PLAN_FILES)
+    text = page_with(p, "prodc-plan", "Current milestone: M2.")
+    rows = [ln for ln in text.splitlines() if ln.startswith("| ") and "[M" in ln]
+    assert rows[0].startswith(
+        "| 1 | [M1](prodc-release-m1.md) | yes (2026-12-21) | 1 | 1 of 1 delivered"
+    )
+    assert rows[1].startswith(
+        "| 2 | [M2](prodc-release-m2.md) (current) | not recorded in the files | 2 |"
+    )
+
+
+def test_the_plan_without_prodc_or_releases(tmp_path: Path, no_prodc: None) -> None:
+    p = project(tmp_path, "needs:\n  - {id: A, text: x}\n")
+    text = page(p, "prodc-plan")
+    assert "The files list no releases." in text
+    assert "Current release: state unavailable (prodc not found)." in text
+
+
+def test_the_issue_board_groups_by_status_and_links_the_needs(
+    tmp_path: Path, no_prodc: None
+) -> None:
+    p = project(tmp_path)
+    issues = p.root / "docs" / "issues"
+    (issues / "02-01-2026-a.md").write_text(
+        "---\ntitle: Done one\nstatus: done\nowner: ana\nfiled: 2026-01-02\nneeds: [DK-2, NOPE]\n---\n"
+    )
+    (issues / "03-01-2026-b.md").write_text("---\ntitle: <b>Hot</b>\nstatus: blocked\n---\n")
+    (issues / "README.md").write_text("no front matter\n")
+    text = page(p, "prodc-issues")
+    assert "Total: 3 issues. 1 open, 1 blocked, 1 done." in text
+    assert text.index("## open") < text.index("## blocked") < text.index("## done")
+    assert "| Done one | [DK-2](prodc-need-dk-2.md), NOPE | ana | 2026\u201101\u201102 |" in text
+    assert "| A bug in DK-1 | [DK-1](prodc-need-dk-1.md) | ana |" in text
+    assert "&lt;b&gt;Hot&lt;/b&gt;" in text
+    assert "[A bug in DK-1](prodc-issues.md) (open)" in page(p, "prodc-need-dk-1")

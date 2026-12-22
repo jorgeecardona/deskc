@@ -47,6 +47,7 @@ MAX_CACHED = 16
 UP = 6  # parent folders searched for ``prodc.toml``, up to the first repository root
 STATES = ("DELIVERED", "PENDING", "HOLE", "BROKEN", "UNRESOLVED")
 NOT_FOUND = "state unavailable (prodc not found)"
+LOADING = "state loading (prodc is running)"
 
 
 @dataclass(frozen=True)
@@ -118,11 +119,21 @@ class NeedState:
 
 
 @dataclass(frozen=True)
+class ReleaseState:
+    """What ``prodc status --json`` says of one release, as text."""
+
+    delivered: str = ""
+    total: str = ""
+    coverage: str = ""
+
+
+@dataclass(frozen=True)
 class State:
     """The answer of prodc: the state of each need, or why there is none."""
 
     needs: dict[str, NeedState] = field(default_factory=dict[str, NeedState])
     unavailable: str = NOT_FOUND
+    releases: dict[str, ReleaseState] = field(default_factory=dict[str, ReleaseState])
 
     @property
     def available(self) -> bool:
@@ -416,7 +427,15 @@ def read_state(base: Path) -> State:
                 opinion=_flag(row.get("opinion")),
                 draft=_flag(row.get("draft")),
             )
-    return State(found, "")
+    rows = (_table(r) for r in _list(_table(raw).get("releases")))
+    listed = {
+        _text(r.get("id")): ReleaseState(
+            _text(r.get("delivered")), _text(r.get("total")), _text(r.get("coverage"))
+        )
+        for r in rows
+        if _text(r.get("id"))
+    }
+    return State(found, "", listed)
 
 
 # ---------- the pages ----------
@@ -486,7 +505,28 @@ def _state_line(need: str, state: State) -> str:
 NOTE = "Made by deskc from the prodc files. Read-only: change the files, not this page."
 
 
-def need_page(need: Need, model: Model, state: State) -> str:
+@dataclass(frozen=True)
+class Slugs:
+    """The page name of each need and each release, by id."""
+
+    needs: dict[str, str]
+    releases: dict[str, str]
+
+
+def _need_link(ident: str, model: Model, slugs: Slugs) -> str:
+    """A link to the page of a need, with its title. Plain text if the files have no such need."""
+    found = next((n for n in model.needs if n.id == ident), None)
+    if found is None or ident not in slugs.needs:
+        return f"{esc(ident)} (no such need in the files)"
+    label = esc(found.id + (f": {_title(found.text)}" if found.text else ""))
+    return f"[{label}]({slugs.needs[ident]}.md)"
+
+
+def _release_link(release: Release, slugs: Slugs) -> str:
+    return f"[{esc(release.id)}]({slugs.releases[release.id]}.md)"
+
+
+def need_page(need: Need, model: Model, state: State, slugs: Slugs) -> str:
     """The markdown of one need's page."""
     head = esc(need.id) + (f": {esc(_title(need.text))}" if need.text else "")
     lines = [f"# {head}", "", NOTE, ""]
@@ -508,13 +548,46 @@ def need_page(need: Need, model: Model, state: State) -> str:
     lines += [f"- {code(p)}" for p in need.proofs] or ["No proofs."]
     lines += ["", "## Release", ""]
     listed = [r for r in model.releases if need.id in r.needs]
-    lines += [f"- {esc(r.id)}" for r in listed] or ["No release lists this need."]
+    lines += [f"- {_release_link(r, slugs)}" for r in listed] or ["No release lists this need."]
     lines += ["", "## Issues", ""]
     named = [i for i in model.issues if need.id in i.needs]
     lines += [f"- {esc(i.title)} ({esc(i.status) or 'no status'})" for i in named] or [
         "No issue names this need."
     ]
     lines += ["", f"File: {code(need.file)}", ""]
+    return "\n".join(lines)
+
+
+def _shipped(release: Release) -> str:
+    if release.shipped is None:
+        return "Shipped: not recorded in the files."
+    return "Shipped: yes (plan.yaml)." if release.shipped else "Shipped: no (plan.yaml)."
+
+
+def _counts(release: Release, state: State) -> str:
+    if not state.available:
+        return f"Delivered: {state.unavailable}."
+    row = state.releases.get(release.id)
+    if row is None:
+        return "Delivered: prodc does not list this release."
+    text = f"Delivered: {esc(row.delivered) or '?'} of {esc(row.total) or '?'} needs."
+    return f"{text} Coverage: {esc(row.coverage)}." if row.coverage else text
+
+
+def release_page(release: Release, model: Model, state: State, slugs: Slugs) -> str:
+    """The markdown of one release's page: its needs with their state."""
+    head = esc(release.id) + (f": {esc(_title(release.text))}" if release.text else "")
+    lines = [f"# Release {head}", "", NOTE, "", _shipped(release), "", _counts(release, state), ""]
+    if release.text:
+        lines += [f"> {esc(release.text)}", ""]
+    lines += ["## Needs", ""]
+    for ident in release.needs:
+        row = state.needs.get(ident) if state.available else None
+        shown = f": {esc(row.state)}" if row and row.state else ""
+        lines.append(f"- {_need_link(ident, model, slugs)}{shown}")
+    if not release.needs:
+        lines.append("This release lists no needs.")
+    lines += ["", f"File: {code(release.file)}", ""]
     return "\n".join(lines)
 
 
@@ -526,13 +599,19 @@ def problems_page(problems: tuple[str, ...]) -> str:
 
 
 def pages(model: Model, state: State) -> dict[str, str]:
-    """Every page by name: ``prodc-need-<id>`` for each need, ``prodc-problems`` if any."""
-    out: dict[str, str] = {}
+    """Every page by name: a page per need and per release, ``prodc-problems`` if any."""
     taken: set[str] = {"prodc-problems"}
+    needs: dict[str, str] = {}
+    releases: dict[str, str] = {}
     for need in model.needs:
-        name = slug("prodc-need", need.id, taken)
-        taken.add(name)
-        out[name] = need_page(need, model, state)
+        needs[need.id] = slug("prodc-need", need.id, taken)
+        taken.add(needs[need.id])
+    for release in model.releases:
+        releases[release.id] = slug("prodc-release", release.id, taken)
+        taken.add(releases[release.id])
+    slugs = Slugs(needs, releases)
+    out = {needs[n.id]: need_page(n, model, state, slugs) for n in model.needs}
+    out |= {releases[r.id]: release_page(r, model, state, slugs) for r in model.releases}
     if model.problems:
         out["prodc-problems"] = problems_page(model.problems)
     return out
@@ -541,7 +620,11 @@ def pages(model: Model, state: State) -> dict[str, str]:
 # ---------- keeping them current ----------
 
 _Stamp = tuple[str, int, int]  # path, modification time in ns, size
-_kept: dict[tuple[str, str], tuple[tuple[_Stamp, ...], list[str]]] = {}
+_Key = tuple[str, str]  # the folder of the prodc files, the folder of the pages
+_kept: dict[_Key, tuple[tuple[_Stamp, ...], State, list[str]]] = {}
+_answers: dict[_Key, tuple[tuple[_Stamp, ...], State]] = {}  # the last answer of prodc
+_wanted: dict[_Key, tuple[_Stamp, ...]] = {}  # the stamps the next answer is for
+_running: set[_Key] = set()
 _lock = threading.Lock()
 
 
@@ -564,11 +647,46 @@ def _write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+def _ask_prodc(key: _Key, base: Path) -> None:
+    """Thread body: ask prodc until the answer is for the newest stamps. Never raises."""
+    while True:
+        with _lock:
+            stamps = _wanted[key]
+        try:
+            state = read_state(base)
+        except Exception as exc:  # noqa: BLE001  a thread must not die without leaving an answer
+            state = State(unavailable=f"state unavailable (prodc failed: {_short(exc)})")
+        with _lock:
+            _answers[key] = (stamps, state)
+            if _wanted[key] == stamps:
+                _running.discard(key)
+                return
+
+
+def _state_for(key: _Key, base: Path, stamps: tuple[_Stamp, ...]) -> State:
+    """The state to show now. A request never waits for prodc: a thread asks and this returns.
+
+    The answer of an older version of the files is shown until the new one comes.
+    """
+    if shutil.which("prodc") is None:
+        return State()
+    with _lock:
+        _wanted[key] = stamps
+        answer = _answers.get(key)
+        if answer and answer[0] == stamps:
+            return answer[1]
+        if key not in _running:
+            _running.add(key)
+            threading.Thread(target=_ask_prodc, args=(key, base), daemon=True).start()
+    return answer[1] if answer else State(unavailable=LOADING)
+
+
 def sync(root: Path, folder: Path) -> list[Outside]:
     """The pages of the project at ``root``, as files of ``folder``. Empty when it has no prodc files.
 
-    The files are rebuilt only when a prodc file, or whether ``prodc`` is on the path, changed
-    since the last call: an unchanged repository costs one ``stat`` per prodc file.
+    The pages are made again when a prodc file changes or the state from prodc changes. An
+    unchanged repository costs one ``stat`` per prodc file. This never waits for ``prodc``: it runs
+    in a thread, and the pages say "state loading" until its answer arrives.
     """
     base = find_root(root)
     if base is None:
@@ -576,26 +694,25 @@ def sync(root: Path, folder: Path) -> list[Outside]:
     key = (str(base), str(folder))
     files = watched(base)
     stamps = (*(_stamp(p) for p in files), ("prodc", int(shutil.which("prodc") is not None), 0))
+    state = _state_for(key, base, stamps)
     with _lock:
         hit = _kept.get(key)
-    if hit and hit[0] == stamps:
-        names = hit[1]
+    if hit and hit[0] == stamps and hit[1] == state:
+        names = hit[2]
     else:
-        names = _build(base, folder)
+        names = _build(base, folder, state)
         newest = max((s[1] for s in stamps), default=0)
         if time.time_ns() - newest >= RACY_SECONDS * 1e9:
             with _lock:
                 if len(_kept) >= MAX_CACHED:
                     _kept.pop(next(iter(_kept)))
-                _kept[key] = (stamps, names)
+                _kept[key] = (stamps, state, names)
     return [Outside(n, SPACE, folder / f"{n}.md") for n in names]
 
 
-def _build(base: Path, folder: Path) -> list[str]:
+def _build(base: Path, folder: Path, state: State) -> list[str]:
     """Write the pages, delete the ones that are gone, and return the names."""
-    model = read_model(base)
-    state = read_state(base) if model.needs else State()
-    made = pages(model, state)
+    made = pages(read_model(base), state)
     for name, text in made.items():
         with contextlib.suppress(OSError):
             _write(folder / f"{name}.md", text)

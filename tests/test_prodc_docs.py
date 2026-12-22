@@ -69,6 +69,18 @@ def page(p: Project, slug: str) -> str:
     return p.outside()[slug].path.read_text()
 
 
+def page_with(p: Project, slug: str, words: str, seconds: float = 10) -> str:
+    """The page once it holds ``words``: prodc runs in a thread, so the state arrives later."""
+    end = time.monotonic() + seconds
+    text = ""
+    while time.monotonic() < end:
+        text = page(p, slug)
+        if words in text:
+            return text
+        time.sleep(0.05)
+    raise AssertionError(f"{words!r} did not appear in {slug}:\n{text}")
+
+
 @pytest.fixture
 def no_prodc(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A PATH without ``prodc``."""
@@ -97,7 +109,7 @@ def test_a_need_is_a_page_with_its_sources_and_proofs(tmp_path: Path, no_prodc: 
 def test_the_page_names_its_release_and_its_issues(tmp_path: Path, no_prodc: None) -> None:
     p = project(tmp_path)
     text = page(p, "prodc-need-dk-1")
-    assert "- 0\\.2" in text
+    assert "- [0\\.2](prodc-release-0-2.md)" in text
     assert "- A bug in DK-1 (open)" in text
     assert "No release lists this need." in page(p, "prodc-need-dk-2")
 
@@ -250,10 +262,10 @@ def test_state_comes_from_prodc_as_given(tmp_path: Path, monkeypatch: pytest.Mon
     }
     fake_prodc(tmp_path, monkeypatch, f"print(json.dumps({answer!r}))")
     p = project(tmp_path)
-    text = page(p, "prodc-need-dk-1")
-    assert (
-        "State: BROKEN. Grounds: g. Warrant: w. Stage: s. It is an opinion. It is a draft." in text
-    )
+    first = page(p, "prodc-need-dk-1")  # a request does not wait for prodc
+    assert "State: state loading" in first
+    text = page_with(p, "prodc-need-dk-1", "State: BROKEN.")
+    assert "Grounds: g. Warrant: w. Stage: s. It is an opinion. It is a draft." in text
     assert "State: DELIVERED." in page(p, "prodc-need-dk-2")
 
 
@@ -261,8 +273,7 @@ def test_a_failing_prodc_is_named_and_the_file_data_stays(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake_prodc(tmp_path, monkeypatch, "print('boom'); sys.exit(2)")
-    text = page(project(tmp_path), "prodc-need-dk-1")
-    assert "state unavailable (prodc failed: exit 2, no JSON)" in text
+    text = page_with(project(tmp_path), "prodc-need-dk-1", "prodc failed: exit 2, no JSON")
     assert "The person sees the change." in text
 
 
@@ -276,6 +287,7 @@ def test_prodc_is_run_once_for_an_unchanged_repository(
         f"open({str(log)!r}, 'a').write(' '.join(args) + '\\n')\nprint('{{}}')",
     )
     p = project(tmp_path)
+    page_with(p, "prodc-need-dk-1", "State: prodc does not list")
     for _ in range(3):
         p.outside()
     assert log.read_text().splitlines() == ["status --json"]
@@ -291,3 +303,67 @@ def test_the_model_and_state_are_frozen() -> None:
         Model().problems = ()  # type: ignore[misc]
     assert State().needs == {}
     assert json.dumps(sorted(prodc_docs.STATES))
+
+
+def test_a_slow_prodc_does_not_hold_a_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_prodc(tmp_path, monkeypatch, "import time; time.sleep(3); print('{}')")
+    p = project(tmp_path)
+    start = time.monotonic()
+    for _ in range(3):
+        assert "State: state loading" in page(p, "prodc-need-dk-1")
+    assert time.monotonic() - start < 1
+    page_with(p, "prodc-need-dk-1", "State: prodc does not list", seconds=15)
+
+
+def test_a_change_of_the_files_asks_prodc_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_prodc(
+        tmp_path,
+        monkeypatch,
+        "print(json.dumps({'needs': [{'id': 'DK-1', 'state': 'pending'}]}))",
+    )
+    p = project(tmp_path)
+    page_with(p, "prodc-need-dk-1", "State: PENDING.")
+    target = p.root / "product" / "needs" / "a.yaml"
+    target.write_text(NEEDS.replace("The person sees", "Somebody sees"))
+    old = time.time() - 30
+    os.utime(target, (old, old))
+    text = page_with(p, "prodc-need-dk-1", "Somebody sees")
+    assert "State: PENDING." in text  # the older answer shows until the new one comes
+    assert "State: state loading" not in text
+
+
+def test_a_release_is_a_page_with_its_needs_and_links(tmp_path: Path, no_prodc: None) -> None:
+    p = project(tmp_path)
+    text = page(p, "prodc-release-0-2")
+    assert text.startswith("# Release 0\\.2: The second release.")
+    assert "Shipped: yes (plan.yaml)." in text
+    assert "- [DK-1: The person sees the change.](prodc-need-dk-1.md)" in text
+    assert "Delivered: state unavailable (prodc not found)." in text
+    assert "[0\\.2](prodc-release-0-2.md)" in page(p, "prodc-need-dk-1")
+
+
+def test_a_release_shows_its_counts_and_the_state_of_each_need(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "needs": [{"id": "DK-1", "state": "delivered"}],
+        "releases": [{"id": "0.2", "delivered": 1, "total": 3, "coverage": 0.33, "x": 1}],
+    }
+    fake_prodc(tmp_path, monkeypatch, f"print(json.dumps({answer!r}))")
+    p = project(tmp_path)
+    text = page_with(p, "prodc-release-0-2", "Delivered: 1 of 3 needs. Coverage: 0\\.33.")
+    assert "(prodc-need-dk-1.md): DELIVERED" in text
+
+
+def test_a_release_with_an_unknown_need_or_no_flag(tmp_path: Path, no_prodc: None) -> None:
+    needs = "releases:\n  - id: R 1\n    needs: [NOPE]\n  - id: R-1\n"
+    p = project(tmp_path, needs)
+    assert "NOPE (no such need in the files)" in page(p, "prodc-release-r-1")
+    assert "Shipped: not recorded in the files." in page(p, "prodc-release-r-1")
+    assert "This release lists no needs." in "".join(
+        o.path.read_text() for o in p.outside().values() if "release" in o.id
+    )

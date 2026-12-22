@@ -697,12 +697,17 @@ Each need is a page named `prodc-need-<id>`, for example `prodc-need-dk-27`. It 
 source (who, date, quote, locator), the proofs, the releases that list it and the issues that name it
 in `needs:`. A file that does not parse is listed on the page `prodc-problems`.
 
+Each release in the files is a page named `prodc-release-<id>` (`prodc-release-0-2` for release
+`0.2`). It lists the needs of the release, each one a link, with its state, whether `plan.yaml`
+says it shipped, and the delivered and total counts from prodc.
+
 The pages are kept in the hub's state folder, not in the repository. They are made again when a prodc
 file changes.
 
 deskc shows only what the files hold. It never decides whether a need is delivered. If `prodc` is on
 the `PATH`, deskc runs `prodc status --json` (read-only, 10 second limit, once per change of the
-files) and shows the state as prodc gives it. Without `prodc`, or if it fails, a page says
+files) and shows the state as prodc gives it. `prodc` runs in one background thread, so a page
+never waits for it: it says `state loading` until the answer arrives. Without `prodc`, or if it fails, a page says
 `state unavailable (prodc not found)` and still shows the file data.
 
 ## Lint rules

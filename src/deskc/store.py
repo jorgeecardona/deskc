@@ -457,9 +457,10 @@ body{font:calc(var(--text)*var(--scale,1))/var(--lead) var(--font);color:var(--i
 h1,h2,h3,h4{font-family:var(--head);line-height:1.25;margin:2em 0 .5em;font-weight:var(--hw);text-wrap:balance}
 h1{font-size:2.2em;line-height:1.12;letter-spacing:-.015em;margin:0 0 .6em}
 html[data-style=editorial] h1{font-size:2.5em;line-height:1.08}
-h2{font-size:1.3em;margin-top:1.9em}
-h3{font-size:1.12em;font-style:italic;font-weight:500;margin-top:1.6em}
-h4{font-size:1em;font-style:italic;font-weight:500;margin-top:1.4em}
+h2{font-size:1.3em;margin-top:2.2em}
+:is(h1,h2,h3,h4,h5,h6)~h2:not(.deskc-head){border-top:1px solid var(--faint);padding-top:.8em}
+h3{font-size:1.12em;font-style:italic;font-weight:500;margin-top:1.8em;margin-bottom:.4em}
+h4{font-size:1em;font-style:italic;font-weight:500;margin-top:1.5em;margin-bottom:.4em}
 p,ul,ol,dl{margin:0 0 1em}
 p{hanging-punctuation:first}
 :where(h1)+p{font-size:1.08em}

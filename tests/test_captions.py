@@ -63,3 +63,8 @@ def test_relation_lines_are_marked_and_the_empty_one_is_hidden() -> None:
     assert '<p class="deskc-relation deskc-nothing">Used by: nothing in this project</p>' in page
     assert "<p>Used by: <a" in page  # other words after the links: left as it is
     assert '<p class="deskc-relation">Uses: <a href="d.md">d</a></p>' in page
+
+
+def test_a_later_h2_has_a_thin_rule_above_it_and_more_room_above_than_below() -> None:
+    assert ":is(h1,h2,h3,h4,h5,h6)~h2:not(.deskc-head){border-top:1px solid" in PAGE_CSS
+    assert "h2{font-size:1.3em;margin-top:2.2em}" in PAGE_CSS

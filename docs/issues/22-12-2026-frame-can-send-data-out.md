@@ -43,6 +43,20 @@ What an attacker needs: a document from a cloned repo with a script. What leaves
 script knows. The frame has an opaque origin and no access to the board, so that is the
 document's own text and its data files.
 
-Ideas under test: a navigation guard in the board (reload the frame when its `load` event fires
-twice), and accepting the risk because the sandboxed page cannot reach the board. The issue stays
-open until the channel is closed or the product manager accepts it. The test marks it `xfail`.
+Tested on 22-12-2026 in Chromium, a sandboxed frame inside a parent page, a listener of our own
+on another `127.0.0.1` port. A script ran `location = url` after 200 ms:
+
+| Mitigation | Listener hit |
+| --- | --- |
+| `sandbox="allow-scripts"` only (today) | yes |
+| `navigate-to 'none'` in the frame header | yes (Chromium ignores it) |
+| same, with `--enable-blink-features=ExperimentalContentSecurityPolicyFeatures` | yes |
+| `csp="navigate-to 'none'"` attribute on the iframe (needs `Allow-CSP-From`) | yes |
+| parent reloads the frame when `load` fires a second time | yes (the request is already sent) |
+
+`csp="default-src 'none'"` also showed no hit, but only because it blocked the inline script. An
+`onbeforeunload` guard inside the frame can be removed by the script and cannot cancel a request.
+Sandbox flags only limit navigation of other contexts (top), never of the frame itself.
+
+Result: no browser-side control stops it. The issue stays open until the product manager accepts
+the risk. The test marks it `xfail`.

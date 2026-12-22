@@ -742,4 +742,9 @@ needs:
         date: '2026-12-22'
         quote: "thats nice, but consider that some people might have around 3000 cateogires or more even 10k so they have tos earch in the list"
         locator: conversation 2026-12-22, after he labeled the 20-ticket sample (sample-label-support-tickets) with the 5-label block
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "I like that the A is simple but I like to see the graph, like the taxonomy in B and if there are agents involved that would be great in C.  I like all of them I guess. Whatever."
+        locator: conversation 2026-12-22, on the three large-taxonomy options (design large-taxonomy): A search only, B search plus tree, C search plus agent suggestions; he wants all three together
     proofs: []

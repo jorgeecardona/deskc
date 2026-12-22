@@ -24,6 +24,7 @@ TOPICS: dict[str, str] = {
     "tables": "Tables",
     "charts": "Charts",
     "questions": "Questions",
+    "labeling": "Label data",
     "slides": "Slides",
     "pdf": "Save a document as a PDF file",
     "options": "Compare options",

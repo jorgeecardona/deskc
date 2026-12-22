@@ -28,6 +28,7 @@ from typing import Any, cast
 
 import yaml
 
+from deskc import label_block
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.charts import draw_charts
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
@@ -213,7 +214,7 @@ class Note:
         return out
 
 
-PERSON_KINDS = ("note", "changes", "choice", "image", "answer")
+PERSON_KINDS = ("note", "changes", "choice", "image", "answer", "labeling")
 AGENT_KINDS = ("reply", "handled")
 MAX_NOTE = 2000
 MAX_SLIDE = 1000
@@ -567,6 +568,12 @@ def document_asks(path: Path) -> list[Ask]:
     return asks_of(_fragment(path, meta, body))
 
 
+def document_labels(path: Path, folder: Path) -> list[label_block.LabelBlock]:
+    """The label blocks a document has, checked against the data files in ``folder``."""
+    meta, body = split_document(path)
+    return label_block.blocks_of(_fragment(path, meta, body), folder)
+
+
 def render_page(path: Path, data: Path | None = None, look: str = "") -> str:
     """A document file as a full HTML page. ``data`` is where its data files are.
 
@@ -576,7 +583,9 @@ def render_page(path: Path, data: Path | None = None, look: str = "") -> str:
     meta, body = split_document(path)
 
     def draw(fragment: str) -> str:
-        return draw_asks(draw_charts(draw_tables(fragment, folder), folder))
+        return draw_asks(
+            label_block.draw_labels(draw_charts(draw_tables(fragment, folder), folder), folder)
+        )
 
     if meta.get("slides"):
         return deck_page(draw(_fragment(path, meta, body)))
@@ -1066,6 +1075,38 @@ class Project:
             raise ValueError("that is already the answer")
         return self.add_note(
             f"doc/{slug}", "person", "answer", "\n".join(choices), slide=slide, ask=ask
+        )
+
+    def find_label_block(self, slug: str, block_id: str) -> label_block.LabelBlock:
+        """The label block ``block_id`` of document ``slug``, read from the document now.
+
+        Raises ``ValueError`` if the document or the block is not there or does not check.
+        """
+        if not self.target_exists(f"doc/{slug}"):
+            raise ValueError(f"unknown document {slug!r}")
+        found = {b.id: b for b in document_labels(self.doc_path(slug), self.data_folder(slug))}
+        if block_id not in found:
+            raise ValueError(f"the document has no label block {block_id!r}")
+        return found[block_id]
+
+    def label_state(self, slug: str) -> dict[str, dict[str, dict[str, str | None]]]:
+        """The answers of each label block of document ``slug``: block id to item id to answer."""
+        folder = self.data_folder(slug)
+        blocks = document_labels(self.doc_path(slug), folder)
+        return {b.id: label_block.state_of(b, folder) for b in blocks}
+
+    def label(  # noqa: PLR0913
+        self, slug: str, block_id: str, item: str, answer: str, label: str | None, ms: int
+    ) -> dict[str, str | None] | None:
+        """Write the person's answer to one item of a label block, and return its new state.
+
+        The document, the data and the scheme are read again: the browser is trusted for nothing
+        but the item id, the label id, the answer and the time spent. Raises ``ValueError`` when
+        the item or the label is not there.
+        """
+        block = self.find_label_block(slug, block_id)
+        return label_block.record(
+            block, self.data_folder(slug), item=item, answer=answer, label=label, ms=ms
         )
 
     def handle_note(self, note_id: str, text: str = "", *, handled: bool = True) -> None:

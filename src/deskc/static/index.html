@@ -538,7 +538,7 @@ const handledIds = () => new Set(notes.filter(n => n.kind === "handled").map(n =
 
 // What a person said about an option or document: how many notes, and how many ask for changes.
 function noteCount(target) {
-  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer"].includes(n.kind));
+  const mine = feedbackFor(target).filter(n => n.author === "person" && !["choice", "image", "answer", "labeling"].includes(n.kind));
   const done = handledIds();
   return { all: mine.length, open: mine.filter(n => n.kind === "changes" && !done.has(n.id)).length };
 }
@@ -1476,9 +1476,17 @@ window.addEventListener("resize", () => {
   drawSideWidth();   // first: the pages are laid out in the room the panel leaves
   if (overlay.design) { layoutOverlay(); drawWidthLabel(); }
 });
+const labelFrames = new Set();   // frames with a label block: they get the number keys
 window.addEventListener("keydown", (e) => {
   if (!overlay.design || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest && e.target.closest("input, textarea") && e.key !== "Escape") return;
+  // In a document with a label block the number keys and Z belong to the block, not to the board.
+  const labeling = overlay.design === "doc" ? currentFrame()?.contentWindow : null;
+  if (labeling && labelFrames.has(labeling) && /^[1-9zZ]$/.test(e.key)) {
+    e.preventDefault();
+    labeling.postMessage({ deskc: "labelkey", key: e.key }, "*");
+    return;
+  }
   const d = designOf(overlay.design);
   if (e.key === "Escape") escapeOverlay();
   else if (e.key === "p" || e.key === "P") togglePin();
@@ -1493,6 +1501,8 @@ window.addEventListener("message", (e) => {
   const ours = [...overlay.frames.values()].some(f => f.contentWindow === e.source);
   if (!ours || !e.data) return;
   const current = currentFrame()?.contentWindow === e.source;
+  if (e.data.deskc === "ready") labelFrames.delete(e.source);   // the page loaded again
+  if (e.data.deskc === "labeling") labelFrames.add(e.source);
   if (e.data.deskc === "key" && e.data.key === "Escape") escapeOverlay();
   else if (e.data.deskc === "key" && e.data.key === "f" && current && overlay.design === "doc") fullScreen();
   else if (e.data.deskc === "ready" && current) {
@@ -1575,6 +1585,33 @@ window.addEventListener("message", async (e) => {
   } catch {
     reply(false, "The answer was not sent. Is deskc running?");
   }
+});
+
+// ---------- answers to the label blocks of a document ----------
+let labelQueue = Promise.resolve();   // answers go to the hub in the order they were pressed
+window.addEventListener("message", (e) => {
+  if (e.data?.deskc !== "label") return;
+  const target = targetOfFrame(e.source);   // from the frame, never from what the page says
+  if (!target?.startsWith("doc/")) return;
+  // Only a press by the person, and only in the page they are looking at.
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  if (!overlay.design || e.source !== currentFrame()?.contentWindow) return;
+  const block = String(e.data.block).slice(0, 80);
+  const item = String(e.data.item).slice(0, 200);
+  const answer = String(e.data.answer).slice(0, 10);
+  const label = e.data.label == null ? null : String(e.data.label).slice(0, 40);
+  const body = { target, block, item, answer, label, ms: Math.max(0, Math.round(Number(e.data.ms) || 0)) };
+  const reply = (ok, message, state) => e.source.postMessage({ deskc: "labeled", block, item, answer, ok, message, state }, "*");
+  labelQueue = labelQueue.then(async () => {
+    try {
+      const res = await fetch("/api/label", { method: "POST", body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) return reply(false, data.error || "Not saved: the document may have changed.");
+      reply(true, "", data.state ?? null);
+    } catch {
+      reply(false, "Not saved. Is deskc running?");
+    }
+  });
 });
 
 // ---------- links inside a document ----------

@@ -337,7 +337,7 @@ p.deskc-relation.deskc-nothing{display:none}
 
 # The code blocks that deskc draws. Any other name is plain code. ``help("documents")`` lists them
 # from here (DK-21).
-BLOCK_NAMES = ("mermaid", "react", "table", "chart", "ask")
+BLOCK_NAMES = ("mermaid", "react", "table", "chart", "ask", "label")
 
 
 def _highlight(code: str, language: str, attrs: str) -> str:

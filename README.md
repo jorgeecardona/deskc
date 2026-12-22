@@ -407,6 +407,65 @@ options: [Postgres, SQLite, Other]
 - The form shows the last answer after a reload. At most 10 questions in a document.
 - In an HTML document, write `<pre class="ask">` with the same lines.
 
+### Label data
+
+A `label` block lets a person label the rows of a data file, one at a time, with the number keys.
+The agent adds the data and the scheme with `add_data`, then writes the block.
+
+````markdown
+```label
+data: tweets.jsonl
+scheme: tweets-scheme.json
+labels: tweets-labels.jsonl
+```
+````
+
+`tweets.jsonl`: one JSON object per line. Every row needs a unique `id` (text or a whole number).
+
+```text
+{"id": "t1", "text": "The new board is great"}
+{"id": "t2", "text": "It crashed twice today"}
+```
+
+`tweets-scheme.json`: the labels, the guidelines, and a version.
+
+```json
+{
+  "version": 1,
+  "task": "sentiment",
+  "labels": [
+    {"id": "pos", "name": "Positive"},
+    {"id": "neg", "name": "Negative"},
+    {"id": "neu", "name": "Neutral"}
+  ],
+  "guidelines": "Label the feeling of the writer, not the topic.",
+  "merge": {}
+}
+```
+
+- A person sees one item, the labels as buttons, and the guidelines beside the item.
+- Key `1` to `9` saves that label at once and shows the next item. There is no Enter. `Z` undoes
+  the last answer.
+- The block starts at the first item with no answer, so closing the page and coming back resumes.
+  The header shows how many items are done and how many are left.
+- `data` is a `.jsonl` file and `scheme` a `.json` file, both copied in with `add_data`. A scheme
+  has 1 to 9 labels. A label has a stable `id` (lower case letters, digits, `-`, `_`) and a `name`
+  for people. Change `name` freely. Never change an `id`.
+- `labels` names the answers file. The default is the data name plus `-labels.jsonl`. The file is
+  `product/docs/labels/<document>/<name>`. It is the export: copy it.
+- `show` is the row field to draw (default `text`). `title` is optional.
+- `merge` maps an old label `id` to a new one, such as `{"bad": "neg"}`. It is applied when the
+  file is read. The file is never rewritten. Raise `version` when the labels change.
+- The answers file is append-only JSONL. Each line has `id`, `input_hash`, `task`, `answer`
+  (`accept`), `label`, `by`, `at`, `ms`, `scheme` (the version) and `prefill`. The last line of an
+  id is its answer. Undo adds a line that restores the answer before (`"undo": true`). An `undo`
+  answer means no answer is left.
+- The hub is the only writer, under one lock. The page sends only the item id and the label id.
+  The hub reads the document, the data and the scheme again, and writes nothing for an id or a
+  label that is not there. Do not edit the file while the hub runs.
+- A half-written last line (a crash) is ignored when reading and cut off at the next write.
+- In an HTML document, write `<pre class="label">` with the same lines.
+
 ### Slides
 
 Ask the agent for slides. They are a document that shows one slide at a time.

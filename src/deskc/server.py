@@ -51,6 +51,7 @@ from deskc.export import PAPERS, ExportError, page_url, to_pdf
 from deskc.fonts import FONT_FILES
 from deskc.formulas import KATEX_FILES, MATH_RUNNER, has_math
 from deskc.kinds import SPECS, DocumentKind, kind_of
+from deskc.label_block import LABEL_RUNNER, Sittings, counts_of, has_label, with_state
 from deskc.log import LOG
 from deskc.notebook_look import clean_look, looks_for_board
 from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
@@ -744,13 +745,24 @@ def with_page_bridge(page: str) -> str:
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
     tables = TABLE_RUNNER if has_table(page) else ""
     asks = ASK_RUNNER if has_ask(page) else ""
+    labels = LABEL_RUNNER if has_label(page) else ""
     pictures = IMAGE_ZOOM if "<img" in page else ""
     react = REACT_RUNNER if has_react(page) else ""
     charts = chart_runner(with_bundle=not react) if has_chart(page) else ""
     formulas = MATH_RUNNER if has_math(page) else ""
     code = CODE_RUNNER if has_code(page) else ""
     return (
-        page + PAGE_BRIDGE + diagrams + tables + asks + pictures + react + charts + formulas + code
+        page
+        + PAGE_BRIDGE
+        + diagrams
+        + tables
+        + asks
+        + labels
+        + pictures
+        + react
+        + charts
+        + formulas
+        + code
     )
 
 
@@ -907,6 +919,19 @@ class HubServer(ThreadingHTTPServer):
         self.boards = boards
         self.opener = opener
         self.notifier = Notifier()
+        self.sittings = Sittings(self._labeling_event)
+
+    def _labeling_event(self, name: str, slug: str, block: str, words: str) -> None:
+        """Tell the agent that a labeling sitting ended: one event, kind ``labeling``."""
+        board = self.boards.get(name)
+        if board is None:
+            return
+        try:
+            note = board.project.add_note(f"doc/{slug}", "person", "labeling", words)
+        except ValueError:  # the document has gone
+            return
+        LOG.info("[%s] labeling of %s in %s ended: %s", name, block, slug, words)
+        self.notifier.send(board.project, note)
 
     def open_for(self, board: ProjectBoard, target: str | None) -> bool:
         """Open the board in the person's browser if none of its pages is open. Returns whether.
@@ -1184,7 +1209,9 @@ class Handler(BaseHTTPRequestHandler):
             page = project.render_document(slug).replace(
                 PDF_MARK, f'data-token="{pdf_token(slug)}"'
             )
-            needs_data = "<script" in page or has_react(page)  # before the board adds its own
+            needs_data = (
+                "<script" in page or has_react(page) or has_label(page)
+            )  # before the board adds its own
             if style:  # before the first paint, so a reader's choice does not flash
                 page += f"<script>document.documentElement.dataset.style = '{style}';</script>"
             if look and "nb-cell" in page:  # a notebook, in the look the reader chose
@@ -1211,6 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
             page = with_data(page, project.data_folder(slug), needed=needs_data)
             if not printing:
                 page = with_answers(page, project.latest_answers(slug))
+                page = with_state(page, project.label_state(slug))
         except (ValueError, OSError):
             self._not_found()
         else:
@@ -1454,6 +1482,33 @@ class Handler(BaseHTTPRequestHandler):
         self.server.notifier.send(project, note)
         return {"ok": True, "id": note.id}
 
+    def _label_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any]:
+        """Write the person's answer to one item of a label block. Only this board's page sends one.
+
+        The hub is the only writer of an answers file, and one lock covers every write.
+        """
+        project = board.project
+        target = body["target"]
+        if self.headers.get("Origin") is None or not isinstance(target, str):
+            raise ValueError("not an answer from this board")
+        if not target.startswith("doc/"):
+            raise ValueError("a label is for a document")
+        slug, block_id = target.removeprefix("doc/"), str(body["block"])
+        answer, item = str(body["answer"]), str(body["item"])
+        label = body.get("label")
+        if label is not None and not isinstance(label, str):
+            raise ValueError("label is text")
+        block = project.find_label_block(slug, block_id)
+        key = (project.name, slug, block_id)
+        if answer == "pause":
+            self.server.sittings.end(key, "paused", counts_of(block, project.data_folder(slug)))
+            return {"ok": True}
+        ms = body.get("ms")
+        state = project.label(slug, block_id, item, answer, label, ms if isinstance(ms, int) else 0)
+        counts = counts_of(block, project.data_folder(slug))
+        self.server.sittings.touch(key, counts, -1 if answer == "undo" else 1)
+        return {"ok": True, "state": state}
+
     def _report_post(self, board: ProjectBoard, body: dict[str, Any]) -> None:
         """Keep what an option's or document's page reported. Only this board's page sends one."""
         # A board page opened before 0.1.37 sends a document's slug instead of the target.
@@ -1530,6 +1585,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True, "id": note.id}
         elif self.path == "/api/answer":
             return self._answer_post(board, body)
+        elif self.path == "/api/label":
+            return self._label_post(board, body)
         elif self.path == "/api/report":
             self._report_post(board, body)
         elif self.path == "/api/agent":

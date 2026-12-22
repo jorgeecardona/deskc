@@ -28,6 +28,7 @@ from deskc.data import data_files, data_stamp
 from deskc.help import topic_list, topic_text
 from deskc.hints import hints
 from deskc.kinds import DocumentKind
+from deskc.label_block import label_errors
 from deskc.links import broken_links
 from deskc.lint import lint_text, load_levels
 from deskc.log import LOG
@@ -343,6 +344,7 @@ def _broken_tables(page: str) -> str:
         ("table", table_errors(page)),
         ("chart", chart_errors(page)),
         ("ask", ask_errors(page)),
+        ("label", label_errors(page)),
     ):
         if problems:
             out += f"\nThe {what} block could not be drawn: " + "; ".join(problems)

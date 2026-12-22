@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A document page and the board list answer in about 15 ms, not 0.2 s per file listing, on a repository with 600 documents: the file list is kept until a file or folder changes.
 - `[model]` in `~/.config/deskc/config.toml` sets the model a tool uses (`default` and one name per task): `deskc config get model.default`, `deskc config list` and `deskc config check` show it, and `deskc.config.model(task)` gives it to a tool. An id outside deskc's short list warns once and is still used.
 - Keys and tokens go in `~/.config/deskc/env.toml` (mode 600, `NAME = "value"` lines): `deskc env run -- <tool>` gives them to a tool, `deskc config list` and `deskc config get NAME` show names and `set` / `not set`, never values.
 - `anthropic_api_key_file` in `~/.config/deskc/config.toml` names the file with your Anthropic key (it must be mode 600), and `deskc config get anthropic_api_key_path` and `deskc config check` show it without printing the key.

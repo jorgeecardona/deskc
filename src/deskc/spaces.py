@@ -26,7 +26,10 @@ repository must not run anything on this computer. Any mistake refuses the whole
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import threading
+import time
 import tomllib
 from dataclasses import dataclass, field
 from itertools import islice
@@ -257,12 +260,89 @@ def _inside(root: Path, real_root: Path, path: Path) -> bool:
         return False
 
 
+_Stamp = tuple[str, int, int]  # path, modification time in ns, size
+MISSING = (0, -1)
+RACY_SECONDS = 0.1  # a change this young may share its timestamp with the next one: not cached
+MAX_CACHED = 32
+MAX_DIRS = 5000  # folders a cached scan watches
+_remembered: dict[object, tuple[tuple[_Stamp, ...], tuple[_Stamp, ...], list[Outside]]] = {}
+_remembered_lock = threading.Lock()
+
+
+def _stat_stamp(path: Path) -> _Stamp:
+    try:
+        at = path.stat()
+    except OSError:
+        return (str(path), *MISSING)
+    return (str(path), at.st_mtime_ns, at.st_size)
+
+
+def _folder_stamps(root: Path, folder: Path) -> tuple[_Stamp, ...] | None:
+    """The stamp of ``folder``, of each folder below it, and of each folder from ``root`` down.
+
+    A file added, removed or renamed changes the stamp of its folder. None when there are too many.
+    """
+    stamps = [_stat_stamp(root / p) for p in reversed(folder.relative_to(root).parents)]
+    pending = [folder]
+    while pending:
+        if len(stamps) > MAX_DIRS:
+            return None
+        here = pending.pop()
+        stamps.append(_stat_stamp(here))
+        try:
+            with os.scandir(here) as entries:
+                pending += [
+                    Path(e.path)
+                    for e in entries
+                    if e.name[0] != "." and e.is_dir(follow_symlinks=False)
+                ]
+        except OSError:
+            continue
+    return tuple(stamps)
+
+
+def _unchanged(stamps: tuple[_Stamp, ...]) -> bool:
+    return all(_stat_stamp(Path(s[0])) == s for s in stamps)
+
+
+def _young(stamps: tuple[_Stamp, ...]) -> bool:
+    newest = max((s[1] for s in stamps), default=0)
+    return time.time_ns() - newest < RACY_SECONDS * 1e9
+
+
 def scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside]:
     """Every file of the spaces, in the order of the file. ``taken`` are ids already in use.
 
     A symlink, a dot folder, a file over its limit (2 MB for markdown, 5 MB for a notebook or a table,
     50 MB for a PDF) and anything past 500 files in a space is left out. A folder that is missing makes an empty space.
+
+    The answer is kept while no folder of a space and no file in it has a new timestamp or size.
+    A call on an unchanged repository costs one ``stat`` per file and folder, and a changed,
+    added or removed file is seen on the next call.
     """
+    key = (str(root), spaces, frozenset(taken))
+    with _remembered_lock:
+        hit = _remembered.get(key)
+    if hit and _unchanged(hit[0]) and _unchanged(hit[1]):
+        return list(hit[2])
+    folders: list[_Stamp] = []
+    for space in spaces:
+        below = _folder_stamps(root, root / space.path)
+        if below is None:
+            return _scan(root, spaces, taken)  # too many folders to watch
+        folders += below
+    found = _scan(root, spaces, taken)
+    files = [_stat_stamp(o.path) for o in found]
+    if not _young(tuple(folders + files)):
+        with _remembered_lock:
+            if len(_remembered) >= MAX_CACHED:
+                _remembered.pop(next(iter(_remembered)))
+            _remembered[key] = (tuple(folders), tuple(files), found)
+    return list(found)
+
+
+def _scan(root: Path, spaces: tuple[Space, ...], taken: set[str]) -> list[Outside]:
+    """``scan`` without the memory."""
     real_root = root.resolve()
     used = set(taken)
     found: list[Outside] = []

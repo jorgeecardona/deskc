@@ -206,3 +206,37 @@ def test_a_space_can_be_left_out_of_recent(tmp_path: Path) -> None:
 def test_recent_takes_only_true_or_false() -> None:
     with pytest.raises(ConfigError, match="recent is true or false"):
         parse_config('[[space]]\nname = "a"\npath = "a"\nrecent = "no"\n')
+
+
+def _age(root: Path) -> None:
+    """Make every file and folder old, so the scan may keep its answer."""
+    old = 1_000_000_000
+    for p in [root, *root.rglob("*")]:
+        os.utime(p, (old, old))
+
+
+def test_scan_is_kept_until_a_file_or_folder_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from deskc import spaces
+
+    project = repo(tmp_path, ADR)
+    _age(tmp_path)
+    ids = lambda: sorted(project.outside())  # noqa: E731
+    first = ids()
+    calls: list[int] = []
+    real = spaces._scan  # noqa: SLF001
+    monkeypatch.setattr(spaces, "_scan", lambda *a: calls.append(1) or real(*a))
+    assert ids() == first
+    assert calls == []  # unchanged folder: nothing is listed again
+    new = tmp_path / "docs" / "adr" / "0003-new.md"
+    new.write_text("# New\n")
+    assert len(ids()) == len(first) + 1  # a new file shows up
+    _age(tmp_path)
+    ids()
+    new.unlink()
+    assert ids() == first  # a deleted file goes
+    _age(tmp_path)
+    ids()
+    calls.clear()
+    (tmp_path / "docs" / "adr" / "0001-use-toml.md").write_text("# Use TOML, changed\n")
+    ids()
+    assert calls  # an edited file is seen

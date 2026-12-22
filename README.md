@@ -680,6 +680,48 @@ deskc does not read the key. It checks the file and gives the path to the tool t
 - A repository's `deskc.toml` cannot set it. Only this file (or `config.yaml`) can.
 - The same key in `config.toml` and `config.yaml` is an error that names both files.
 - The key is never in a log line, a hub `/api/*` answer or an error message.
+- To give a tool the key as `ANTHROPIC_API_KEY` instead, see "Where deskc keeps keys and tokens".
+
+## Where deskc keeps keys and tokens
+
+Keys and tokens go in one file, `~/.config/deskc/env`, with one `NAME=value` per line. deskc
+never prints a value. `deskc env run` gives them to a tool you start.
+
+1. Type the key without saving it in shell history:
+
+    ```bash
+    read -rs KEY
+    ```
+
+2. Create the file with mode 600 (deskc refuses a file that group or others can read):
+
+    ```bash
+    install -m 600 /dev/null ~/.config/deskc/env
+    ```
+
+3. Add the line, then forget the key:
+
+    ```bash
+    printf 'ANTHROPIC_API_KEY=%s\n' "$KEY" >> ~/.config/deskc/env; unset KEY
+    ```
+
+4. Run a tool with the values in its environment, and list the names:
+
+    ```bash
+    deskc env run -- <tool>
+    deskc config list
+    ```
+
+- Lines: `NAME=value`. Names are `A-Z`, `0-9` and `_`. Blank lines and `# comment` lines are
+  ignored. A value may be in single or double quotes.
+- `deskc config list` prints names only. `deskc config get NAME` prints `set` or `not set` (exit
+  0 or 1). `deskc config check` shows the file and its mode.
+- `deskc env run` runs the command without a shell and returns its exit code.
+- If `ANTHROPIC_API_KEY` is in the env file and `anthropic_api_key_file` is set too, the env file
+  wins. `deskc config get anthropic_api_key_path` still prints the path.
+- A repository's `deskc.toml` cannot hold an `env` table or an env file path.
+- A value is never in a log line, a hub `/api/*` answer, an error message or `deskc config`
+  output. A bad line is reported with the file and line number only.
 
 ## Agent tools
 

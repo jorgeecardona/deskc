@@ -95,8 +95,8 @@ def main(argv: list[str] | None = None) -> None:
     _add_config_parser(sub.add_parser)
     args = parser.parse_args(argv)
 
-    if args.command == "config":
-        _config_command(parser, args)
+    if args.command in ("config", "env"):
+        (_config_command if args.command == "config" else _env_command)(parser, args)
         return
     if args.command == "start":
         _start_command()
@@ -131,36 +131,91 @@ def main(argv: list[str] | None = None) -> None:
 
 def _add_config_parser(add_parser: Callable[..., argparse.ArgumentParser]) -> None:
     settings = add_parser("config", help="show your own settings (~/.config/deskc/config.toml)")
-    settings.add_argument("action", choices=("get", "check"))
-    settings.add_argument("name", nargs="?", help="for get: anthropic_api_key_path")
+    settings.add_argument("action", choices=("get", "check", "list"))
+    settings.add_argument("name", nargs="?", help="for get: anthropic_api_key_path or a NAME")
+    env = add_parser("env", help="run a tool with the keys of ~/.config/deskc/env")
+    env.add_argument("action", choices=("run",))
+    env.add_argument("tool", nargs=argparse.REMAINDER, help="-- tool and its arguments")
 
 
 def _config_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    """Handle ``deskc config get|check``. The key itself is never read or printed."""
+    """Handle ``deskc config get|check|list``. No value is ever read into output."""
     from deskc import config
 
-    if args.action == "get":
-        if args.name != "anthropic_api_key_path":
-            parser.error("config get takes anthropic_api_key_path")
-        try:
-            path = config.anthropic_api_key_path()
-        except config.SettingsError as exc:
-            parser.exit(1, f"deskc: {exc}\n")
+    try:
+        if args.action == "list":
+            names = config.env_names()
+            if config.anthropic_api_key_path() is not None:
+                names.append(config.KEY_FILE)
+            sys.stdout.write("".join(f"{name}\n" for name in names))
+            return
+        if args.action == "get":
+            _config_get(parser, args.name)
+            return
+        _config_check()
+    except config.SettingsError as exc:
+        if args.action == "check":
+            sys.stdout.write(f"problem   {exc}\n")
+            raise SystemExit(1) from None
+        parser.exit(1, f"deskc: {exc}\n")
+
+
+def _config_get(parser: argparse.ArgumentParser, name: str | None) -> None:
+    from deskc import config
+
+    if name == "anthropic_api_key_path":
+        path = config.anthropic_api_key_path()
         if path is None:
             parser.exit(1, f"deskc: {config.KEY_FILE} is not set in {config.toml_path()}\n")
         sys.stdout.write(f"{path}\n")
         return
-    try:
-        path = config.anthropic_api_key_path()
-    except config.SettingsError as exc:
-        sys.stdout.write(f"settings  {config.toml_path()}\nproblem   {exc}\n")
-        raise SystemExit(1) from None
+    if name is None or not config.ENV_NAME.fullmatch(name):
+        parser.error("config get takes anthropic_api_key_path or a NAME such as ANTHROPIC_API_KEY")
+    is_set = name in config.env_names()
+    sys.stdout.write("set\n" if is_set else "not set\n")
+    if not is_set:
+        raise SystemExit(1)
+
+
+def _config_check() -> None:
+    from deskc import config
+
+    path = config.anthropic_api_key_path()
+    lines = [f"settings  {config.toml_path()}"]
     if path is None:
-        sys.stdout.write(f"settings  {config.toml_path()}\nkey file  not set\n")
+        lines.append("key file  not set")
     else:
-        sys.stdout.write(
-            f"settings  {config.toml_path()}\nkey file  {path} (exists, only you can access it)\n"
-        )
+        lines.append(f"key file  {path} (exists, only you can access it)")
+    names = config.env_names()
+    if config.env_path().exists():
+        lines.append(f"env file  {config.env_path()} ({len(names)} names, only you can access it)")
+    else:
+        lines.append(f"env file  {config.env_path()} (not found)")
+    if path is not None and config.API_KEY_ENV in names:
+        lines.append(f"note      {config.API_KEY_ENV} is in the env file: the env file wins")
+    sys.stdout.write("\n".join(lines) + "\n")
+
+
+def _env_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Handle ``deskc env run -- cmd``: replace this process with cmd, plus the env file."""
+    import os
+
+    from deskc import config
+
+    command: list[str] = args.tool
+    if command[:1] == ["--"]:
+        command = command[1:]
+    if not command:
+        parser.error("env run needs a command after --, for example: deskc env run -- mytool")
+    try:
+        environment = config.run_environment()
+    except config.SettingsError as exc:
+        parser.exit(1, f"deskc: {exc}\n")
+    sys.stdout.flush()
+    try:
+        os.execvpe(command[0], command, environment)  # noqa: S606
+    except OSError as exc:
+        parser.exit(127, f"deskc: cannot run {command[0]}: {exc.__class__.__name__}\n")
 
 
 def _start_command() -> None:

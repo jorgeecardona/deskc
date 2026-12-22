@@ -141,6 +141,11 @@ def _unknown_key(key: str) -> str:
             "anthropic_api_key_file cannot be set in a repository. "
             "Put it in ~/.config/deskc/config.toml"
         )
+    if key == "env":
+        return (
+            "env cannot be set in a repository: keys and tokens go in "
+            "~/.config/deskc/env, never in a repo file"
+        )
     return f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]], [lint] or [discover]"
 
 
@@ -152,6 +157,14 @@ class Settings:
     discover: Discover = field(default_factory=Discover)
 
 
+def _refuse_user_settings(settings: object) -> None:
+    """Raise ``ConfigError`` if a ``[settings]`` table holds a setting that is the user's own."""
+    if isinstance(settings, dict):
+        for name in ("anthropic_api_key_file", "env"):
+            if name in settings:
+                raise ConfigError(_unknown_key(name))
+
+
 def parse_settings(text: str) -> Settings:
     """The settings in the text of a ``deskc.toml``. Raise ``ConfigError`` on any mistake."""
     try:
@@ -159,8 +172,7 @@ def parse_settings(text: str) -> Settings:
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{CONFIG_FILE} is not valid TOML: {exc}") from exc
     settings: object = raw.get("settings")
-    if isinstance(settings, dict) and "anthropic_api_key_file" in settings:
-        raise ConfigError(_unknown_key("anthropic_api_key_file"))
+    _refuse_user_settings(settings)
     for key in raw:
         if key not in ("space", "lint", "discover"):
             raise ConfigError(_unknown_key(key))

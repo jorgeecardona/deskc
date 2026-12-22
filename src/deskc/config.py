@@ -7,11 +7,16 @@ anthropic_api_key_file = "~/.config/deskc/anthropic.key"
 The setting is a path to a file. It is never the key. deskc does not read the key file: it checks
 the path and its mode, and gives the path to the tool that needs the key. A repository's
 ``deskc.toml`` cannot set it: a cloned repository must not choose which file is sent as a key.
+
+Keys and tokens that a tool needs in its environment go in ``~/.config/deskc/env``, one
+``NAME=value`` per line. ``deskc env run -- <tool>`` adds them to that tool's environment.
+Nothing here returns all the values at once, and no message holds a value.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import stat
 import tomllib
 from pathlib import Path
@@ -112,3 +117,70 @@ def anthropic_api_key_path() -> Path | None:
     if os.name != "nt" and mode & 0o077:
         raise SettingsError(f"the key file {path} can be read by others: chmod 600 {path}")
     return path
+
+
+ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+API_KEY_ENV = "ANTHROPIC_API_KEY"
+
+
+def env_path() -> Path:
+    """The user's env file, next to ``config.toml``."""
+    return toml_path().with_name("env")
+
+
+def _parse_env(text: str, path: Path) -> dict[str, str]:
+    """The ``NAME=value`` lines of ``text``. A bad line raises with its number, never its value."""
+    found: dict[str, str] = {}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sign, value = line.partition("=")
+        name = name.strip()
+        value = value.strip()
+        if not sign or not ENV_NAME.fullmatch(name):
+            raise SettingsError(f"{path} line {number}: expected NAME=value, with NAME in A-Z0-9_")
+        if value[:1] in ("'", '"'):
+            if not value[1:] or value[-1] != value[0]:
+                raise SettingsError(f"{path} line {number}: the quote is not closed")
+            value = value[1:-1]
+        found[name] = value
+    return found
+
+
+def _read_env() -> dict[str, str]:
+    """The env file as a dict, or ``{}`` when it is missing. Private: it holds every value."""
+    path = env_path()
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise SettingsError(f"cannot read {path}: {exc.__class__.__name__}") from exc
+    if not stat.S_ISREG(mode):
+        raise SettingsError(f"the env file {path} is not a regular file")
+    if os.name != "nt" and mode & 0o077:
+        raise SettingsError(f"the env file {path} can be read by others: chmod 600 {path}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SettingsError(f"cannot read {path}: {exc.__class__.__name__}") from exc
+    return _parse_env(text, path)
+
+
+def env_names() -> list[str]:
+    """The names in the env file, in file order. Raise ``SettingsError`` if the file is wrong."""
+    return list(_read_env())
+
+
+def get_env(name: str) -> str | None:
+    """The value of ``name`` in the env file, or None. For a tool that is started by a person.
+
+    Never log the result. Raise ``SettingsError`` if the file is too open or has a bad line.
+    """
+    return _read_env().get(name)
+
+
+def run_environment() -> dict[str, str]:
+    """The current environment plus the env file. For ``deskc env run`` only: never log it."""
+    return {**os.environ, **_read_env()}

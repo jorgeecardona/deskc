@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from deskc import hub as hub_module
 from deskc import server as server_module
 from deskc import spaces
 from deskc.events import config_path
@@ -1369,3 +1370,28 @@ def test_a_page_that_says_it_is_here_reaches_the_other_pages(
     assert message == {"type": "presence", **who}
     assert client.call("POST", "/api/presence", host, {"id": "g1"})[0] == 400
     connection.close()
+
+
+def test_the_key_value_is_in_no_api_answer_and_no_log_line(
+    hub_client: tuple[Client, Path], tmp_path: Path
+) -> None:
+    sentinel = "sk-ant-SENTINEL-never-in-an-answer-9876543210"
+    key = tmp_path / "anthropic.key"
+    key.write_text(sentinel + "\n")
+    key.chmod(0o600)
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().with_name("config.toml").write_text(f'anthropic_api_key_file = "{key}"\n')
+    client, folder = hub_client
+    register(client, folder)
+    Project("shop", folder).propose_option("home", "a", PAGE, "first", view="web:/")
+    host = f"shop.localhost:{client.port}"
+    seen: list[str] = []
+    paths = ["/api/ping", "/api/status", "/api/projects", "/api/board", "/api/designs"]
+    paths += ["/api/docs", "/api/spaces", "/api/notes", "/api/shots", "/api/catalog"]
+    paths += ["/api/pdfs", "/api/search?q=sk-ant", "/api/notebook-looks"]
+    for path in paths:
+        status, body = client.call("GET", path, host)
+        seen.append(f"{status} {json.dumps(body) if not isinstance(body, str) else body}")
+    log = hub_module.log_path()
+    seen.append(log.read_text() if log.exists() else "")
+    assert sentinel not in "\n".join(seen)

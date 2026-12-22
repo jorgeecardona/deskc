@@ -33,6 +33,7 @@ TOPICS: dict[str, str] = {
     "screenshots": "Screenshots",
     "real-pages": "Real pages",
     "catalog": "Component catalog",
+    "key": "Set the Anthropic key file",
     "tools": "Agent tools",
     "hub": "The hub",
     "limits": "Limits",

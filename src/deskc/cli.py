@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -91,8 +92,12 @@ def main(argv: list[str] | None = None) -> None:
     cat.add_argument(
         "--manager", choices=("npm", "pnpm", "yarn", "bun"), help="the package manager"
     )
+    _add_config_parser(sub.add_parser)
     args = parser.parse_args(argv)
 
+    if args.command == "config":
+        _config_command(parser, args)
+        return
     if args.command == "start":
         _start_command()
         return
@@ -122,6 +127,40 @@ def main(argv: list[str] | None = None) -> None:
         from deskc.mcp_server import run
 
         run(root, keep=not args.no_board)
+
+
+def _add_config_parser(add_parser: Callable[..., argparse.ArgumentParser]) -> None:
+    settings = add_parser("config", help="show your own settings (~/.config/deskc/config.toml)")
+    settings.add_argument("action", choices=("get", "check"))
+    settings.add_argument("name", nargs="?", help="for get: anthropic_api_key_path")
+
+
+def _config_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Handle ``deskc config get|check``. The key itself is never read or printed."""
+    from deskc import config
+
+    if args.action == "get":
+        if args.name != "anthropic_api_key_path":
+            parser.error("config get takes anthropic_api_key_path")
+        try:
+            path = config.anthropic_api_key_path()
+        except config.SettingsError as exc:
+            parser.exit(1, f"deskc: {exc}\n")
+        if path is None:
+            parser.exit(1, f"deskc: {config.KEY_FILE} is not set in {config.toml_path()}\n")
+        sys.stdout.write(f"{path}\n")
+        return
+    try:
+        path = config.anthropic_api_key_path()
+    except config.SettingsError as exc:
+        sys.stdout.write(f"settings  {config.toml_path()}\nproblem   {exc}\n")
+        raise SystemExit(1) from None
+    if path is None:
+        sys.stdout.write(f"settings  {config.toml_path()}\nkey file  not set\n")
+    else:
+        sys.stdout.write(
+            f"settings  {config.toml_path()}\nkey file  {path} (exists, only you can access it)\n"
+        )
 
 
 def _start_command() -> None:

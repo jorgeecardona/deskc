@@ -136,6 +136,11 @@ def _space(raw: object, index: int) -> Space:
 def _unknown_key(key: str) -> str:
     if key == "on_event":
         return "on_event cannot be set in a repository. Put it in ~/.config/deskc/config.yaml"
+    if key == "anthropic_api_key_file":
+        return (
+            "anthropic_api_key_file cannot be set in a repository. "
+            "Put it in ~/.config/deskc/config.toml"
+        )
     return f"{key!r} is not a setting of {CONFIG_FILE}. Use [[space]], [lint] or [discover]"
 
 
@@ -153,6 +158,9 @@ def parse_settings(text: str) -> Settings:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{CONFIG_FILE} is not valid TOML: {exc}") from exc
+    settings: object = raw.get("settings")
+    if isinstance(settings, dict) and "anthropic_api_key_file" in settings:
+        raise ConfigError(_unknown_key("anthropic_api_key_file"))
     for key in raw:
         if key not in ("space", "lint", "discover"):
             raise ConfigError(_unknown_key(key))

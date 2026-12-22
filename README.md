@@ -529,7 +529,8 @@ again. With no `deskc.toml` at all, folders are still found.
   file, and the list shows the message. No folder is found while the file is wrong.
 - Paths are relative. A symlink, a dot folder, a file over its limit (2 MB for markdown, 5 MB for a notebook or table, 50 MB for a PDF) and anything past 500 files in a
   space is left out.
-- The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`.
+- The file holds no command. `on_event` stays in `~/.config/deskc/config.yaml`. It cannot set
+  `anthropic_api_key_file` either: that goes in `~/.config/deskc/config.toml`.
 - Images with a relative path in these documents are not shown yet.
 
 ### Leave a space out of Recent
@@ -649,6 +650,36 @@ The command gets one event as JSON on stdin:
 - Events run one at a time, in order. A command that takes more than 10 seconds is killed.
 - Failures go to the hub's log. There is no retry.
 - Only this file sets it. `product/deskc.yaml` cannot, so a cloned repository runs nothing.
+
+## Set the Anthropic key file
+
+One global setting says where your Anthropic API key is. The setting is a path, never the key.
+deskc does not read the key. It checks the file and gives the path to the tool that needs it.
+
+1. Type the key without saving it in shell history, then write the file:
+
+    ```bash
+    read -rs KEY && printf '%s\n' "$KEY" > ~/.config/deskc/anthropic.key; unset KEY
+    ```
+
+2. Make the file private. deskc refuses a file that group or others can read:
+
+    ```bash
+    chmod 600 ~/.config/deskc/anthropic.key
+    ```
+
+3. Add one line to `~/.config/deskc/config.toml`:
+
+    ```toml
+    anthropic_api_key_file = "~/.config/deskc/anthropic.key"
+    ```
+
+4. Check it. `deskc config check` says what is set. `deskc config get anthropic_api_key_path`
+   prints the path only. Neither prints the key.
+
+- A repository's `deskc.toml` cannot set it. Only this file (or `config.yaml`) can.
+- The same key in `config.toml` and `config.yaml` is an error that names both files.
+- The key is never in a log line, a hub `/api/*` answer or an error message.
 
 ## Agent tools
 

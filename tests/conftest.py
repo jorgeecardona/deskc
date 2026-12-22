@@ -35,20 +35,31 @@ def no_git_hook_variables(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-def _core_bare() -> str:
+def read_core_bare() -> str | None:
+    """The ``core.bare`` value of the repository here, or None when git or a repository is absent."""
     if shutil.which("git") is None:
-        return ""
+        return None
+    inside = ["git", "rev-parse", "--git-dir"]
+    if subprocess.run(inside, capture_output=True, check=False).returncode != 0:  # noqa: S603
+        return None
     command = ["git", "config", "--get", "core.bare"]
     done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
     return done.stdout.strip()
 
 
+@pytest.fixture
+def core_bare_reader() -> Callable[[], str | None]:
+    """The helper that reads ``core.bare``, for the test of the guard itself."""
+    return read_core_bare
+
+
 @pytest.fixture(scope="session", autouse=True)
 def real_repository_is_untouched() -> Iterator[None]:
     """Fail the run when a test left ``core.bare`` of the real repository changed."""
-    before = _core_bare()
+    before = read_core_bare()
     yield
-    assert _core_bare() == before, "a test changed core.bare of the real repository"
+    if before is not None:
+        assert read_core_bare() == before, "a test changed core.bare of the real repository"
 
 
 FAKE_BROWSER = """#!{python}

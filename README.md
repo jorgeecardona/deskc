@@ -693,6 +693,12 @@ The space appears when the project folder, or a folder above it up to the one wi
 (`needs`, alias `files`, and `issues`). Without `prodc.toml` deskc reads `product/needs/*.yaml` and
 `docs/issues/*.md`.
 
+The first page is `prodc-board`, "Needs board": one row per need (need, text, who, state, proofs,
+open issues, last source date), in a group per release with "12 of 20 delivered" on top and a total
+at the top of the page. `prodc-by-state`, "Needs by state", has the same rows with the needs that
+are not delivered first. They are markdown tables, not `table` blocks, because a `table` block cannot
+hold a link to the page of a need. The board's search finds a row by its words.
+
 Each need is a page named `prodc-need-<id>`, for example `prodc-need-dk-27`. It shows the text, each
 source (who, date, quote, locator), the proofs, the releases that list it and the issues that name it
 in `needs:`. A file that does not parse is listed on the page `prodc-problems`.

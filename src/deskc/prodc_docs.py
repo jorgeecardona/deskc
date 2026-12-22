@@ -71,6 +71,7 @@ class Need:
     sources: tuple[Source, ...] = ()
     proofs: tuple[str, ...] = ()
     file: str = ""
+    release: str = ""  # a ``milestone:`` or ``release:`` written on the need, if any
 
 
 @dataclass(frozen=True)
@@ -268,6 +269,7 @@ def _need(raw: object, top_who: str, file: str) -> Need | None:
         sources=tuple(_source(s) for s in _list(row.get("sources"))),
         proofs=tuple(p for p in (_text(x) for x in _list(row.get("proofs"))) if p),
         file=file,
+        release=_text(row.get("milestone")) or _text(row.get("release")),
     )
 
 
@@ -513,15 +515,6 @@ class Slugs:
     releases: dict[str, str]
 
 
-def _need_link(ident: str, model: Model, slugs: Slugs) -> str:
-    """A link to the page of a need, with its title. Plain text if the files have no such need."""
-    found = next((n for n in model.needs if n.id == ident), None)
-    if found is None or ident not in slugs.needs:
-        return f"{esc(ident)} (no such need in the files)"
-    label = esc(found.id + (f": {_title(found.text)}" if found.text else ""))
-    return f"[{label}]({slugs.needs[ident]}.md)"
-
-
 def _release_link(release: Release, slugs: Slugs) -> str:
     return f"[{esc(release.id)}]({slugs.releases[release.id]}.md)"
 
@@ -529,7 +522,7 @@ def _release_link(release: Release, slugs: Slugs) -> str:
 def need_page(need: Need, model: Model, state: State, slugs: Slugs) -> str:
     """The markdown of one need's page."""
     head = esc(need.id) + (f": {esc(_title(need.text))}" if need.text else "")
-    lines = [f"# {head}", "", NOTE, ""]
+    lines = [f"# {head}", "", f"[Needs board]({BOARD}.md)", "", NOTE, ""]
     lines += [_state_line(need.id, state), ""]
     lines += [f"> {esc(need.text)}" if need.text else "This need has no text.", ""]
     if need.who:
@@ -558,13 +551,181 @@ def need_page(need: Need, model: Model, state: State, slugs: Slugs) -> str:
     return "\n".join(lines)
 
 
+BOARD = "prodc-board"
+BY_STATE = "prodc-by-state"
+NO_RELEASE = "No release"
+ORDER = ("BROKEN", "HOLE", "PENDING", "UNRESOLVED", "DELIVERED")  # not delivered first
+DONE = ("done", "closed", "wontfix")  # statuses of an issue that is not open
+WHO_CHARS = 12
+TEXT_CHARS = 58
+COLUMNS = ("Need", "Text", "Who", "State", "Release", "Proofs", "Open issues", "Last source")
+RIGHT = ("Proofs", "Open issues")  # numbers are aligned right
+FRONT = (
+    "---\nwidth: full\ntitle: {title}\n---\n\n"  # title is JSON: valid YAML, no markdown escapes
+)
+
+
+def _cut(text: str, size: int) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= size else flat[: size - 1].rstrip() + "..."
+
+
+def _first_line(text: str) -> str:
+    return next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+
+
+def _need_release(need: Need, model: Model) -> str:
+    """The first release that lists the need, else the one written on the need, else ``""``."""
+    listed = next((r.id for r in model.releases if need.id in r.needs), "")
+    return listed or need.release
+
+
+def _short_state(need: str, state: State) -> str:
+    if not state.available:
+        return "loading" if state.unavailable == LOADING else "unavailable"
+    row = state.needs.get(need)
+    return esc(row.state) if row and row.state else "not listed"
+
+
+def _proofs(need: Need) -> str:
+    kinds: dict[str, int] = {}
+    for proof in need.proofs:
+        kind = proof.split(":", 1)[0].strip() if ":" in proof else "other"
+        kinds[kind] = kinds.get(kind, 0) + 1
+    shown = esc(", ".join(f"{n} {k}" for k, n in kinds.items())) or "0"
+    return shown.replace(" ", "\u00a0").replace(",\u00a0", ", ")  # a number stays with its kind
+
+
+def _open_issues(need: Need, model: Model) -> int:
+    return sum(1 for i in model.issues if need.id in i.needs and i.status.lower() not in DONE)
+
+
+def _row(need: Need, model: Model, state: State, slugs: Slugs, columns: list[str]) -> str:
+    released = _need_release(need, model)
+    link = (
+        f"[{esc(released)}]({slugs.releases[released]}.md)"
+        if released in slugs.releases
+        else esc(released) or "-"
+    )
+    last = max((s.date for s in need.sources if s.date), default="")
+    cells = {
+        "Need": f"[{esc(need.id)}]({slugs.needs[need.id]}.md)",
+        "Text": esc(_cut(_first_line(need.text), TEXT_CHARS)),
+        "Who": esc(_cut(need.who, WHO_CHARS)),
+        "State": _short_state(need.id, state),
+        "Release": link,
+        "Proofs": _proofs(need),
+        "Open issues": str(_open_issues(need, model)),
+        "Last source": esc(last).replace("-", "\u2011"),  # a non-breaking hyphen: one line
+    }
+    return "| " + " | ".join(cells[c] for c in columns) + " |"
+
+
+def need_table(
+    needs: list[Need], model: Model, state: State, slugs: Slugs, skip: tuple[str, ...] = ()
+) -> list[str]:
+    """The rows of ``needs`` as a markdown table: one line per need, without the ``skip`` columns."""
+    columns = [c for c in COLUMNS if c not in skip]
+    head = "| " + " | ".join(columns) + " |"
+    rule = "| " + " | ".join("---:" if c in RIGHT else "---" for c in columns) + " |"
+    return [head, rule, *(_row(n, model, state, slugs, columns) for n in needs)]
+
+
+def _tally(needs: list[Need], state: State) -> str:
+    """``12 of 20 delivered``, or the number of needs when there is no state."""
+    if not state.available:
+        return f"{len(needs)} needs, {_short_state('', state)} state"
+    done = sum(1 for n in needs if (state.needs.get(n.id) or NeedState()).state == "DELIVERED")
+    return f"{done} of {len(needs)} delivered"
+
+
+def _counts(needs: list[Need], state: State) -> str:
+    """The needs by state, in the order of ``ORDER``: ``2 BROKEN, 5 HOLE``."""
+    if not state.available:
+        return _short_state("", state)
+    found: dict[str, int] = {}
+    for n in needs:
+        row = state.needs.get(n.id)
+        name = row.state if row and row.state else "NOT LISTED"
+        found[name] = found.get(name, 0) + 1
+    names = [*(o for o in ORDER if o in found), *sorted(k for k in found if k not in ORDER)]
+    return ", ".join(f"{found[k]} {esc(k)}" for k in names)
+
+
+def _groups_by_release(model: Model) -> list[tuple[str, list[Need]]]:
+    found: dict[str, list[Need]] = {}
+    for need in model.needs:
+        found.setdefault(_need_release(need, model) or NO_RELEASE, []).append(need)
+    names = [r.id for r in model.releases if r.id in found]
+    names += sorted(k for k in found if k not in names and k != NO_RELEASE)
+    names += [NO_RELEASE] if NO_RELEASE in found else []
+    return [(k, found[k]) for k in names]
+
+
+def _groups_by_state(model: Model, state: State) -> list[tuple[str, list[Need]]]:
+    found: dict[str, list[Need]] = {}
+    for need in model.needs:
+        row = state.needs.get(need.id) if state.available else None
+        found.setdefault(row.state if row and row.state else "", []).append(need)
+    names = [o for o in ORDER if o in found]
+    names += sorted(k for k in found if k not in ORDER and k)
+    names += [""] if "" in found else []
+    return [(k, found[k]) for k in names]
+
+
+def _same_who(needs: list[Need]) -> tuple[str, ...]:
+    """``("Who",)`` when every need has the same who: the column would repeat one text."""
+    return ("Who",) if len({n.who for n in needs}) == 1 else ()
+
+
+def _view(title: str, model: Model, state: State, slugs: Slugs, by: str) -> str:
+    """A page of all the needs in groups. ``by`` is ``release`` or ``state``."""
+    lines = [FRONT.format(title=json.dumps(title)) + f"# {title}", ""]
+    everything = list(model.needs)
+    summary = f"Total: {len(everything)} needs. {_tally(everything, state)}."
+    summary += (
+        f" By state: {_counts(everything, state)}."
+        if state.available
+        else f" State: {state.unavailable}."
+    )
+    lines += [summary, ""]
+    skip = (*(("Release",) if by == "release" else ()), *_same_who(everything))
+    if everything and "Who" in skip:
+        lines += [f"Who: {esc(everything[0].who) or 'not written'}", ""]
+    lines += [f"[Needs board]({BOARD}.md) | [Needs by state]({BY_STATE}.md)", ""]
+    groups = _groups_by_release(model) if by == "release" else _groups_by_state(model, state)
+    for name, needs in groups:
+        if by == "release":
+            name_link = esc(name)
+            if name in slugs.releases:
+                name_link = f"[{esc(name)}]({slugs.releases[name]}.md)"
+            lines += [f"## {name_link}: {_tally(needs, state)}", ""]
+        else:
+            label = esc(name) if name else "State unknown"
+            lines += [f"## {label}: {len(needs)} needs", ""]
+        lines += [*need_table(needs, model, state, slugs, skip), ""]
+    if not groups:
+        lines += ["No needs in the files.", ""]
+    return "\n".join([*lines, NOTE, ""])
+
+
+def board_page(model: Model, state: State, slugs: Slugs) -> str:
+    """The "Needs board": every need as one row, in groups by release."""
+    return _view("Needs board", model, state, slugs, "release")
+
+
+def by_state_page(model: Model, state: State, slugs: Slugs) -> str:
+    """The page "Needs by state": the same rows, the ones not delivered first."""
+    return _view("Needs by state", model, state, slugs, "state")
+
+
 def _shipped(release: Release) -> str:
     if release.shipped is None:
         return "Shipped: not recorded in the files."
     return "Shipped: yes (plan.yaml)." if release.shipped else "Shipped: no (plan.yaml)."
 
 
-def _counts(release: Release, state: State) -> str:
+def _release_counts(release: Release, state: State) -> str:
     if not state.available:
         return f"Delivered: {state.unavailable}."
     row = state.releases.get(release.id)
@@ -575,16 +736,20 @@ def _counts(release: Release, state: State) -> str:
 
 
 def release_page(release: Release, model: Model, state: State, slugs: Slugs) -> str:
-    """The markdown of one release's page: its needs with their state."""
+    """The markdown of one release's page: its needs in the same table as the board."""
     head = esc(release.id) + (f": {esc(_title(release.text))}" if release.text else "")
-    lines = [f"# Release {head}", "", NOTE, "", _shipped(release), "", _counts(release, state), ""]
+    plain = f"Release {release.id}" + (f": {_title(release.text)}" if release.text else "")
+    lines = [FRONT.format(title=json.dumps(plain)) + f"# Release {head}", ""]
+    lines += [f"[Needs board]({BOARD}.md)", "", NOTE, ""]
+    lines += [_shipped(release), "", _release_counts(release, state), ""]
     if release.text:
         lines += [f"> {esc(release.text)}", ""]
     lines += ["## Needs", ""]
-    for ident in release.needs:
-        row = state.needs.get(ident) if state.available else None
-        shown = f": {esc(row.state)}" if row and row.state else ""
-        lines.append(f"- {_need_link(ident, model, slugs)}{shown}")
+    by_id = {n.id: n for n in model.needs}
+    found = [by_id[i] for i in release.needs if i in by_id]
+    if found:
+        lines += [*need_table(found, model, state, slugs, ("Release", *_same_who(found))), ""]
+    lines += [f"- {esc(i)} (no such need in the files)" for i in release.needs if i not in by_id]
     if not release.needs:
         lines.append("This release lists no needs.")
     lines += ["", f"File: {code(release.file)}", ""]
@@ -600,7 +765,7 @@ def problems_page(problems: tuple[str, ...]) -> str:
 
 def pages(model: Model, state: State) -> dict[str, str]:
     """Every page by name: a page per need and per release, ``prodc-problems`` if any."""
-    taken: set[str] = {"prodc-problems"}
+    taken: set[str] = {"prodc-problems", BOARD, BY_STATE}
     needs: dict[str, str] = {}
     releases: dict[str, str] = {}
     for need in model.needs:
@@ -610,7 +775,8 @@ def pages(model: Model, state: State) -> dict[str, str]:
         releases[release.id] = slug("prodc-release", release.id, taken)
         taken.add(releases[release.id])
     slugs = Slugs(needs, releases)
-    out = {needs[n.id]: need_page(n, model, state, slugs) for n in model.needs}
+    out = {BOARD: board_page(model, state, slugs), BY_STATE: by_state_page(model, state, slugs)}
+    out |= {needs[n.id]: need_page(n, model, state, slugs) for n in model.needs}
     out |= {releases[r.id]: release_page(r, model, state, slugs) for r in model.releases}
     if model.problems:
         out["prodc-problems"] = problems_page(model.problems)

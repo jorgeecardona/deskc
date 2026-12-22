@@ -242,7 +242,7 @@ def test_prodc_toml_lists_the_files(tmp_path: Path, no_prodc: None) -> None:
     (p.root / "other").mkdir()
     (p.root / "other" / "n.yaml").write_text("needs:\n  - id: Z-1\n")
     (p.root / "prodc.toml").write_text('[prodc]\nfiles = ["other/*.yaml"]\n')
-    assert set(p.outside()) == {"prodc-need-z-1"}
+    assert set(p.outside()) - {"prodc-board", "prodc-by-state"} == {"prodc-need-z-1"}
 
 
 def test_state_comes_from_prodc_as_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -339,9 +339,10 @@ def test_a_change_of_the_files_asks_prodc_again(
 def test_a_release_is_a_page_with_its_needs_and_links(tmp_path: Path, no_prodc: None) -> None:
     p = project(tmp_path)
     text = page(p, "prodc-release-0-2")
-    assert text.startswith("# Release 0\\.2: The second release.")
+    assert "# Release 0\\.2: The second release." in text
+    assert 'title: "Release 0.2: The second release."' in text
     assert "Shipped: yes (plan.yaml)." in text
-    assert "- [DK-1: The person sees the change.](prodc-need-dk-1.md)" in text
+    assert "| [DK-1](prodc-need-dk-1.md) | The person sees the change. |" in text
     assert "Delivered: state unavailable (prodc not found)." in text
     assert "[0\\.2](prodc-release-0-2.md)" in page(p, "prodc-need-dk-1")
 
@@ -356,7 +357,8 @@ def test_a_release_shows_its_counts_and_the_state_of_each_need(
     fake_prodc(tmp_path, monkeypatch, f"print(json.dumps({answer!r}))")
     p = project(tmp_path)
     text = page_with(p, "prodc-release-0-2", "Delivered: 1 of 3 needs. Coverage: 0\\.33.")
-    assert "(prodc-need-dk-1.md): DELIVERED" in text
+    assert "| [DK-1](prodc-need-dk-1.md) | The person sees the change. |" in text
+    assert "| DELIVERED |" in text
 
 
 def test_a_release_with_an_unknown_need_or_no_flag(tmp_path: Path, no_prodc: None) -> None:
@@ -367,3 +369,83 @@ def test_a_release_with_an_unknown_need_or_no_flag(tmp_path: Path, no_prodc: Non
     assert "This release lists no needs." in "".join(
         o.path.read_text() for o in p.outside().values() if "release" in o.id
     )
+
+
+BOARD_NEEDS = """\
+who: a person with a very long description of who they are
+needs:
+  - id: A-1
+    text: "First line of A-1.\\nSecond line."
+    sources: [{date: 2026-01-02}, {date: 2026-03-04}]
+    proofs: ["test:a::b", "test:a::c", "file:x.md"]
+  - id: A-2
+    text: Needs a pipe | here
+    milestone: M1
+  - id: A-3
+    text: Third
+releases:
+  - id: R1
+    needs: [A-1]
+"""
+
+
+def test_the_board_is_the_first_page_with_a_row_per_need(tmp_path: Path, no_prodc: None) -> None:
+    p = project(tmp_path, BOARD_NEEDS)
+    assert list(p.outside())[:2] == ["prodc-board", "prodc-by-state"]
+    text = page(p, "prodc-board")
+    assert 'title: "Needs board"' in text and "width: full" in text
+    assert "Total: 3 needs. 3 needs, unavailable state." in text
+    assert "## [R1](prodc-release-r1.md): 1 needs, unavailable state" in text
+    assert "## M1:" in text and "## No release:" in text
+    row = next(ln for ln in text.splitlines() if ln.startswith("| [A-1]"))
+    assert row.startswith("| [A-1](prodc-need-a-1.md) | First line of A-1. | unavailable |")
+    assert "Who: a person with a very long description of who they are" in text
+    assert "| Who |" not in text and "| Release |" not in text  # the group says it
+    assert "| 2\u00a0test, 1\u00a0file | 0 | 2026\u201103\u201104 |" in row
+    assert "Needs a pipe \\| here" in text
+    assert text.index("## [R1]") < text.index("## M1") < text.index("## No release")
+
+
+def test_the_board_counts_states_and_open_issues(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "needs": [
+            {"id": "A-1", "state": "delivered"},
+            {"id": "A-2", "state": "broken"},
+            {"id": "A-3", "state": "hole"},
+        ]
+    }
+    fake_prodc(tmp_path, monkeypatch, f"print(json.dumps({answer!r}))")
+    p = project(tmp_path, BOARD_NEEDS)
+    (p.root / "docs" / "issues" / "02-01-2026-more.md").write_text(
+        "---\ntitle: t\nstatus: done\nneeds: [A-1]\n---\n"
+    )
+    (p.root / "docs" / "issues" / "03-01-2026-more.md").write_text(
+        "---\ntitle: t\nstatus: open\nneeds: [A-1, A-3]\n---\n"
+    )
+    text = page_with(p, "prodc-board", "By state: 1 BROKEN, 1 HOLE, 1 DELIVERED.")
+    assert "Total: 3 needs. 1 of 3 delivered." in text
+    assert "## [R1](prodc-release-r1.md): 1 of 1 delivered" in text
+    row = next(ln for ln in text.splitlines() if ln.startswith("| [A-1]"))
+    assert "| DELIVERED | 2\u00a0test, 1\u00a0file | 1 |" in row
+    states = page(p, "prodc-by-state")
+    assert states.index("## BROKEN") < states.index("## HOLE") < states.index("## DELIVERED")
+    assert "## HOLE: 1 needs" in states
+
+
+def test_the_board_while_loading_and_without_needs(tmp_path: Path, no_prodc: None) -> None:
+    p = project(tmp_path, "needs: []\n")
+    assert "No needs in the files." in page(p, "prodc-board")
+    assert "Total: 0 needs." in page(p, "prodc-board")
+
+
+def test_a_need_page_links_back_to_the_board(tmp_path: Path, no_prodc: None) -> None:
+    assert "[Needs board](prodc-board.md)" in page(project(tmp_path), "prodc-need-dk-1")
+
+
+def test_the_who_column_shows_when_the_needs_differ(tmp_path: Path, no_prodc: None) -> None:
+    needs = "needs:\n  - {id: A, text: x, who: ana}\n  - {id: B, text: y, who: Bo}\n"
+    p = project(tmp_path, needs)
+    assert "| Need | Text | Who | State |" in page(p, "prodc-board")
+    assert "| Need | Text | Who | State | Release |" in page(p, "prodc-by-state")

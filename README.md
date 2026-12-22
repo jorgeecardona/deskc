@@ -970,7 +970,8 @@ bridge, and they need the catalog to be running.
 - Live updates: a changed file reaches every open page in under half a second.
 - A name chip at the top right for you (`Guest-xxx`) and for each other person who has the same
   project on screen.
-- A sandboxed frame for each page.
+- A sandboxed frame for each page. A script in a page cannot send data out of the browser or move
+  its own frame to another address.
 - Writes are atomic and names are checked, so an agent cannot write outside `product/`.
 
 ## Limits

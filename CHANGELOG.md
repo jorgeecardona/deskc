@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- The security issue on data sent out of a page is closed: every channel measured (16) is blocked, and the issue lists them with the test of each.
 - A document or option page can no longer open a WebRTC connection (it sent UDP packets to any address). A test also checks that resource hints (preconnect, dns-prefetch, prefetch, prerender) open no connection.
 - A document or option page can no longer move its own frame to another address (`location = url`, a link click, a meta refresh): the hub serves the page inside a wrapper frame that only allows that one page.
 - The `prodc` space has a "Status" page: needs by state with a share, then the needs not delivered first, then the delivered ones, each linked.

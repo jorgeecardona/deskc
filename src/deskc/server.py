@@ -78,6 +78,7 @@ from deskc.store import (
     render_page,
 )
 from deskc.tables import TABLE_RUNNER, has_table
+from deskc.wrapper import is_inner_request, wrapper_page
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -1206,6 +1207,8 @@ class Handler(BaseHTTPRequestHandler):
 
         ``paper`` is set when a browser makes the PDF file: the page prints at once, on that paper.
         """
+        if self._wrap(path, printing=printing, exporting=paper is not None):
+            return
         if path.startswith("/docs/assets/"):
             self._send_asset(project, path.removeprefix("/docs/assets/"))
         elif path.startswith("/files/"):
@@ -1226,6 +1229,20 @@ class Handler(BaseHTTPRequestHandler):
             self._send_pdf(project, path.removeprefix("/docs/").removesuffix(".pdf"), token)
         else:
             self._not_found()
+
+    def _wrap(self, path: str, *, printing: bool, exporting: bool) -> bool:
+        """Serve the wrapper instead of a page of an agent, when the browser asks for the page."""
+        is_page = path.endswith(".html") and path.startswith(("/docs/", "/files/"))
+        query = urlsplit(self.path).query
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if not is_page or exporting or is_inner_request(dest, query):
+            return False
+        wrapped = wrapper_page(self.headers.get("Host"), self.path, printing=printing)
+        if wrapped is None:
+            self._not_found()
+        else:
+            self.send_body(200, wrapped[0].encode(), "text/html; charset=utf-8", wrapped[1])
+        return True
 
     def _document_page(  # noqa: PLR0913 (the page and how it is shown)
         self,

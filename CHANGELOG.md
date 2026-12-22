@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A document or option page can no longer move its own frame to another address (`location = url`, a link click, a meta refresh): the hub serves the page inside a wrapper frame that only allows that one page.
 - The `prodc` space has a "Status" page: needs by state with a share, then the needs not delivered first, then the delivered ones, each linked.
 - The `prodc` space has an "Issue board" (a table per status from the issue front matter, needs as links) and a "Plan" page (releases in order, shipped, delivered, and the current one from `prodc plan --json`). `milestones:` is read as well as `releases:`, and `shipped:` may be a date.
 - The `prodc` space opens with a "Needs board": one row per need (state, proofs, open issues, last source) grouped by release with "12 of 20 delivered" on top, and a "Needs by state" page with the needs that are not delivered first. Release pages list their needs in the same table, and each need page links back to the board.

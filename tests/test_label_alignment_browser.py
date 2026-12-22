@@ -74,7 +74,7 @@ def tab() -> Iterator[Any]:
 
 def open_block(tab: Any, url: str) -> Any:
     tab.goto(f"{url}#doc/tickets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").click()  # the keys go to the block
     return frame
 

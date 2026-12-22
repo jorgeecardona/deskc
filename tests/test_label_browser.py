@@ -63,7 +63,7 @@ def tab() -> Iterator[Any]:
 def test_number_keys_save_at_once_and_z_undoes(site: tuple[str, Path], tab: Any) -> None:
     url, out = site
     tab.goto(f"{url}#doc/tweets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").wait_for()
     assert "item number 1" in frame.locator(".dl-item").inner_text()
     assert "Label the feeling" in frame.locator(".dl-guide").inner_text()
@@ -80,7 +80,9 @@ def test_number_keys_save_at_once_and_z_undoes(site: tuple[str, Path], tab: Any)
     tab.wait_for_timeout(300)
     assert list(current(out)) == ["t1"]
     tab.reload()  # resume at the first item with no answer
-    tab.frame_locator("iframe").first.get_by_text("item number 2").wait_for()
+    tab.frame_locator("iframe").first.frame_locator("iframe").first.get_by_text(
+        "item number 2"
+    ).wait_for()
 
 
 def test_a_key_with_the_focus_on_the_board_goes_to_the_block(
@@ -88,7 +90,7 @@ def test_a_key_with_the_focus_on_the_board_goes_to_the_block(
 ) -> None:
     url, out = site
     tab.goto(f"{url}#doc/tweets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").wait_for()
     tab.evaluate("document.activeElement?.blur(); document.body.focus()")
     tab.keyboard.press("2")
@@ -100,7 +102,7 @@ def test_a_key_with_the_focus_on_the_board_goes_to_the_block(
 def test_s_skips_and_the_bar_and_the_stop_button_work(site: tuple[str, Path], tab: Any) -> None:
     url, out = site
     tab.goto(f"{url}#doc/tweets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").click()
     tab.keyboard.press("s")
     frame.get_by_text("item number 2").wait_for()
@@ -123,7 +125,7 @@ def test_s_skips_and_the_bar_and_the_stop_button_work(site: tuple[str, Path], ta
 def test_ms_counts_from_when_the_item_was_shown(site: tuple[str, Path], tab: Any) -> None:
     url, out = site
     tab.goto(f"{url}#doc/tweets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").click()
     tab.keyboard.press("1")
     frame.get_by_text("item number 2").wait_for()
@@ -139,7 +141,7 @@ def test_ms_counts_from_when_the_item_was_shown(site: tuple[str, Path], tab: Any
 def test_a_hidden_tab_pauses_the_clock(site: tuple[str, Path], tab: Any) -> None:
     url, out = site
     tab.goto(f"{url}#doc/tweets")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-item").click()
     tab.keyboard.press("1")
     frame.get_by_text("item number 2").wait_for()

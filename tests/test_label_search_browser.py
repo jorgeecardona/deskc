@@ -94,7 +94,7 @@ def test_search_ranks_and_keys_save_how_the_label_was_found(
 ) -> None:
     url, out = site
     tab.goto(f"{url}#doc/shop")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     box = frame.locator(".dl-search")
     box.wait_for()
     assert frame.locator(".dl-buttons").count() == 0
@@ -136,7 +136,7 @@ def test_search_is_fast_and_the_page_loads_fast(site: tuple[str, Path], tab: Any
     url, _ = site
     start = time.perf_counter()
     tab.goto(f"{url}#doc/shop")
-    frame = tab.frame_locator("iframe").first
+    frame = tab.frame_locator("iframe").first.frame_locator("iframe").first
     frame.locator(".dl-search").wait_for()
     load = time.perf_counter() - start
     slowest = frame.locator("body").evaluate(

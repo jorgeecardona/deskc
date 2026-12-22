@@ -50,6 +50,17 @@ CHANNELS = {
     ),
     "open": "try { window.open(L + '/open'); } catch (e) {}",
     "location": "setTimeout(() => { location = L + '/location'; });",
+    "location-replace": "setTimeout(() => location.replace(L + '/location-replace'));",
+    "anchor-click": (
+        "setTimeout(() => { const a = document.createElement('a'); a.href = L + '/anchor-click';"
+        " document.body.append(a); a.click(); });"
+    ),
+    "meta-refresh": (
+        "const m = document.createElement('meta'); m.httpEquiv = 'refresh';"
+        " m.content = '0;url=' + L + '/meta-refresh'; document.head.append(m);"
+    ),
+    "open-self": "setTimeout(() => { try { window.open(L + '/open-self', '_self'); } catch (e) {} });",
+    "navigation-api": "setTimeout(() => { try { navigation.navigate(L + '/navigation-api'); } catch (e) {} });",
     "prefetch": (
         "const p = document.createElement('link'); p.rel = 'prefetch'; p.href = L + '/prefetch';"
         " document.head.append(p);"
@@ -123,7 +134,7 @@ def test_the_listener_hears_a_request(listener: ThreadingHTTPServer) -> None:
 # A header cannot stop a frame from moving itself to another address (CSP has no rule for it), and
 # the board must let an option frame an app on any local port. The sandbox keeps the frame from
 # touching the board. The issue lists this as what is left.
-OPEN_CHANNELS = {"location"}
+OPEN_CHANNELS: set[str] = set()
 
 
 @pytest.mark.parametrize(

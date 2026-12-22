@@ -81,18 +81,19 @@ def test_folds_open_on_click_search_and_print(address: str) -> None:
             pytest.skip(str(error))
         tab = browser.new_page(viewport={"width": 1280, "height": 900})
         tab.goto(address)
-        explanation = tab.locator("details.deskc-expl").first
+        page = tab.wait_for_selector("iframe").content_frame()  # the wrapper holds the page
+        explanation = page.locator("details.deskc-expl").first
         text = explanation.locator(".deskc-lead")
         clamped = text.bounding_box()["height"]
         explanation.locator("b").click()
         assert text.bounding_box()["height"] > clamped * 2
         explanation.locator("b").click()
 
-        second = tab.locator("details.deskc-expl").nth(1)
+        second = page.locator("details.deskc-expl").nth(1)
         formula = second.locator(".deskc-lead .katex-html").first
         wide = second.locator(".math.block")
         for state in ("closed", "open"):
-            tab.wait_for_function("document.querySelector('.math .katex')")
+            page.wait_for_function("document.querySelector('.math .katex')")
             # One line: every piece of the formula overlaps the middle of its box.
             assert formula.evaluate(
                 """f => { const all = f.getBoundingClientRect(), y = all.y + all.height / 2;
@@ -106,20 +107,23 @@ def test_folds_open_on_click_search_and_print(address: str) -> None:
         box = wide.bounding_box()
         assert box["x"] + box["width"] <= card["x"] + card["width"]
         assert wide.evaluate("e => e.scrollWidth > e.clientWidth")
-        heading = tab.locator("[data-deskc=contents] button").nth(1)
+        heading = page.locator("[data-deskc=contents] button").nth(1)
         assert heading.locator(".katex").count() == 1
 
-        assert not tab.locator("details.deskc-more a").first.is_visible()
-        tab.locator("details.deskc-more summary").click()
-        assert tab.locator("details.deskc-more a").first.is_visible()
+        assert not page.locator("details.deskc-more a").first.is_visible()
+        page.locator("details.deskc-more summary").click()
+        assert page.locator("details.deskc-more a").first.is_visible()
 
-        contents = tab.locator("[data-deskc=contents] button").first
+        contents = page.locator("[data-deskc=contents] button").first
         assert contents.inner_text().replace("\u200b", "") == "the_theorem"
 
-        tab.evaluate("postMessage({ deskc: 'find', words: ['zanzibar'] }, '*')")
-        tab.wait_for_function("document.querySelector('details.deskc-expl').open")
+        tab.evaluate(  # from the wrapper, the parent of the page, as the board does
+            "document.querySelector('iframe').contentWindow"
+            ".postMessage({ deskc: 'find', words: ['zanzibar'] }, '*')"
+        )
+        page.wait_for_function("document.querySelector('details.deskc-expl').open")
 
-        assert not tab.locator("details.deskc-proof").evaluate("d => d.open")
+        assert not page.locator("details.deskc-proof").evaluate("d => d.open")
         tab.goto(address + "?print=1&export=1&paper=A4")
         assert tab.locator("details.deskc-fold:not([open])").count() == 0
         browser.close()

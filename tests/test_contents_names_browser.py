@@ -46,7 +46,7 @@ def test_the_contents_list_shortens_and_wraps(board: str) -> None:
         tab.goto(f"{board}#doc/one")
         selector = "iframe:not(.check)[src*='/docs/one.html']"
         tab.wait_for_selector(selector, state="attached")
-        page = tab.query_selector(selector).content_frame()
+        page = tab.query_selector(selector).content_frame().child_frames[0]
         buttons = page.locator("[data-deskc=contents] button")
         buttons.first.wait_for()
         assert buttons.first.inner_text().replace("\u200b", "") == "fpv"

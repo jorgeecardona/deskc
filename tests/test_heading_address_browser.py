@@ -41,7 +41,7 @@ def frame_of(tab: Any, slug: str) -> Any:
     """The frame of the document on show (not the hidden one that only checks it)."""
     selector = f"iframe:not(.check)[src*='/docs/{slug}.html']"
     tab.wait_for_selector(selector, state="attached")
-    page = tab.query_selector(selector).content_frame()
+    page = tab.query_selector(selector).content_frame().child_frames[0]
     page.wait_for_selector("h1")
     return page
 

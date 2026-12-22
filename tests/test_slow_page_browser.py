@@ -46,7 +46,13 @@ def tab() -> Iterator[Any]:
 
 def test_a_slow_page_says_loading_then_shows(site: str, tab: Any) -> None:
     held: list[Any] = []
-    tab.route("**/docs/one.html*", held.append)
+
+    def hold_the_first(route: Any) -> None:
+        held.append(route)
+        if len(held) > 1:  # the page inside the wrapper
+            route.continue_()
+
+    tab.route("**/docs/one.html*", hold_the_first)
     tab.goto(f"{site}#doc/one")
     tab.wait_for_function("document.getElementById('ov-status')?.hidden === false")
     assert "Loading" in tab.inner_text("#ov-status")

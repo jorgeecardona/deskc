@@ -52,8 +52,9 @@ def test_a_lean_block_has_coloured_spans(board: tuple[int, str]) -> None:
             pytest.skip(str(error))
         tab = browser.new_page()  # the resolver rule above: no DNS is needed for the project name
         tab.goto(f"http://{host}/docs/proof.html")
-        tab.wait_for_selector("pre code.hljs")
-        first, second = tab.locator("pre code.hljs").all()
+        page = tab.wait_for_selector("iframe").content_frame()  # the wrapper holds the page
+        page.wait_for_selector("pre code.hljs")
+        first, second = page.locator("pre code.hljs").all()
         classes = set(first.evaluate("e => [...e.querySelectorAll('span')].map(s => s.className)"))
         assert {
             "hljs-keyword",

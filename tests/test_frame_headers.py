@@ -2,6 +2,7 @@
 
 from deskc.pdf import PDFJS_URL
 from deskc.server import PRINTING, SANDBOXED, frame_headers
+from deskc.wrapper import is_inner_request, wrapper_page
 
 
 def rules(header: str) -> dict[str, str]:
@@ -47,3 +48,34 @@ def test_only_a_page_with_a_pdf_may_read_from_the_hub() -> None:
     )
     assert plain["connect-src"] == "'none'"
     assert pdf["connect-src"] == "'self'"
+
+
+def test_the_wrapper_lets_its_frame_load_only_the_page_it_holds() -> None:
+    wrapped = wrapper_page("repo.localhost:8765", "/docs/one.html?style=a")
+    assert wrapped is not None
+    page, headers = wrapped
+    found = rules(headers["Content-Security-Policy"])
+    assert found["frame-src"] == "http://repo.localhost:8765/docs/one.html"
+    assert headers["Content-Security-Policy"].startswith("sandbox allow-scripts;")
+    assert 'src="/docs/one.html?style=a&amp;inner=1"' in page
+
+
+def test_the_wrapper_refuses_a_host_that_could_add_a_directive() -> None:
+    assert wrapper_page("x; frame-src *", "/docs/one.html") is None
+    assert wrapper_page(None, "/docs/one.html") is None
+
+
+def test_the_path_of_the_wrapper_cannot_add_a_directive() -> None:
+    wrapped = wrapper_page("h:1", "/docs/a;frame-src *.html")
+    assert wrapped is not None
+    assert (
+        rules(wrapped[1]["Content-Security-Policy"])["frame-src"]
+        == "http://h:1/docs/a%3Bframe-src%20%2A.html"
+    )
+
+
+def test_only_a_frame_with_the_marker_gets_the_page() -> None:
+    assert is_inner_request("iframe", "style=a&inner=1")
+    assert not is_inner_request("iframe", "style=a")
+    assert not is_inner_request("document", "inner=1")
+    assert is_inner_request(None, "")  # a script, not a browser

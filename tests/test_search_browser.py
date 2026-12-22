@@ -70,7 +70,7 @@ def test_a_hit_opens_the_document_at_its_heading(tmp_path: Path, board: str) -> 
         row.click()
         selector = "iframe:not(.check)[src*='/docs/long.html']"
         tab.wait_for_selector(selector, state="attached")
-        page = tab.query_selector(selector).content_frame()
+        page = tab.query_selector(selector).content_frame().child_frames[0]
         page.wait_for_function(
             "() => { const h = document.querySelectorAll('h2')[1];"
             " return h && h.getBoundingClientRect().top > -5"

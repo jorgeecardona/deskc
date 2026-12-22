@@ -716,3 +716,17 @@ needs:
         quote: "deskc is very slow now"
         locator: conversation 2026-12-22
     proofs: []
+
+  - id: DK-38
+    text: >
+      The person labels data fast on the board, the way they now choose between design options:
+      one item at a time, pick an answer, move to the next. The tasks are the basic NLP ones:
+      classify text with a taxonomy, write a title, summarize, translate, shorten a document, and
+      mark named entities. The agent can pre-fill an answer and the person accepts or corrects it.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "I would like to have a system where the tool also allow me to do some fast labeling of data that can be classifying text according to some taxonomy it can be answering kind of text generation tasks like title generation, summarization, translation reduction of documents, name entity recognition like the basic tasks associated to NLP"
+        locator: conversation 2026-12-22, after the hub speed fix; he first said "I don't know if this makes sense" and compared it with choosing between three or four design options
+    proofs: []

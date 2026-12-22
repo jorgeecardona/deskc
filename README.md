@@ -683,6 +683,28 @@ Used by: nothing in this project
 - The text is in a serif font unless the reader picks **Editorial**.
 - Search opens a closed part that holds a match. Print and PDF show everything open.
 
+## Needs of prodc
+
+Use this when the repository keeps its product needs with [prodc](https://pypi.org/project/prodc/).
+deskc shows them as read-only pages in a space named `prodc`. There is nothing to set up.
+
+The space appears when the project folder, or a folder above it up to the one with `.git`, has a
+`prodc.toml` or a `product/needs` folder. The files are the ones `prodc.toml` lists under `[prodc]`
+(`needs`, alias `files`, and `issues`). Without `prodc.toml` deskc reads `product/needs/*.yaml` and
+`docs/issues/*.md`.
+
+Each need is a page named `prodc-need-<id>`, for example `prodc-need-dk-27`. It shows the text, each
+source (who, date, quote, locator), the proofs, the releases that list it and the issues that name it
+in `needs:`. A file that does not parse is listed on the page `prodc-problems`.
+
+The pages are kept in the hub's state folder, not in the repository. They are made again when a prodc
+file changes.
+
+deskc shows only what the files hold. It never decides whether a need is delivered. If `prodc` is on
+the `PATH`, deskc runs `prodc status --json` (read-only, 10 second limit, once per change of the
+files) and shows the state as prodc gives it. Without `prodc`, or if it fails, a page says
+`state unavailable (prodc not found)` and still shows the file data.
+
 ## Lint rules
 
 Add a `[lint]` table to `deskc.toml` to make deskc check each markdown document against named

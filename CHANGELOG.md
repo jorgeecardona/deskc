@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A repository with `prodc.toml` or `product/needs` gets a read-only `prodc` space with one page per need (text, sources with who, date and quote, proofs, release, issues, and the state when `prodc` is installed), made from the files and refreshed when they change. `help("prodc")` has the details.
 - A `label` scheme may have more than 9 labels: the page then shows a search box (name, alias, path, small typos, recent labels, Alt+1 to Alt+9) instead of buttons, labels may have `aliases`, `parent`, `description` and `deprecated`, and an answer line adds `query`, `rank` and `source`.
 - A `label` answer's `ms` now counts the time the item was visible: it no longer restarts when the block redraws (the hub's reply, G), and it pauses while the tab is hidden. It is capped at 30 s.
 - In a `label` block, S skips an item (its own answer, not a label), a progress bar and a skipped count show how far you are, G hides the guidelines, and one `labeling` event per sitting (Done for now, 2 quiet minutes, or the last item) reaches `get_feedback`.

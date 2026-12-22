@@ -28,7 +28,7 @@ from typing import Any, cast
 
 import yaml
 
-from deskc import label_block
+from deskc import label_block, prodc_docs
 from deskc.asks import Ask, asks_of, draw_asks
 from deskc.charts import draw_charts
 from deskc.data import MAX_TOTAL, check_data_name, data_files, newest, parse_data
@@ -682,7 +682,17 @@ class Project:
 
     def outside(self) -> dict[str, Outside]:
         """The files of the repository that ``deskc.toml`` shows as documents, by id."""
-        return {o.id: o for o in listing(self.root, self._own_slugs())[1]}
+        found = {o.id: o for o in listing(self.root, self._own_slugs())[1]}
+        taken = {*found, *self._own_slugs()}
+        for o in prodc_docs.sync(self.root, self.prodc_folder):
+            if o.id not in taken:
+                found[o.id] = o
+        return found
+
+    @property
+    def prodc_folder(self) -> Path:
+        """Where the pages made from the prodc files are kept: the hub's state, not the repository."""
+        return prodc_docs.state_folder(state_dir(), self.name, self.root)
 
     def spaces_problem(self) -> str | None:
         """What is wrong in ``deskc.toml``, or None."""
@@ -703,9 +713,14 @@ class Project:
                 "recent": space.recent,
             }
 
+        made: list[dict[str, object]] = []
+        if prodc_docs.sync(self.root, self.prodc_folder):
+            made.append(
+                {"name": prodc_docs.SPACE, "path": "prodc files", "include": [], "recent": False}
+            )
         return {
             "problem": None,
-            "spaces": [row(s) for s in lay.spaces if s not in lay.found],
+            "spaces": [row(s) for s in lay.spaces if s not in lay.found] + made,
             "found": [row(s) for s in lay.found],
             "suggest": list(lay.suggest[:50]),
             "enabled": lay.discover.enabled,
@@ -1523,6 +1538,7 @@ class Project:
         paths += [self.notes_path, self.root / CONFIG_FILE, self.root / "product" / "deskc.yaml"]
         problem, outside = listing(self.root, self._own_slugs())
         paths += [o.path for o in outside]
+        paths += [o.path for o in prodc_docs.sync(self.root, self.prodc_folder)]
         seen: set[tuple[str, int, int, int]] = set()
         for path in paths:
             with contextlib.suppress(OSError):

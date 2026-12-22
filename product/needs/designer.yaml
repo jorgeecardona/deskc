@@ -665,4 +665,9 @@ needs:
         date: '2026-12-22'
         quote: "I want deskc to have a clear place where to put this type of env like variables"
         locator: conversation 2026-12-22, after DK-34 (one path setting for the Anthropic key)
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "like a ~/.deskc/.env or env.toml or similar"
+        locator: conversation 2026-12-22, on where the file lives and its format (pm had proposed ~/.config/deskc/env)
     proofs: []

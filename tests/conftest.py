@@ -1,5 +1,6 @@
 """Shared fixtures."""
 
+import shutil
 import stat
 import subprocess
 import sys
@@ -35,6 +36,8 @@ def no_git_hook_variables(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _core_bare() -> str:
+    if shutil.which("git") is None:
+        return ""
     command = ["git", "config", "--get", "core.bare"]
     done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
     return done.stdout.strip()

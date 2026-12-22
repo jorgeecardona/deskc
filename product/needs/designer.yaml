@@ -462,17 +462,17 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "similar to the tools used to show the work of Alpoge for the riemman hypothesis"
-        locator: conversation 2026-12-21 (the tools quiet-voltron named: nasqret.github.io/riemann-rev and Riemann Proof Atlas)
+        locator: "conversation 2026-12-21 (the tools quiet-voltron named: nasqret.github.io/riemann-rev and Riemann Proof Atlas)"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
         quote: "like a reading site"
-        locator: conversation 2026-12-21, answer to: reading site (statement and Lean side by side) or atlas (search over a map)
+        locator: "conversation 2026-12-21, answer to: reading site (statement and Lean side by side) or atlas (search over a map)"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
         quote: "I have no clue relly, not sure whats best ;)"
-        locator: conversation 2026-12-21, on the lean-proofs options A, B, C; pm picked the lead's recommendation: A first, then B
+        locator: "conversation 2026-12-21, on the lean-proofs options A, B, C; pm picked the lead's recommendation: A first, then B"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
@@ -482,7 +482,7 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "Like Lean cna be ery dry thats why instructor maybe could help"
-        locator: conversation 2026-12-21, on why the Lean page is hard to read: plain-language explanations written by a model (instructor), made by the generator, not by deskc
+        locator: "conversation 2026-12-21, on why the Lean page is hard to read: plain-language explanations written by a model (instructor), made by the generator, not by deskc"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
@@ -512,22 +512,22 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "when I say something between A and C is because I wanted something between A and C. This is mostly just A. I want something that also reads as an article."
-        locator: conversation 2026-12-21, on the 0.1.133 page: too close to A, not enough like a math article
+        locator: "conversation 2026-12-21, on the 0.1.133 page: too close to A, not enough like a math article"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
         quote: "I never say that I need a paper."
-        locator: conversation 2026-12-21, on the lean-article-style options (amsthm, Tufte, journal): they imitate a printed paper, which he did not ask for; he asked for a page that reads in order, as you go through
+        locator: "conversation 2026-12-21, on the lean-article-style options (amsthm, Tufte, journal): they imitate a printed paper, which he did not ask for; he asked for a page that reads in order, as you go through"
       - kind: primary
         who: Jorge
         date: '2026-12-21'
         quote: "I need something that reads like a normal markdown document but with the lean uh explanations."
-        locator: conversation 2026-12-21: a Lean page is a normal deskc markdown document (headings, paragraphs, formulas, code blocks), with the explanations in it; no cards, no paper imitation
+        locator: "conversation 2026-12-21: a Lean page is a normal deskc markdown document (headings, paragraphs, formulas, code blocks), with the explanations in it; no cards, no paper imitation"
       - kind: primary
         who: Jorge
         date: '2026-12-22'
         quote: "mmmmh, nice, but it could be easier to read"
-        locator: conversation 2026-12-22, on the plain Lean page (0.1.139): which part is hard to read is not said yet
+        locator: "conversation 2026-12-22, on the plain Lean page (0.1.139): which part is hard to read is not said yet"
       - kind: secondary
         who: quiet-voltron-731c7 (agent of project math), asked by Jorge
         date: '2026-12-21'
@@ -548,7 +548,7 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "A is probably best"
-        locator: conversation 2026-12-21, option A: a Python PDF reader (pypdf) in the hub
+        locator: "conversation 2026-12-21, option A: a Python PDF reader (pypdf) in the hub"
     proofs: []
 
   - id: DK-29
@@ -620,7 +620,7 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "Sure, let's have it."
-        locator: conversation 2026-12-21, answer to: do you want the Guest chip and the other people's presence marks back (removed in 0.1.132 with the canvas)
+        locator: "conversation 2026-12-21, answer to: do you want the Guest chip and the other people's presence marks back (removed in 0.1.132 with the canvas)"
     proofs:
       - "test:tests/test_presence_browser.py::test_two_people_see_each_other_until_one_leaves"
       - "test:tests/test_server.py::test_a_page_that_says_it_is_here_reaches_the_other_pages"
@@ -635,17 +635,17 @@ needs:
         who: Jorge
         date: '2026-12-21'
         quote: "The idea is that code like this we should be able to translate it into a human readable proof."
-        locator: conversation 2026-12-21, screenshot of Theorem 10, gdat_w (Bessel/EvenKernel21.lean:57): a raw Lean statement with no explanation
+        locator: "conversation 2026-12-21, screenshot of Theorem 10, gdat_w (Bessel/EvenKernel21.lean:57): a raw Lean statement with no explanation"
       - kind: primary
         who: Jorge
         date: '2026-12-22'
         quote: "you can check that yourself, since the lean names are usually strange that get transcribed to the name of the function"
-        locator: conversation 2026-12-22, screenshot of the H1Close explanation: "gN α n is the function ..." keeps the Lean name and Lean application (spaces); the name should become the mathematical symbol of the function
+        locator: "conversation 2026-12-22, screenshot of the H1Close explanation: \"gN α n is the function ...\" keeps the Lean name and Lean application (spaces); the name should become the mathematical symbol of the function"
       - kind: primary
         who: Jorge
         date: '2026-12-22'
         quote: "somethings could have been block math"
-        locator: conversation 2026-12-22, screenshot of H1Close.gN: the definition g_{n+1}(y) = c chi(...) ((y^2+1/(n+1))^{kappa/2} - ...) is a long formula inside a paragraph
+        locator: "conversation 2026-12-22, screenshot of H1Close.gN: the definition g_{n+1}(y) = c chi(...) ((y^2+1/(n+1))^{kappa/2} - ...) is a long formula inside a paragraph"
     proofs: []
 
   - id: DK-34
@@ -684,7 +684,7 @@ needs:
         who: Jorge
         date: '2026-12-22'
         quote: "I would prefer toml files"
-        locator: conversation 2026-12-22: the env-like values live in a TOML file (env.toml), not a KEY=value file
+        locator: "conversation 2026-12-22: the env-like values live in a TOML file (env.toml), not a KEY=value file"
     proofs: []
 
   - id: DK-36
@@ -746,7 +746,7 @@ needs:
         who: Jorge
         date: '2026-12-22'
         quote: "I like that the A is simple but I like to see the graph, like the taxonomy in B and if there are agents involved that would be great in C.  I like all of them I guess. Whatever."
-        locator: conversation 2026-12-22, on the three large-taxonomy options (design large-taxonomy): A search only, B search plus tree, C search plus agent suggestions; he wants all three together
+        locator: "conversation 2026-12-22, on the three large-taxonomy options (design large-taxonomy): A search only, B search plus tree, C search plus agent suggestions; he wants all three together"
     proofs: []
 
   - id: DK-40

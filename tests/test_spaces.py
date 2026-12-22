@@ -215,7 +215,9 @@ def _age(root: Path) -> None:
         os.utime(p, (old, old))
 
 
-def test_scan_is_kept_until_a_file_or_folder_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_scan_is_kept_until_a_file_or_folder_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from deskc import spaces
 
     project = repo(tmp_path, ADR)

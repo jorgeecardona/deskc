@@ -1,12 +1,14 @@
 ---
 title: Oxc instead of Sucrase to compile react blocks
-status: wontfix
+status: done
 area: core
 owner: null
 filed: 2026-12-20
 scope: M
 verify: inspect
 ---
+
+Closed as wontfix: Sucrase is smaller and starts 4 times faster, and Oxc would need a loader rewrite.
 
 Verdict: not yet. Keep Sucrase 3.35.1. This note records the measurements so nobody repeats them.
 

@@ -765,6 +765,11 @@ needs:
         date: '2026-12-22'
         quote: "yes, go with A"
         locator: "conversation 2026-12-22, on the three prodc-documents options (design prodc-documents): A deskc reads the prodc YAML itself and draws the pages; B prodc writes markdown; C live calls to the prodc MCP"
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "That page is very simple, the one you're showing me. I want to see maybe you have to show a bigger board with more needs, so it's useful."
+        locator: "conversation 2026-12-22, on the first prodc page (prodc-need-dk-2, deskc 0.1.160): one need alone is not useful, he wants a board that shows many needs together"
     proofs: []
 
   - id: DK-41

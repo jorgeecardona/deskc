@@ -16,6 +16,7 @@ Run: ``deskc serve``. The hub listens on ``127.0.0.1:8765``. Each project has it
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import html
 import itertools
 import json
@@ -931,22 +932,29 @@ class Handler(BaseHTTPRequestHandler):
         if len(args) > 1 and str(args[1]) >= "400":
             LOG.warning("request failed: %s", " ".join(str(a) for a in args))
 
-    def _send(
+    def send_body(
         self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None
     ) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        for name, value in {"Cache-Control": "no-store", **(headers or {})}.items():
-            self.send_header(name, value)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            if status != HTTPStatus.NOT_MODIFIED:
+                self.send_header("Content-Length", str(len(body)))
+            for name, value in {"Cache-Control": "no-store", **(headers or {})}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # The browser left before the page was sent (a tab closed, a frame replaced).
+            self.close_connection = True
+            LOG.debug("the browser closed the connection before %s was sent", self.path)
 
     def _json(self, status: int, payload: object) -> None:
-        self._send(status, json.dumps(payload).encode(), "application/json")
+        self.send_body(status, json.dumps(payload).encode(), "application/json")
 
     def _not_found(self) -> None:
-        self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+        self.send_body(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
 
     def _port(self) -> int:
         return int(self.server.server_address[1])
@@ -955,13 +963,13 @@ class Handler(BaseHTTPRequestHandler):
         """Check the ``Host``. Returns ``(name, board)``, or None after answering an error."""
         allowed, name = parse_host(self.headers.get("Host"))
         if not allowed:
-            self._send(HTTPStatus.MISDIRECTED_REQUEST, b"unknown host", "text/plain")
+            self.send_body(HTTPStatus.MISDIRECTED_REQUEST, b"unknown host", "text/plain")
             return None
         if name is None:
             return None, None
         board = self.server.boards.get(name)
         if board is None:
-            self._send(HTTPStatus.NOT_FOUND, f"no project called {name}".encode(), "text/plain")
+            self.send_body(HTTPStatus.NOT_FOUND, f"no project called {name}".encode(), "text/plain")
             return None
         return name, board
 
@@ -979,7 +987,7 @@ class Handler(BaseHTTPRequestHandler):
     def _hub_get(self, path: str) -> None:
         if path == "/":
             page = home_page(self.server.boards, self._port())
-            self._send(200, page.encode(), "text/html; charset=utf-8")
+            self.send_body(200, page.encode(), "text/html; charset=utf-8")
         elif path == "/api/ping":
             self._json(200, {"hub": True, "version": __version__, "pid": os.getpid()})
         elif path == "/api/projects":
@@ -1018,11 +1026,21 @@ class Handler(BaseHTTPRequestHandler):
             }
         ).encode()
 
+    def _board_reply(self, board: ProjectBoard) -> None:
+        """The board list, or a 304 with no body when the page already holds this one."""
+        project = board.project
+        body = board.listed.get(project.board_stamp, lambda: self._board_json(project))
+        tag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
+        headers = {"ETag": tag, "Cache-Control": "no-cache"}
+        if self.headers.get("If-None-Match") == tag:
+            self.send_body(304, b"", "application/json", headers)
+        else:
+            self.send_body(200, body, "application/json", headers)
+
     def _board_get(self, board: ProjectBoard, path: str) -> None:  # noqa: C901 (one branch per route)
         project = board.project
         if path == "/api/board":
-            body = board.listed.get(project.board_stamp, lambda: self._board_json(project))
-            self._send(200, body, "application/json")
+            self._board_reply(board)
             return
         api: dict[str, Callable[[], object]] = {
             "/api/ping": lambda: {
@@ -1039,7 +1057,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/notebook-looks": looks_for_board,
         }
         if path == "/":
-            self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            self.send_body(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif path in api:
             self._json(200, api[path]())
         elif path.startswith("/api/doc/") and path.removeprefix("/api/doc/") in (
@@ -1055,7 +1073,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/search":
             wanted = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
             found = [asdict(h) for h in board.search.search(project, wanted)]
-            self._send(
+            self.send_body(
                 200,
                 json.dumps(found).encode(),
                 "application/json",
@@ -1076,7 +1094,7 @@ class Handler(BaseHTTPRequestHandler):
                 "Access-Control-Allow-Origin": "*",
             }
             kind = VENDORED_TYPES[VENDORED[path].suffix]
-            self._send(200, VENDORED[path].read_bytes(), f"{kind}; charset=utf-8", headers)
+            self.send_body(200, VENDORED[path].read_bytes(), f"{kind}; charset=utf-8", headers)
         elif path.startswith("/shots/"):
             self._send_shot(project, path.removeprefix("/shots/"))
         else:
@@ -1114,11 +1132,11 @@ class Handler(BaseHTTPRequestHandler):
             if project.designs.resolve() not in target.parents or not target.is_file():
                 self._not_found()
             elif target.suffix == ".css":
-                self._send(200, target.read_bytes(), "text/css; charset=utf-8")
+                self.send_body(200, target.read_bytes(), "text/css; charset=utf-8")
             else:
                 source = target.read_text()
                 page = with_page_bridge(with_report(source, version_of(source)))
-                self._send(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
+                self.send_body(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
         elif path.startswith("/docs/") and path.endswith(".html"):
             self._document_page(
                 project, path, printing=printing, style=style, look=look, paper=paper
@@ -1177,12 +1195,12 @@ class Handler(BaseHTTPRequestHandler):
             # The print dialog is a modal, which the sandbox blocks unless allowed.
             headers = PRINTING if printing else SANDBOXED
             bridged = with_page_bridge(page).encode()
-            self._send(200, bridged, "text/html; charset=utf-8", headers)
+            self.send_body(200, bridged, "text/html; charset=utf-8", headers)
 
     def _send_logs(self) -> None:
         """The end of the hub log, to the board page only. Paths in it are private."""
         if not board_page_asks(self.headers):
-            self._send(HTTPStatus.FORBIDDEN, b"only the board page reads the log", "text/plain")
+            self.send_body(HTTPStatus.FORBIDDEN, b"only the board page reads the log", "text/plain")
             return
         text = hub.read_log(LOG_LINES, LOG_BYTES)
         self._json(200, {"version": __version__, "path": str(hub.log_path()), "text": text})
@@ -1209,7 +1227,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:  # gone since the check above
             self._not_found()
             return
-        self._send(200, data, "application/pdf", headers)
+        self.send_body(200, data, "application/pdf", headers)
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name
@@ -1218,7 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         # No same-origin policy here: a document's page has an origin of its own and must load it.
         kind = IMAGE_TYPES[name.rsplit(".", 1)[1]]
-        self._send(200, target.read_bytes(), kind, {"X-Content-Type-Options": "nosniff"})
+        self.send_body(200, target.read_bytes(), kind, {"X-Content-Type-Options": "nosniff"})
 
     def _send_shot(self, project: Project, name: str) -> None:
         target = project.shots / name
@@ -1230,7 +1248,7 @@ class Handler(BaseHTTPRequestHandler):
             "X-Content-Type-Options": "nosniff",
             "Cross-Origin-Resource-Policy": "same-origin",
         }
-        self._send(200, target.read_bytes(), IMAGE_TYPES[name.rsplit(".", 1)[1]], headers)
+        self.send_body(200, target.read_bytes(), IMAGE_TYPES[name.rsplit(".", 1)[1]], headers)
 
     def _body_length(self, limit: int) -> int | None:
         """The size of the request body, or None after refusing one that is bad or too big."""
@@ -1247,7 +1265,7 @@ class Handler(BaseHTTPRequestHandler):
         """Take a pasted image: raw bytes in the body, its size in the query."""
         # Stricter than other posts: only a page of this board, so ``Origin`` must be there.
         if self.headers.get("Origin") is None:
-            self._send(HTTPStatus.FORBIDDEN, b"no origin", "text/plain")
+            self.send_body(HTTPStatus.FORBIDDEN, b"no origin", "text/plain")
             return
         length = self._body_length(MAX_SHOT_BYTES)
         if length is None:
@@ -1320,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
         if routed is None:
             return
         if not origin_ok(self.headers.get("Origin"), self.headers.get("Host")):
-            self._send(HTTPStatus.FORBIDDEN, b"foreign origin", "text/plain")
+            self.send_body(HTTPStatus.FORBIDDEN, b"foreign origin", "text/plain")
             return
         _, board = routed
         if board is not None and urlsplit(self.path).path == "/api/shot":
@@ -1381,7 +1399,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         LOG.info("[%s] saved %s as a PDF (%d KB)", project.name, slug, len(data) // 1024)
         disposition = f'attachment; filename="{slug}.pdf"'
-        self._send(200, data, "application/pdf", {"Content-Disposition": disposition})
+        self.send_body(200, data, "application/pdf", {"Content-Disposition": disposition})
 
     def _hub_post(self, body: dict[str, Any]) -> dict[str, Any] | None:
         boards = self.server.boards

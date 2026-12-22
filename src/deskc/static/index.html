@@ -100,6 +100,9 @@
   iframe.check { position:fixed; left:-10000px; top:0; width:1000px; height:800px; border:0; visibility:hidden; pointer-events:none; }
   #overlay { position:fixed; inset:48px 0 0 var(--side-w); z-index:20; background:var(--board); display:flex; flex-direction:column; }
   #overlay[hidden] { display:none; }
+  #ov-status { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; pointer-events:none; color:var(--muted, #666); font-size:1rem; }
+  #ov-status[hidden] { display:none; }
+  #ov-status button { pointer-events:auto; }
   #ov-link { display:flex; gap:12px; align-items:center; padding:6px 14px; background:var(--soft); border-top:1px solid var(--line); font-size:13px; }
   #ov-link[hidden] { display:none; }
   #ov-link span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -391,7 +394,41 @@ const docUrl = (slug) => `/docs/${slug}.html?v=${Date.now()}&style=${STYLES[look
 // The page of a document that is open is drawn again.
 function reloadOpenDoc(slug) {
   const open = overlay.design === "doc" ? overlay.frames.get(slug) : null;
-  if (open) open.src = docUrl(slug);
+  if (open) loadDoc(open, slug);
+}
+
+// A page that is slow shows "Loading..." after 5 seconds, and a failed one shows what happened and
+// a Retry button: the reading pane is never left blank.
+const SLOW_MS = window.deskcSlowMs ?? 5000, GIVE_UP_MS = window.deskcGiveUpMs ?? 20000;   // the window values are for tests
+const ovStatus = document.createElement("div");
+ovStatus.id = "ov-status";
+ovStatus.hidden = true;
+function showStatus(f, text, retry) {
+  if (overlay.frames.get(overlay.current) !== f) return;
+  ovStatus.replaceChildren(text);
+  if (retry) {
+    const b = document.createElement("button");
+    b.textContent = "Retry";
+    b.onclick = retry;
+    ovStatus.append(b);
+  }
+  if (!ovStatus.isConnected) ovBody.append(ovStatus);
+  ovStatus.hidden = false;
+}
+function loadDoc(f, slug) {
+  clearTimeout(f.slowTimer);
+  clearTimeout(f.giveUpTimer);
+  ovStatus.hidden = true;
+  const retry = () => loadDoc(f, slug);
+  f.onload = () => {
+    clearTimeout(f.slowTimer);
+    clearTimeout(f.giveUpTimer);
+    ovStatus.hidden = true;
+  };
+  f.onerror = () => showStatus(f, "The page could not be loaded.", retry);
+  f.slowTimer = setTimeout(() => showStatus(f, "Loading..."), SLOW_MS);
+  f.giveUpTimer = setTimeout(() => showStatus(f, "The page did not load.", retry), GIVE_UP_MS);
+  f.src = docUrl(slug);
 }
 
 // The agent changed a document or an option. A page that is on show reports what it could not
@@ -931,7 +968,7 @@ function buildOverlay() {
     if (o.doc) {
       f.setAttribute("sandbox", "allow-scripts");
       f.setAttribute("allow", "clipboard-write");  // for the Copy button of a code block
-      f.src = docUrl(o.doc.slug);
+      loadDoc(f, o.doc.slug);
     } else if (!o.shot) setFrame(f, o);
     ovBody.append(f);
     overlay.frames.set(o.id, f);

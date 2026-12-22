@@ -55,11 +55,17 @@ def test_a_slow_page_says_loading_then_shows(site: str, tab: Any) -> None:
 
 
 def test_a_page_that_does_not_load_has_a_retry(site: str, tab: Any) -> None:
-    held: list[Any] = []
-    tab.route("**/docs/one.html*", held.append)
+    asked: list[Any] = []
+
+    def never_answer_the_first(route: Any) -> None:
+        asked.append(route)
+        if len(asked) > 1:
+            route.continue_()
+
+    tab.route("**/docs/one.html*", never_answer_the_first)
     tab.goto(f"{site}#doc/one")
     tab.wait_for_function("document.getElementById('ov-status')?.textContent.includes('Retry')")
     assert "did not load" in tab.inner_text("#ov-status")
-    tab.unroute("**/docs/one.html*")
     tab.click("#ov-status button")
     tab.wait_for_function("document.getElementById('ov-status').hidden")
+    assert len(asked) == 2

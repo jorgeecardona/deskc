@@ -472,7 +472,8 @@ def test_agent_pages_cannot_act_as_the_board(hub_client: tuple[Client, Path]) ->
         connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
         connection.request("GET", path, headers={"Host": host})
         reply = connection.getresponse()
-        assert reply.getheader("Content-Security-Policy") == "sandbox allow-scripts"
+        policy = str(reply.getheader("Content-Security-Policy"))
+        assert policy.startswith("sandbox allow-scripts; default-src 'none'")
         connection.close()
     note = {"target": "doc/hours", "kind": "note", "text": "hi"}
     assert client.call("POST", "/api/note", host, note, "null")[0] == 403

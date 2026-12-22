@@ -641,6 +641,11 @@ needs:
         date: '2026-12-22'
         quote: "you can check that yourself, since the lean names are usually strange that get transcribed to the name of the function"
         locator: conversation 2026-12-22, screenshot of the H1Close explanation: "gN α n is the function ..." keeps the Lean name and Lean application (spaces); the name should become the mathematical symbol of the function
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "somethings could have been block math"
+        locator: conversation 2026-12-22, screenshot of H1Close.gN: the definition g_{n+1}(y) = c chi(...) ((y^2+1/(n+1))^{kappa/2} - ...) is a long formula inside a paragraph
     proofs: []
 
   - id: DK-34

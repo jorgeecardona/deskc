@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A paragraph that starts with `Uses:` or `Used by:` and holds only links is drawn small and grey, and `nothing in this project` is hidden, in every document.
 - A search result in a document with headings shows the heading the words are under, and a press opens the document at that heading (`#doc/name/heading`).
 - `recent = false` on a `[[space]]` of `deskc.toml` leaves its files out of "Recent" in the side panel.
 - The contents list beside a document leaves out the repeated start of dotted names (`Bessel.Bracket.fpv` shows as `fpv`, the full name on hover), and a long name wraps instead of being cut off.

@@ -52,3 +52,14 @@ def test_a_page_links_the_fonts_and_has_three_styles(tmp_path: Path) -> None:
 
 def test_the_reading_widths_are_in_pixels() -> None:
     assert WIDTHS == {"narrow": "580px", "normal": "700px", "wide": "980px", "full": "none"}
+
+
+def test_relation_lines_are_marked_and_the_empty_one_is_hidden() -> None:
+    page = markdown_html(
+        "Uses: [a](a.md), [b](b.md)\n\nUsed by: nothing in this project\n\n"
+        "Used by: [c](c.md) and more\n\nUses: [d](d.md)\n"
+    )
+    assert '<p class="deskc-relation">Uses: <a href="a.md">a</a>, <a href="b.md">b</a></p>' in page
+    assert '<p class="deskc-relation deskc-nothing">Used by: nothing in this project</p>' in page
+    assert "<p>Used by: <a" in page  # other words after the links: left as it is
+    assert '<p class="deskc-relation">Uses: <a href="d.md">d</a></p>' in page

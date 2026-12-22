@@ -328,6 +328,10 @@ MARKDOWN_CSS = """
   text-transform:uppercase;color:var(--ink,#17191b);margin-right:.6em}
 .markdown-alert-caution .markdown-alert-title{color:#9b2c1f}
 .footnotes{font-size:.85em;color:var(--mute,#575c5a)}
+p.deskc-relation{font:.8em/1.6 var(--sans,system-ui);color:var(--mute,#575c5a);margin:0 0 .4em}
+p.deskc-relation a{color:inherit;text-decoration:none}
+p.deskc-relation a:hover{color:var(--accent,#8c2f1b);text-decoration:underline}
+p.deskc-relation.deskc-nothing{display:none}
 """
 
 
@@ -426,10 +430,31 @@ def _latex_delimiters(text: str) -> str:
     return "".join(out)
 
 
+_RELATION = re.compile(
+    r"<p>(?P<label>Uses|Used by): "
+    r"(?P<rest>(?:<a\b[^>]*>(?:(?!</a>).)*</a>(?:,?\s*))+|nothing in this project)</p>",
+    re.DOTALL,
+)
+
+
+def relation_lines(page: str) -> str:
+    """Mark a paragraph ``Uses: links`` or ``Used by: links`` so the page draws it small and grey.
+
+    A paragraph whose rest is ``nothing in this project`` is hidden. A paragraph with other
+    words after the label stays as it is.
+    """
+
+    def mark(found: re.Match[str]) -> str:
+        nothing = " deskc-nothing" if found["rest"].startswith("nothing") else ""
+        return f'<p class="deskc-relation{nothing}">{found["label"]}: {found["rest"]}</p>'
+
+    return _RELATION.sub(mark, page)
+
+
 def markdown_html(text: str, part: str = "") -> str:
     """Markdown as HTML. ``part`` keeps footnote ids apart when a page is rendered in pieces."""
     env: dict[str, str] = {"docId": part} if part else {}
-    return captions(_MARKDOWN.render(_latex_delimiters(text), env))
+    return relation_lines(captions(_MARKDOWN.render(_latex_delimiters(text), env)))
 
 
 def markdown_headings(text: str) -> list[tuple[int, str, int]]:

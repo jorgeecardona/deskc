@@ -366,10 +366,10 @@ LABEL_CSS = """<style>
 .dl-guide div{white-space:pre-wrap;margin-top:6px}
 .dl-search{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line,#c8cbc4);border-radius:3px;background:none;color:inherit}
 .dl-results{list-style:none;margin:6px 0;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line,#c8cbc4);border-radius:3px}
-.dl-results li{display:flex;gap:10px;align-items:baseline;padding:5px 10px;cursor:pointer}
+.dl-results li{display:grid;grid-template-columns:4em 1fr;column-gap:10px;padding:5px 10px;cursor:pointer}
 .dl-results li[aria-selected=true]{background:var(--ink,#17191b);color:#fff}
-.dl-results li b{font:600 11px/1 ui-monospace,monospace;opacity:.7;min-width:3.2em}
-.dl-results li small{opacity:.7}
+.dl-results li b{font:600 11px/1.6 ui-monospace,monospace;opacity:.7}
+.dl-results li small{opacity:.7;grid-column:2;font-size:12px}
 .dl-results .dl-empty{cursor:default;opacity:.7}
 .dl-actions{display:flex;gap:8px}
 .dl-actions button{font:inherit;font-size:13px;padding:4px 10px;border:1px dashed var(--line,#c8cbc4);border-radius:3px;background:none;color:inherit;cursor:pointer}

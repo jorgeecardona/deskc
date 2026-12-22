@@ -1,6 +1,6 @@
 ---
 title: A document from a cloned repo can send data out
-status: done
+status: open
 area: core
 owner: null
 filed: 2026-12-22
@@ -34,7 +34,15 @@ Test: `tests/test_frame_sends_nothing_browser.py`.
 
 ## What is left
 
-A page can still move its own frame to another address (`location = url`), with data in the
-address. No header can stop that, and the board must let an option frame an app on any local port.
-The frame goes blank, and the sandbox keeps the page away from the board. The test marks this
-channel `xfail`.
+One channel is open: `location = url`. A script in a document or option page moves its own frame
+to another address, with data in the address. CSP cannot block this (the `navigate-to` directive
+was removed from the CSP 3 draft). The board must also let an option frame an app on any local
+port, so a header rule cannot close it.
+
+What an attacker needs: a document from a cloned repo with a script. What leaves: only what the
+script knows. The frame has an opaque origin and no access to the board, so that is the
+document's own text and its data files.
+
+Ideas under test: a navigation guard in the board (reload the frame when its `load` event fires
+twice), and accepting the risk because the sandboxed page cannot reach the board. The issue stays
+open until the channel is closed or the product manager accepts it. The test marks it `xfail`.

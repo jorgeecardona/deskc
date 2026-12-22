@@ -114,6 +114,18 @@ def test_git_lists_files_and_respects_gitignore(tmp_path: Path) -> None:
 
 
 @needs_git
+def test_git_variables_from_a_hook_do_not_hide_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git_init(tmp_path)
+    put(tmp_path, "docs/1.md", "docs/2.md", "logs/1.md", "logs/2.md")
+    (tmp_path / ".gitignore").write_text("logs/\n")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "no-such-git-dir"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "no-such-index"))
+    assert found(tmp_path) == {"docs": "docs"}
+
+
+@needs_git
 def test_git_mode_is_used_in_a_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     git_init(tmp_path)
     put(tmp_path, "docs/1.md", "docs/2.md")

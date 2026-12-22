@@ -98,12 +98,19 @@ def _ignored(folder: str, ignore: tuple[str, ...]) -> bool:
     return any(folder == i or folder.startswith(f"{i}/") for i in ignore)
 
 
+def _git_env() -> dict[str, str]:
+    """The environment without ``GIT_*`` variables, so a git hook cannot point git elsewhere."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def _git_files(root: Path) -> list[str] | None:
     """The files git lists in ``root``, or None when it is not a git repository."""
     try:
         done = subprocess.run(  # noqa: S603 (fixed arguments, no shell)
             [GIT, "-C", str(root), *LS_FILES],
             capture_output=True,
+            cwd=root,
+            env=_git_env(),
             timeout=GIT_SECONDS,
             check=False,
         )

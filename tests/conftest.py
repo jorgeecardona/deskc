@@ -15,6 +15,24 @@ def no_user_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DESKC_STATE", str(tmp_path / "state"))  # where document history goes
 
 
+GIT_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
+
+
+@pytest.fixture(autouse=True)
+def no_git_hook_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop the variables git sets in a hook: they point temporary repositories at this one."""
+    for name in GIT_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+
+
 FAKE_BROWSER = """#!{python}
 import sys
 out = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--print-to-pdf="))

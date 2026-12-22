@@ -654,3 +654,15 @@ needs:
         quote: "like we have some .deskc/config.toml no?"
         locator: conversation 2026-12-22, he expects a global config file in TOML like the repo deskc.toml (today the global file is ~/.config/deskc/config.yaml)
     proofs: []
+
+  - id: DK-35
+    text: >
+      deskc has one clear place for environment-like variables and secrets (API keys and similar),
+      for every tool that works with the board, outside any repository.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "I want deskc to have a clear place where to put this type of env like variables"
+        locator: conversation 2026-12-22, after DK-34 (one path setting for the Anthropic key)
+    proofs: []

@@ -79,7 +79,7 @@ A shared board of design options and documents. People watch it live in a browse
   ordinary imports: react, @visx/(axis, curve, event, gradient, grid, group, heatmap, hierarchy,
   legend, scale, shape, text, tooltip, xychart), d3-array, d3-format, d3-time-format. Nothing else
   can be imported and nothing is fetched: put a little data in the block, or a lot in a data file:
-  add_data copies a JSON or CSV file in for the document, and `import { data } from "deskc"` then
+  add_data copies a JSON, JSONL or CSV file in for the document, and `import { data } from "deskc"` then
   `data("sales.csv")` returns it in every block (an html script calls deskcData("sales.csv")).
   Document pages only, not options. Each block is on its own. The
   component gets a `width` prop in pixels: size charts with it, not with ParentSize, and always
@@ -379,7 +379,7 @@ def add_image(document: str, path: str, name: str | None = None) -> str:
 
 
 def add_data(document: str, path: str, name: str | None = None) -> str:
-    """Copy a JSON or CSV file in for a document and say how its scripts read it."""
+    """Copy a JSON, JSONL or CSV file in for a document and say how its scripts read it."""
     LOG.info("agent added data %s to document %s", path, document)
     source = Path(path).expanduser()
     if not source.is_absolute():
@@ -795,7 +795,7 @@ TOOLS: dict[str, Tool] = {
         ),
         Tool(
             "add_data",
-            "Copy a JSON or CSV file in for a document, for its react blocks and scripts to read "
+            "Copy a JSON, JSONL or CSV file in for a document, for its react blocks and scripts to read "
             'by name. In a react block: import { data } from "deskc"; data("sales.csv"). In '
             'an html script: deskcData("sales.csv"). CSV gives a list of rows, a number '
             "where a cell is one. document is the slug; path is the file (absolute, or relative "

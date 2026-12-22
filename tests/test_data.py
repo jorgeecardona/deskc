@@ -12,6 +12,7 @@ from deskc.data import (
     data_stamp,
     inline_data,
     parse_data,
+    parse_jsonl,
     parse_table,
     with_data,
 )
@@ -181,3 +182,28 @@ def test_only_a_page_that_needs_data_gets_it(tmp_path: Path) -> None:
     (tmp_path / "x.json").write_text("[1]")
     assert "window.deskcData=" not in with_data("<script>1</script>", tmp_path, needed=False)
     assert "window.deskcData=" in with_data("<p>hi</p>", tmp_path, needed=True)
+
+
+def test_a_jsonl_is_a_list_of_rows_one_per_line() -> None:
+    text = '{"id": "a", "text": "x"}\n\n{"id": "b", "n": 2}\n'
+    assert parse_jsonl(text) == [{"id": "a", "text": "x"}, {"id": "b", "n": 2}]
+    assert parse_data("x.jsonl", text) == parse_jsonl(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [('{"a": 1}\n{bad\n', "line 2"), ('{"a": 1}\n[1]\n', "line 2"), ('{"a": NaN}\n', "line 1")],
+)
+def test_a_bad_jsonl_line_is_refused_with_its_number(text: str, line: str) -> None:
+    with pytest.raises(ValueError, match=line):
+        parse_jsonl(text)
+
+
+def test_a_jsonl_file_is_added_and_a_bad_one_refused(tmp_path: Path) -> None:
+    project = Project("shop", tmp_path)
+    source = tmp_path / "Items.jsonl"
+    source.write_text('{"id": 1}\n{"id": 2}\n')
+    assert project.add_data("brief", source) == "items.jsonl"
+    source.write_text('{"id": 1}\nnope\n')
+    with pytest.raises(ValueError, match="line 2"):
+        project.add_data("brief", source)

@@ -1177,7 +1177,7 @@ class Project:
         return self.docs / "data" / check_name("document", slug)
 
     def add_data(self, slug: str, source: Path, name: str | None = None) -> str:
-        """Copy a JSON or CSV file in for a document and return the name to read it by.
+        """Copy a JSON, JSONL or CSV file in for a document and return the name to read it by.
 
         The file must parse, and all the data of a document is at most 2 MB. A file with the
         same name is replaced.

@@ -313,7 +313,7 @@ export default function Counter({ width }) {
 
 #### Data files
 
-A large table does not belong in the block. The agent copies a JSON or CSV file in for the
+A large table does not belong in the block. The agent copies a JSON, JSONL or CSV file in for the
 document (`add_data`), and every block of that document reads it by name:
 
 ```react
@@ -326,6 +326,7 @@ export default function Total() {
 ```
 
 - In an HTML script, call `deskcData("sales.csv")`.
+- JSONL is one JSON object per line, read as a list of rows. A bad line is refused with its line number.
 - CSV needs a header row. A cell that is a number is a number. `007`, dates and `true` stay text.
 - The files are in `product/docs/data/<document>/`. At most 2 MB for one document. A link in
   that folder is ignored.

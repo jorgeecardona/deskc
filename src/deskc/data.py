@@ -1,4 +1,4 @@
-"""Data files of a document: JSON and CSV that its React blocks and scripts read by name.
+"""Data files of a document: JSON, JSONL and CSV that its React blocks and scripts read by name.
 
 The files sit in ``product/docs/data/<document>/``. The page gets all of them inside itself, so
 it needs no request and no permission, in its own tab or in print.
@@ -13,13 +13,14 @@ import json
 import math
 import re
 from pathlib import Path
+from typing import cast
 
 from deskc.react import has_react
 from deskc.reports import START
 
 MAX_TOTAL = 2 * 1024 * 1024  # all the files of one document
 MAX_ROWS = 50_000
-FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}\.(json|csv)$")
+FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}\.(json|jsonl|csv)$")
 NUMBER = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 SAFE_INTEGER = 2**53
 
@@ -31,7 +32,7 @@ def check_data_name(name: str) -> str:
     """Return ``name`` if it is a data file name, such as ``sales.csv``, else raise ``ValueError``."""
     if not FILE_NAME.match(name):
         raise ValueError(
-            f"a data file name is lower case letters, digits and dashes, then .json or .csv: {name!r}"
+            f"a data file name is lower case letters, digits and dashes, then .json, .jsonl or .csv: {name!r}"
         )
     return name
 
@@ -80,14 +81,40 @@ def parse_table(text: str) -> list[Row]:
     return rows
 
 
+def parse_jsonl(text: str) -> list[Row]:
+    """Rows of a JSONL text: one JSON object per line. Blank lines are skipped.
+
+    Raises:
+        ValueError: With the line number of a line that is not a JSON object, or with more than
+            50,000 rows.
+    """
+    rows: list[Row] = []
+    for number, line in enumerate(text.removeprefix("\ufeff").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line, parse_constant=_no_constant)
+            json.dumps(value, allow_nan=False)
+        except ValueError as error:
+            raise ValueError(f"line {number} is not JSON: {error}") from error
+        if type(value) is not dict:
+            raise ValueError(f"line {number} is not a JSON object")
+        if len(rows) >= MAX_ROWS:
+            raise ValueError(f"the file has more than {MAX_ROWS} rows")
+        rows.append(cast("Row", value))
+    return rows
+
+
 def parse_data(name: str, text: str) -> object:
-    """The value of data file ``name`` with content ``text``: JSON as written, CSV as rows.
+    """The value of data file ``name``: JSON as written, CSV and JSONL as rows.
 
     Raises:
         ValueError: If the text does not parse.
     """
     if check_data_name(name).endswith(".csv"):
         return parse_table(text)
+    if name.endswith(".jsonl"):
+        return parse_jsonl(text)
     try:
         value = json.loads(text.removeprefix("\ufeff"), parse_constant=_no_constant)
         json.dumps(value, allow_nan=False)  # a number such as 1e999 is not finite

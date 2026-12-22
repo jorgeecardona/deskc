@@ -1,8 +1,9 @@
 """Shared fixtures."""
 
 import stat
+import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,20 @@ def no_git_hook_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     """Drop the variables git sets in a hook: they point temporary repositories at this one."""
     for name in GIT_VARIABLES:
         monkeypatch.delenv(name, raising=False)
+
+
+def _core_bare() -> str:
+    command = ["git", "config", "--get", "core.bare"]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    return done.stdout.strip()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def real_repository_is_untouched() -> Iterator[None]:
+    """Fail the run when a test left ``core.bare`` of the real repository changed."""
+    before = _core_bare()
+    yield
+    assert _core_bare() == before, "a test changed core.bare of the real repository"
 
 
 FAKE_BROWSER = """#!{python}

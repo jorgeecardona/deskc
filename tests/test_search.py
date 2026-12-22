@@ -325,3 +325,75 @@ def test_a_search_of_a_thousand_documents_is_fast_when_warm(project: Project) ->
         index.search(project, query)
     assert (time.perf_counter() - start) / 4 < 1.0  # a generous bound: about 0.05 s here
     assert found(project, "lisbn", index) == ["lisbon"]
+
+
+def fill(project: Project, count: int) -> None:
+    for i in range(count):
+        project.write_document(f"doc{i}", f"# Doc {i}\n\nThe budget number {i} of the plan.")
+
+
+def test_a_lookup_before_the_first_build_answers_at_once_and_says_it_is_building(
+    project: Project,
+) -> None:
+    fill(project, 5)
+    index = SearchIndex()
+    began = time.perf_counter()
+    assert index.lookup("budget") == []
+    assert time.perf_counter() - began < 0.5
+    assert (index.done, index.total, index.building) == (0, 0, False)
+
+
+def test_the_background_build_gives_the_same_hits_as_a_synchronous_one(project: Project) -> None:
+    fill(project, 12)
+    project.write_document("typo", "# Typo\n\nA recieve problem with the budget.")
+    expected = SearchIndex().search(project, "budget recieve")
+    index = SearchIndex()
+    index.start(project)
+    deadline = time.monotonic() + 20
+    while (index.building or not index.total) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert index.total == 13
+    assert index.lookup("budget recieve") == expected
+    assert index.lookup("budget") == SearchIndex().search(project, "budget")
+
+
+def test_progress_grows_while_the_index_builds(project: Project) -> None:
+    fill(project, 6)
+    index = SearchIndex()
+    index.refresh(project)
+    assert (index.done, index.total, index.building) == (6, 6, False)
+    project.write_document("doc0", "# Doc 0\n\nA changed text.")
+    stamp(project, "doc0", 4_000_000_000)
+    index.refresh(project)
+    assert index.done == index.total == 6
+
+
+def test_an_edited_file_is_read_again_and_the_others_are_not(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill(project, 4)
+    index = SearchIndex()
+    index.refresh(project)
+    reads: list[str] = []
+    real = store.render_page
+
+    def spy(path: Path) -> str:
+        reads.append(path.stem)
+        return real(path)
+
+    monkeypatch.setattr(store, "render_page", spy)
+    project.write_document("doc1", "# Doc 1\n\nA zebra now, and more words to change the size.")
+    index.refresh(project)
+    assert reads == ["doc1"]
+    assert [h.slug for h in index.lookup("zebra")] == ["doc1"]
+
+
+def test_a_deleted_file_leaves_the_index(project: Project) -> None:
+    fill(project, 3)
+    index = SearchIndex()
+    index.refresh(project)
+    assert len(index.lookup("budget")) == 3
+    project.doc_path("doc2").unlink()
+    index.refresh(project)
+    assert sorted(h.slug for h in index.lookup("budget")) == ["doc0", "doc1"]
+    assert index.total == 2

@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import re
 import threading
+import time
 import unicodedata
+import weakref
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass
@@ -29,6 +31,8 @@ MAX_RESULTS = 50
 SNIPPET = 90  # characters, about
 _SKIPPED = {"script", "style", "title"}
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+REFRESH_SECONDS = 2.0  # how often the background thread looks for changed files
+YIELD_RATIO = 1.0  # the background thread sleeps this much of the time it spent on a file
 TITLE_WEIGHT, HEADING_WEIGHT, BODY_WEIGHT = 3, 2, 1
 # How close a word of a document is to a word of the query. An exact word is above a part of a
 # word, and that is above a typo.
@@ -271,7 +275,12 @@ class SearchIndex:
     def __init__(self, pdfs: PdfIndexer | None = None) -> None:
         self._pdfs = pdfs
         self.indexing = 0  # PDFs of the project that wait to be read
-        self._lock = threading.RLock()
+        self.total = 0  # documents of the project the last time it was listed
+        self.done = 0  # of those, how many the index holds in their current state
+        self._lock = threading.RLock()  # the entries: held for a moment, never while reading
+        self._build = threading.Lock()  # one refresh at a time
+        self._worker: threading.Thread | None = None
+        self._wake = threading.Event()
         self._entries: dict[str, _Entry] = {}
         self._posting: dict[str, dict[str, int]] = {}  # word -> document -> weight
         self._sorted: list[str] | None = None
@@ -389,34 +398,71 @@ class SearchIndex:
                 self._sorted = None
             self._posting[word][slug] = weight
 
-    def _refresh(self, project: Project) -> None:
-        listing = self._listing(project)
-        self.indexing = sum(
-            1 for p, st in listing.values() if kind_of(p) is DocumentKind.PDF and not st[2]
-        )
-        changed = False
-        for slug in set(self._entries) - set(listing):
-            self._drop(slug)
-            changed = True
-        for slug, (path, stamp) in listing.items():
-            kept = self._entries.get(slug)
-            if kept and kept.stamp == stamp:
-                continue
-            try:
-                entry = (
-                    self._read_pdf(path, stamp)
-                    if kind_of(path) is DocumentKind.PDF
-                    else self._read(path, stamp)
+    @property
+    def building(self) -> bool:
+        """True while documents of the project are not yet in the index."""
+        return self.done < self.total
+
+    def refresh(self, project: Project, pause: float = 0.0) -> None:
+        """Bring the index up to date with the files of ``project``.
+
+        Reads each new or changed document, drops the ones that are gone, and keeps the lock only
+        to store a result, so a search can answer between two files. With ``pause`` above 0 it
+        sleeps ``pause`` times the seconds it spent on a file, to leave the CPU to requests.
+        """
+        with self._build:
+            listing = self._listing(project)
+            stale = {
+                slug
+                for slug, (_, stamp) in listing.items()
+                if (kept := self._entries.get(slug)) is None or kept.stamp != stamp
+            }
+            with self._lock:
+                self.indexing = sum(
+                    1 for p, st in listing.values() if kind_of(p) is DocumentKind.PDF and not st[2]
                 )
-            except (OSError, ValueError):
-                continue  # gone or unreadable since it was listed
-            if kept:
-                self._drop(slug)
-            self._add(slug, entry)
-            changed = True
-        if changed:
-            self._near.clear()
-            self._found.clear()
+                self.total = len(listing)
+                self.done = len(listing) - len(stale)
+                gone = set(self._entries) - set(listing)
+                for slug in gone:
+                    self._drop(slug)
+                if gone:
+                    self._near.clear()
+                    self._found.clear()
+            for slug in sorted(stale):
+                path, stamp = listing[slug]
+                began = time.perf_counter()
+                try:
+                    entry = (
+                        self._read_pdf(path, stamp)
+                        if kind_of(path) is DocumentKind.PDF
+                        else self._read(path, stamp)
+                    )
+                except (OSError, ValueError):
+                    entry = None  # gone or unreadable since it was listed
+                with self._lock:
+                    if entry is not None:
+                        if slug in self._entries:
+                            self._drop(slug)
+                        self._add(slug, entry)
+                        self._near.clear()
+                        self._found.clear()
+                    self.done += 1
+                if pause:
+                    time.sleep((time.perf_counter() - began) * pause + 0.0005)
+
+    def start(self, project: Project) -> None:
+        """Keep the index of ``project`` up to date in one background thread, started once."""
+        with self._lock:
+            if self._worker is not None:
+                return
+            self._worker = threading.Thread(
+                target=_keep_fresh,
+                args=(weakref.ref(self), project, self._wake),
+                daemon=True,
+                name=f"search-{project.name}",
+            )
+            self._worker.start()
 
     # -- matching ------------------------------------------------------------------------------
 
@@ -528,9 +574,13 @@ class SearchIndex:
         return entry.sections[at - 1] if at else None
 
     def pdf_states(self, project: Project) -> dict[str, str]:
-        """The state of the text of each PDF of the project, by slug. Starts the reading."""
+        """The state of the text of each PDF of the project, by slug. Reads what is not read."""
+        self.refresh(project)
+        return self.states()
+
+    def states(self) -> dict[str, str]:
+        """The state of the text of each PDF the index holds, by slug. Never reads a file."""
         with self._lock:
-            self._refresh(project)
             return {slug: e.state for slug, e in self._entries.items() if e.state}
 
     def search(self, project: Project, query: str) -> list[Hit]:
@@ -538,11 +588,15 @@ class SearchIndex:
 
         All the words first, then (with 2 words or more) the documents that miss one word.
         """
+        self.refresh(project)
+        return self.lookup(query)
+
+    def lookup(self, query: str) -> list[Hit]:
+        """Like ``search``, from the documents the index holds now. Never reads a file."""
         words = words_of(query)
         if not words:
             return []
         with self._lock:
-            self._refresh(project)
             per_word = [self._scores(w) for w in words]
             count: dict[str, int] = {}
             total: dict[str, float] = {}
@@ -582,3 +636,16 @@ class SearchIndex:
                     Hit(slug, e.title, snippet, marks, n, in_title, page, state, heading, link)
                 )
             return hits
+
+
+_ONE_AT_A_TIME = threading.Lock()  # the hub builds the index of one project at a time
+
+
+def _keep_fresh(index: weakref.ref[SearchIndex], project: Project, wake: threading.Event) -> None:
+    """Refresh an index now and then, until nothing refers to it any more."""
+    while (found := index()) is not None:
+        with _ONE_AT_A_TIME, contextlib.suppress(Exception):  # the next round tries again
+            found.refresh(project, YIELD_RATIO)
+        del found
+        wake.wait(REFRESH_SECONDS)
+        wake.clear()

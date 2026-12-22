@@ -364,12 +364,14 @@ let pdfStates = {}, pdfTimer = 0;
 async function loadPdfStates() {
   clearTimeout(pdfTimer);
   if (!docs.length) return;
-  const states = await fetch("/api/pdfs").then(r => r.ok ? r.json() : null).catch(() => null);
+  let building = false;
+  const states = await fetch("/api/pdfs")
+    .then(r => { building = r.headers.has("X-Deskc-Building"); return r.ok ? r.json() : null; }).catch(() => null);
   if (!states) return;
   const changed = JSON.stringify(states) !== JSON.stringify(pdfStates);
   pdfStates = states;
   if (changed) renderDocList();
-  if (Object.values(states).includes("indexing")) pdfTimer = setTimeout(loadPdfStates, 2000);
+  if (building || Object.values(states).includes("indexing")) pdfTimer = setTimeout(loadPdfStates, 2000);
 }
 
 function sync() {
@@ -1846,6 +1848,8 @@ function renderDocList() {
   document.getElementById("side-docs").replaceChildren(
     ...recentItems,
     ...(showDocuments ? [heading("h2", hits ? "Found" : "Documents", hits ? hits.length : found.length)] : []),
+    ...(hits && search.building ? [Object.assign(document.createElement("div"), { className: "empty", id: "side-building",
+      textContent: `Searching is still being prepared: ${search.building.replace("/", " of ")}.` })] : []),
     ...(hits && search.indexing ? [Object.assign(document.createElement("div"), { className: "empty", id: "side-indexing",
       textContent: `${search.indexing} PDF${search.indexing > 1 ? "s" : ""} still being read.` })] : []),
     ...(spaces.problem ? [problem] : []), ...items, ...rest);
@@ -1877,7 +1881,7 @@ document.getElementById("side").addEventListener("keydown", (e) => {
 });
 
 // ---------- search in the text of all documents ----------
-const search = { q: "", results: null, asked: 0, timer: 0, indexing: 0 };   // results are for q
+const search = { q: "", results: null, asked: 0, timer: 0, indexing: 0, building: "" };   // results are for q
 // What the board says of the text of a PDF that is not fully searched.
 const PDF_STATES = { indexing: "reading text", scanned: "no text", protected: "password", broken: "unreadable",
   "too large": "too large", partial: "partly searched" };
@@ -1923,15 +1927,16 @@ async function runSearch() {
   const q = searchBox.value.trim();
   if (q.length < 2) return;
   const n = ++search.asked;
-  let indexing = 0;
+  let indexing = 0, building = "";
   const res = await fetch("/api/search?q=" + encodeURIComponent(q))
-    .then(r => { indexing = Number(r.headers.get("X-Deskc-Indexing")) || 0; return r.ok ? r.json() : null; }).catch(() => null);
+    .then(r => { indexing = Number(r.headers.get("X-Deskc-Indexing")) || 0; building = r.headers.get("X-Deskc-Building") || ""; return r.ok ? r.json() : null; }).catch(() => null);
   if (n !== search.asked || !res) return;   // a newer question was asked
   search.q = q;
   search.results = res;
   search.indexing = indexing;
+  search.building = building;
   renderDocList();
-  if (indexing) setTimeout(() => { if (n === search.asked) runSearch(); }, 2000);   // PDFs are read in the background
+  if (indexing || building) setTimeout(() => { if (n === search.asked) runSearch(); }, 2000);   // PDFs are read in the background
 }
 
 searchBox.addEventListener("input", () => {

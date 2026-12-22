@@ -11,7 +11,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -431,7 +431,12 @@ def test_the_search_answers_with_documents_and_marks(hub_client: tuple[Client, P
     client, folder = hub_client
     host = f"{register(client, folder)}.localhost:{client.port}"
     Project("shop", folder).write_document("plan", "# Plan\n\nThe budget is small.")
-    status, found = client.call("GET", "/api/search?q=budget", host)
+    status, found = 0, cast("list[dict[str, Any]]", [])
+    for _ in range(400):  # the background thread builds the index; a request never waits for it
+        status, found = client.call("GET", "/api/search?q=budget", host)
+        if found:
+            break
+        time.sleep(0.05)
     assert status == 200
     assert [(h["slug"], h["snippet"]) for h in found] == [("plan", "Plan The budget is small.")]
     assert found[0]["marks"] == [[9, 15]]

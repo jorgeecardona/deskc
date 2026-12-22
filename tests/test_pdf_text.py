@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -376,10 +377,16 @@ def test_the_hub_answers_with_the_page_the_state_and_how_many_are_being_read(
         pdf_text.shared().wait()
         get(port, host, "/api/pdfs").read()  # starts the reading
         assert pdf_text.shared().wait()
-        states = json.loads(get(port, host, "/api/pdfs").read())
-        assert states == {"papers-pump": "indexed", "papers-scan": "scanned"}
-        reply = get(port, host, "/api/search?q=cavitation")
-        [hit] = json.loads(reply.read())
+        deadline = time.monotonic() + 20
+        while True:  # the background thread takes the finished text a moment later
+            states = json.loads(get(port, host, "/api/pdfs").read())
+            reply = get(port, host, "/api/search?q=cavitation")
+            found = json.loads(reply.read())
+            if states == {"papers-pump": "indexed", "papers-scan": "scanned"} and found:
+                break
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        [hit] = found
         assert (hit["slug"], hit["page"]) == ("papers-pump", 2)
         assert reply.headers["X-Deskc-Indexing"] == "0"
     finally:

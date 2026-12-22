@@ -257,6 +257,13 @@ class Boards:
         return [b for b in boards if b is not None]
 
 
+def _building(index: SearchIndex) -> dict[str, str]:
+    """The headers that say how far the search index is, when it is not ready."""
+    if not index.building:
+        return {}
+    return {"X-Deskc-Building": f"{index.done}/{index.total}"}
+
+
 def shorten_switch_interval() -> None:
     """Make Python hand the GIL to a waiting thread every ``SWITCH_SECONDS``, not every 5 ms."""
     sys.setswitchinterval(SWITCH_SECONDS)
@@ -1080,15 +1087,22 @@ class Handler(BaseHTTPRequestHandler):
             self._events(board)
         elif path == "/api/search":
             wanted = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
-            found = [asdict(h) for h in board.search.search(project, wanted)]
+            board.search.start(project)
+            found = [asdict(h) for h in board.search.lookup(wanted)]
             self.send_body(
                 200,
                 json.dumps(found).encode(),
                 "application/json",
-                {"X-Deskc-Indexing": str(board.search.indexing)},
+                {"X-Deskc-Indexing": str(board.search.indexing), **_building(board.search)},
             )
         elif path == "/api/pdfs":
-            self._json(200, board.search.pdf_states(project))
+            board.search.start(project)
+            self.send_body(
+                200,
+                json.dumps(board.search.states()).encode(),
+                "application/json",
+                _building(board.search),
+            )
         elif path == "/api/report":
             wanted = parse_qs(urlsplit(self.path).query).get("target", [""])[0]
             report = board.reports.get(wanted)
@@ -1637,6 +1651,8 @@ def serve(port: int, state: Path | None = None) -> None:
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")
     signal.signal(signal.SIGTERM, _terminate)
     shorten_switch_interval()
+    for board in boards.all():
+        board.search.start(board.project)  # the first call after a restart finds it ready
     threading.Thread(target=watch_files, args=(boards,), daemon=True).start()
     upgraded = threading.Event()
     if os.environ.get(hub.DETACHED):  # a hub in a terminal is the person's to stop

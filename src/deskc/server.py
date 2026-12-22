@@ -83,6 +83,9 @@ POLL_SECONDS = 0.25
 KEEPALIVE_SECONDS = 15
 SLOW_PASS_SECONDS = 0.1
 SLOW_REQUEST_SECONDS = 0.5
+# Python hands the GIL to a waiting thread every 5 ms. A request that makes 600 file calls waits
+# for the GIL after each one while another thread (a search index, a watcher) computes: 2.3 s.
+SWITCH_SECONDS = 0.0005
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 # Agent pages run scripts in an origin of their own, so they cannot choose or write notes.
@@ -252,6 +255,11 @@ class Boards:
     def all(self) -> list[ProjectBoard]:
         boards = (self.get(p.name) for p in self.registry.projects())
         return [b for b in boards if b is not None]
+
+
+def shorten_switch_interval() -> None:
+    """Make Python hand the GIL to a waiting thread every ``SWITCH_SECONDS``, not every 5 ms."""
+    sys.setswitchinterval(SWITCH_SECONDS)
 
 
 def publish_file_changes(board: ProjectBoard) -> None:
@@ -1628,6 +1636,7 @@ def serve(port: int, state: Path | None = None) -> None:
         LOG.info("dropped projects with no designs or documents: %s", ", ".join(dropped))
     LOG.info("projects: %s", ", ".join(b.project.name for b in boards.all()) or "none yet")
     signal.signal(signal.SIGTERM, _terminate)
+    shorten_switch_interval()
     threading.Thread(target=watch_files, args=(boards,), daemon=True).start()
     upgraded = threading.Event()
     if os.environ.get(hub.DETACHED):  # a hub in a terminal is the person's to stop

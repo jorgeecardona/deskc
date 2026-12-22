@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A page or board call no longer waits seconds behind a search index or a watcher pass: the hub gives the GIL to a waiting request every 0.5 ms, not 5 ms (605 file calls beside a busy thread: 2.3 s before, under 0.1 s after).
 - A document page that is slow shows "Loading..." after 5 seconds, and one that does not load shows a message and a Retry button, never a blank pane.
 - The board list carries an ETag: a page that already holds the list gets a 304 with no body.
 - A browser that closes a page before it is sent no longer leaves a traceback in the hub log.

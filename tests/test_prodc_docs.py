@@ -511,3 +511,28 @@ def test_the_issue_board_groups_by_status_and_links_the_needs(
     assert "| A bug in DK-1 | [DK-1](prodc-need-dk-1.md) | ana |" in text
     assert "&lt;b&gt;Hot&lt;/b&gt;" in text
     assert "[A bug in DK-1](prodc-issues.md) (open)" in page(p, "prodc-need-dk-1")
+
+
+def test_the_status_page_counts_states_and_lists_the_needs_not_delivered_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = {
+        "needs": [
+            {"id": "A-1", "state": "delivered"},
+            {"id": "A-2", "state": "hole"},
+            {"id": "A-3", "state": "broken"},
+        ]
+    }
+    fake_prodc(tmp_path, monkeypatch, f"print(json.dumps({answer!r}))")
+    p = project(tmp_path, BOARD_NEEDS)
+    text = page_with(p, "prodc-status", "| BROKEN | 1 | 33% |")
+    assert "| HOLE | 1 | 33% |" in text and "| DELIVERED | 1 | 33% |" in text
+    assert text.index("## Not delivered: 2") < text.index("## Delivered: 1")
+    assert text.index("[A-3](prodc-need-a-3.md)") < text.index("[A-2](prodc-need-a-2.md)")
+    assert "- [R1](prodc-release-r1.md): 1 of 1 delivered" in text
+
+
+def test_the_status_page_without_prodc_lists_the_needs(tmp_path: Path, no_prodc: None) -> None:
+    text = page(project(tmp_path, BOARD_NEEDS), "prodc-status")
+    assert "State: state unavailable (prodc not found)." in text
+    assert "## Needs: 3" in text and "[A-2](prodc-need-a-2.md)" in text

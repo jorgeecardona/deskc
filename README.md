@@ -705,6 +705,10 @@ releases in the order of the files with shipped, number of needs and delivered, 
 one when `prodc plan --json` names it. A file may write `releases:` or `milestones:` (prodc 0.11.22);
 with `milestones:` the column and the plan say "Milestone". `shipped:` may be `true` or a date.
 
+`prodc-status`, "Status", has the count of needs by state with a share, then the needs that are not
+delivered (BROKEN, HOLE, PENDING, UNRESOLVED) and then the delivered ones, each a link, and the
+delivered count of each release.
+
 Each need is a page named `prodc-need-<id>`, for example `prodc-need-dk-27`. It shows the text, each
 source (who, date, quote, locator), the proofs, the releases that list it and the issues that name it
 in `needs:`. A file that does not parse is listed on the page `prodc-problems`.

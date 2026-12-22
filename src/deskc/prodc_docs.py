@@ -589,6 +589,7 @@ def need_page(need: Need, model: Model, state: State, slugs: Slugs) -> str:
 BOARD = "prodc-board"
 ISSUES = "prodc-issues"
 PLAN = "prodc-plan"
+STATUS = "prodc-status"
 BY_STATE = "prodc-by-state"
 NO_RELEASE = "No release"
 ORDER = ("BROKEN", "HOLE", "PENDING", "UNRESOLVED", "DELIVERED")  # not delivered first
@@ -738,7 +739,7 @@ def _view(title: str, model: Model, state: State, slugs: Slugs, by: str) -> str:
     if everything and "Who" in skip:
         lines += [f"Who: {esc(everything[0].who) or 'not written'}", ""]
     nav = f"[Needs board]({BOARD}.md) | [Needs by state]({BY_STATE}.md) | [Plan]({PLAN}.md)"
-    lines += [f"{nav} | [Issue board]({ISSUES}.md)", ""]
+    lines += [f"{nav} | [Status]({STATUS}.md) | [Issue board]({ISSUES}.md)", ""]
     groups = _groups_by_release(model) if by == "release" else _groups_by_state(model, state)
     for name, needs in groups:
         if by == "release":
@@ -878,6 +879,63 @@ def plan_page(model: Model, state: State, slugs: Slugs) -> str:
     return "\n".join([*lines, "", NOTE, ""])
 
 
+def _state_of(need: Need, state: State) -> str:
+    row = state.needs.get(need.id) if state.available else None
+    return row.state if row and row.state else ""
+
+
+def status_page(model: Model, state: State, slugs: Slugs) -> str:
+    """The status page: the count of needs by state, then the needs, not delivered first."""
+    lines = [FRONT.format(title=json.dumps("Status")) + "# Status", ""]
+    everything = list(model.needs)
+    lines += [f"Total: {len(everything)} needs. {_tally(everything, state)}.", ""]
+    nav = f"[Needs board]({BOARD}.md) | [Needs by state]({BY_STATE}.md) | [Plan]({PLAN}.md)"
+    lines += [f"{nav} | [Issue board]({ISSUES}.md)", ""]
+    if not state.available:
+        lines += [f"State: {state.unavailable}.", ""]
+    else:
+        found: dict[str, int] = {}
+        for need in everything:
+            name = _state_of(need, state) or "NOT LISTED"
+            found[name] = found.get(name, 0) + 1
+        names = [*(o for o in ORDER if o in found), *sorted(k for k in found if k not in ORDER)]
+        lines += ["| State | Needs | Share |", "| --- | ---: | ---: |"]
+        for name in names:
+            share = f"{100 * found[name] / len(everything):.0f}%"
+            lines.append(f"| {esc(name)} | {found[name]} | {share} |")
+        lines.append("")
+    skip = ("Who", "Release", "Proofs", "Open issues", "Last source")
+    if state.available:
+        late = [n for n in everything if _state_of(n, state) != "DELIVERED"]
+        late.sort(
+            key=lambda n: ORDER.index(s) if (s := _state_of(n, state)) in ORDER else len(ORDER)
+        )
+        done = [n for n in everything if _state_of(n, state) == "DELIVERED"]
+        groups = [("Not delivered", late), ("Delivered", done)]
+    else:
+        groups = [("Needs", everything)]
+    for title, needs in groups:
+        if needs:
+            lines += [
+                f"## {title}: {len(needs)}",
+                "",
+                *need_table(needs, model, state, slugs, skip),
+            ]
+            lines.append("")
+    if model.releases:
+        lines += [f"## {_word(model)}s", ""]
+        lines += [
+            f"- {_release_link(r, slugs)}: {_tally(_in(r, model), state)}" for r in model.releases
+        ]
+        lines.append("")
+    return "\n".join([*lines, NOTE, ""])
+
+
+def _in(release: Release, model: Model) -> list[Need]:
+    by_id = {n.id: n for n in model.needs}
+    return [by_id[i] for i in release.needs if i in by_id]
+
+
 def problems_page(problems: tuple[str, ...]) -> str:
     """The markdown of the page that lists what could not be read."""
     lines = ["# prodc files with a problem", "", NOTE, ""]
@@ -887,7 +945,7 @@ def problems_page(problems: tuple[str, ...]) -> str:
 
 def pages(model: Model, state: State) -> dict[str, str]:
     """Every page by name: a page per need and per release, ``prodc-problems`` if any."""
-    taken: set[str] = {"prodc-problems", BOARD, BY_STATE, PLAN, ISSUES}
+    taken: set[str] = {"prodc-problems", BOARD, BY_STATE, STATUS, PLAN, ISSUES}
     needs: dict[str, str] = {}
     releases: dict[str, str] = {}
     for need in model.needs:
@@ -898,6 +956,7 @@ def pages(model: Model, state: State) -> dict[str, str]:
         taken.add(releases[release.id])
     slugs = Slugs(needs, releases)
     out = {BOARD: board_page(model, state, slugs), BY_STATE: by_state_page(model, state, slugs)}
+    out[STATUS] = status_page(model, state, slugs)
     out |= {PLAN: plan_page(model, state, slugs), ISSUES: issues_page(model, slugs)}
     out |= {needs[n.id]: need_page(n, model, state, slugs) for n in model.needs}
     out |= {releases[r.id]: release_page(r, model, state, slugs) for r in model.releases}

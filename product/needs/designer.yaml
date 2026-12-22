@@ -730,3 +730,16 @@ needs:
         quote: "I would like to have a system where the tool also allow me to do some fast labeling of data that can be classifying text according to some taxonomy it can be answering kind of text generation tasks like title generation, summarization, translation reduction of documents, name entity recognition like the basic tasks associated to NLP"
         locator: conversation 2026-12-22, after the hub speed fix; he first said "I don't know if this makes sense" and compared it with choosing between three or four design options
     proofs: []
+
+  - id: DK-39
+    text: >
+      Labeling works when the taxonomy is large: thousands of categories, up to ten thousand. The
+      person finds a category by typing in a search over the list, not by number keys. The first
+      version (DK-38) allows at most 9 labels, which fits only small taxonomies.
+    sources:
+      - kind: primary
+        who: Jorge
+        date: '2026-12-22'
+        quote: "thats nice, but consider that some people might have around 3000 cateogires or more even 10k so they have tos earch in the list"
+        locator: conversation 2026-12-22, after he labeled the 20-ticket sample (sample-label-support-tickets) with the 5-label block
+    proofs: []

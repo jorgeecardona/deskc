@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import socket
 import threading
 import urllib.request
 from collections.abc import Iterator
@@ -160,3 +161,163 @@ def test_a_page_cannot_send_data_out(
         tab.wait_for_timeout(WAIT_MS)
         browser.close()
     assert listener.seen == []  # type: ignore[attr-defined]
+
+
+# WebRTC sends UDP packets to any address. Each snippet tries to open a connection whose STUN
+# server is the UDP socket of the test (``P`` is its port).
+WEBRTC = "const c = new C({iceServers: [{urls: 'stun:127.0.0.1:' + P}]}); c.createDataChannel('x');"
+WEBRTC += "c.createOffer().then((o) => c.setLocalDescription(o));"
+WEBRTC_WAYS = {
+    "direct": "const C = window.RTCPeerConnection;",
+    "webkit": "const C = window.webkitRTCPeerConnection;",
+    "frame": (
+        "const i = document.createElement('iframe'); document.documentElement.append(i);"
+        " const C = i.contentWindow.RTCPeerConnection;"
+    ),
+    "srcdoc": (
+        "const i = document.createElement('iframe'); i.srcdoc = '<p>x</p>';"
+        " document.documentElement.append(i);"
+        " i.onload = () => { const C = i.contentWindow.RTCPeerConnection; %s };"
+        " const C = function () {};"
+    ),
+    "restored": (
+        "const i = document.createElement('iframe'); document.documentElement.append(i);"
+        " window.RTCPeerConnection = i.contentWindow.RTCPeerConnection;"
+        " const C = window.RTCPeerConnection;"
+    ),
+}
+
+
+@pytest.fixture
+def udp() -> Iterator[tuple[int, list[int]]]:
+    """A UDP socket and the sizes of the packets it gets."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.settimeout(0.2)
+    got: list[int] = []
+    stop = threading.Event()
+
+    def listen() -> None:
+        while not stop.is_set():
+            try:
+                got.append(len(sock.recvfrom(2048)[0]))
+            except (TimeoutError, OSError):
+                continue
+
+    threading.Thread(target=listen, daemon=True).start()
+    yield sock.getsockname()[1], got
+    stop.set()
+    sock.close()
+
+
+def webrtc_snippet(way: str) -> str:
+    code = WEBRTC_WAYS[way]
+    return code % WEBRTC if "%s" in code else code + WEBRTC
+
+
+def test_the_udp_listener_hears_webrtc_in_an_ordinary_page(
+    udp: tuple[int, list[int]],
+) -> None:
+    port, got = udp
+    with sync_api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except sync_api.Error as error:  # no browser installed
+            pytest.skip(str(error))
+        tab = browser.new_page()
+        tab.set_content(f"<script>const P = {port};{webrtc_snippet('direct')}</script>")
+        tab.wait_for_timeout(WAIT_MS)
+        browser.close()
+    assert got
+
+
+@pytest.mark.parametrize("way", list(WEBRTC_WAYS))
+@pytest.mark.parametrize("kind", ["document", "option"])
+def test_a_page_cannot_open_a_webrtc_connection(
+    way: str, kind: str, board: Any, udp: tuple[int, list[int]]
+) -> None:
+    port, got = udp
+    url = board(
+        kind, f"const P = {port};try {{ {webrtc_snippet(way)} }} catch (e) {{}}", "http://x"
+    )
+    with sync_api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(args=["--host-resolver-rules=MAP *.localhost 127.0.0.1"])
+        except sync_api.Error as error:  # no browser installed
+            pytest.skip(str(error))
+        tab = browser.new_page()
+        tab.goto(url)
+        tab.wait_for_timeout(WAIT_MS)
+        browser.close()
+    assert got == []
+
+
+# A resource hint may open a connection with no request. The listener counts raw TCP connections.
+HINTS = {
+    "preconnect": "const h = document.createElement('link'); h.rel = 'preconnect'; h.href = L;",
+    "preconnect-cors": (
+        "const h = document.createElement('link'); h.rel = 'preconnect';"
+        " h.crossOrigin = ''; h.href = L;"
+    ),
+    "dns-prefetch": "const h = document.createElement('link'); h.rel = 'dns-prefetch'; h.href = L;",
+    "prerender": "const h = document.createElement('link'); h.rel = 'prerender'; h.href = L;",
+    "modulepreload": "const h = document.createElement('link'); h.rel = 'modulepreload'; h.href = L;",
+    "speculation-rules": (
+        "const h = document.createElement('script'); h.type = 'speculationrules';"
+        " h.textContent = JSON.stringify({prefetch: [{source: 'list', urls: [L + '/x']}]});"
+    ),
+}
+
+
+@pytest.fixture
+def tcp() -> Iterator[tuple[int, list[int]]]:
+    """A TCP socket and one entry for each connection it accepts."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(8)
+    sock.settimeout(0.2)
+    got: list[int] = []
+    stop = threading.Event()
+
+    def accept() -> None:
+        while not stop.is_set():
+            try:
+                sock.accept()[0].close()
+                got.append(1)
+            except (TimeoutError, OSError):
+                continue
+
+    threading.Thread(target=accept, daemon=True).start()
+    yield sock.getsockname()[1], got
+    stop.set()
+    sock.close()
+
+
+@pytest.mark.parametrize("hint", list(HINTS))
+@pytest.mark.parametrize("kind", ["document", "option"])
+def test_a_resource_hint_opens_no_connection(
+    hint: str, kind: str, board: Any, tcp: tuple[int, list[int]]
+) -> None:
+    port, got = tcp
+    snippet = HINTS[hint] + " (h.tagName === 'SCRIPT' ? document.body : document.head).append(h);"
+    url = board(kind, snippet, f"http://127.0.0.1:{port}")
+    with sync_api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(args=["--host-resolver-rules=MAP *.localhost 127.0.0.1"])
+        except sync_api.Error as error:  # no browser installed
+            pytest.skip(str(error))
+        tab = browser.new_page()
+        tab.goto(url)
+        tab.wait_for_timeout(WAIT_MS)
+        browser.close()
+    assert got == []
+
+
+def test_the_tcp_listener_hears_a_connection(tcp: tuple[int, list[int]]) -> None:
+    port, got = tcp
+    socket.create_connection(("127.0.0.1", port), timeout=2).close()
+    for _ in range(20):
+        if got:
+            break
+        threading.Event().wait(0.1)
+    assert got

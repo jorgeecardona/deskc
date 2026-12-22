@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- A document or option page can no longer open a WebRTC connection (it sent UDP packets to any address). A test also checks that resource hints (preconnect, dns-prefetch, prefetch, prerender) open no connection.
 - A document or option page can no longer move its own frame to another address (`location = url`, a link click, a meta refresh): the hub serves the page inside a wrapper frame that only allows that one page.
 - The `prodc` space has a "Status" page: needs by state with a share, then the needs not delivered first, then the delivered ones, each linked.
 - The `prodc` space has an "Issue board" (a table per status from the issue front matter, needs as links) and a "Plan" page (releases in order, shipped, delivered, and the current one from `prodc plan --json`). `milestones:` is read as well as `releases:`, and `shipped:` may be a date.

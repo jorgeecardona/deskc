@@ -775,6 +775,23 @@ def with_title(page: str, title: str) -> str:
     return f"{page[: head.end()]}<title>{html.escape(title)}</title>{page[head.end() :]}"
 
 
+# A page may not open a WebRTC connection: it sends UDP packets to any address, and no header stops
+# it (22-12-2026 issue). The names are removed before any script of the page runs.
+NO_WEBRTC = (
+    "<script>for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', "
+    "'RTCRtpSender', 'RTCRtpReceiver', 'RTCIceTransport', 'RTCDtlsTransport', 'RTCSctpTransport'])"
+    " delete window[n];</script>"
+)
+DOCTYPE = re.compile(r"\s*<!doctype[^>]*>", re.IGNORECASE)
+
+
+def before_the_page(page: str) -> str:
+    """Return ``page`` with the script that removes WebRTC before its own scripts (after the doctype)."""
+    found = DOCTYPE.match(page)
+    end = found.end() if found else 0
+    return page[:end] + NO_WEBRTC + page[end:]
+
+
 def with_page_bridge(page: str) -> str:
     """Return ``page`` with the page bridge, and mermaid or React when the page uses it."""
     diagrams = MERMAID_RUNNER + MERMAID_ZOOM if has_mermaid(page) else ""
@@ -787,7 +804,7 @@ def with_page_bridge(page: str) -> str:
     formulas = MATH_RUNNER if has_math(page) else ""
     code = CODE_RUNNER if has_code(page) else ""
     return (
-        page
+        before_the_page(page)
         + PAGE_BRIDGE
         + diagrams
         + tables

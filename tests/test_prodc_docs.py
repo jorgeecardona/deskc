@@ -536,3 +536,28 @@ def test_the_status_page_without_prodc_lists_the_needs(tmp_path: Path, no_prodc:
     text = page(project(tmp_path, BOARD_NEEDS), "prodc-status")
     assert "State: state unavailable (prodc not found)." in text
     assert "## Needs: 3" in text and "[A-2](prodc-need-a-2.md)" in text
+
+
+def _prodc_012(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, drop: str) -> State:
+    """``read_state`` against saved prodc 0.12 JSON, with the key ``drop`` removed from status."""
+    here = Path(__file__).parent
+    status = json.loads((here / "prodc_012_status.json").read_text())
+    status.pop(drop, None)
+    plan = (here / "prodc_012_plan.json").read_text()
+    body = f"print(json.dumps({status!r}) if args[0] == 'status' else {plan!r})"
+    fake_prodc(tmp_path, monkeypatch, body)
+    return prodc_docs.read_state(tmp_path)
+
+
+@pytest.mark.parametrize("drop", ["none", "releases", "milestones"])
+def test_the_keys_of_prodc_012_are_read_with_either_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drop: str
+) -> None:
+    state = _prodc_012(tmp_path, monkeypatch, drop=drop)
+    assert state.available
+    assert state.needs["DK-1"].state == "DELIVERED"
+    assert state.needs["DK-1"].grounds == "delivered"
+    assert state.needs["DK-1"].warrant == "primary:Jorge"
+    assert state.needs["DK-1"].stage == "committed"
+    assert state.releases["M-1"] == prodc_docs.ReleaseState("0", "2", "0.0")
+    assert state.current == "M-1"

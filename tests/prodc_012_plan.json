@@ -1,0 +1,38 @@
+{
+ "current_release": {
+  "id": "M-1",
+  "text": "First"
+ },
+ "current_milestone": {
+  "id": "M-1",
+  "text": "First"
+ },
+ "plan": [
+  {
+   "rank": 1,
+   "id": "N-1",
+   "text": "When a person clicks, the person can see it.",
+   "state": "hole",
+   "warrant": "opinion",
+   "recurrence": 0,
+   "goal": null,
+   "release": "M-1",
+   "milestone": "M-1",
+   "now": true,
+   "issues": []
+  },
+  {
+   "rank": 2,
+   "id": "N-2",
+   "text": "When a person types, the person can see it.",
+   "state": "hole",
+   "warrant": "opinion",
+   "recurrence": 0,
+   "goal": null,
+   "release": "M-1",
+   "milestone": "M-1",
+   "now": true,
+   "issues": []
+  }
+ ]
+}

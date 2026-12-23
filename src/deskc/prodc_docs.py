@@ -445,7 +445,9 @@ def read_state(base: Path) -> State:
                 opinion=_flag(row.get("opinion")),
                 draft=_flag(row.get("draft")),
             )
-    rows = (_table(r) for r in _list(_table(raw).get("releases")))
+    top = _table(raw)
+    # prodc 0.12 writes both keys with the same rows; read the one that exists
+    rows = (_table(r) for r in (_list(top.get("milestones")) or _list(top.get("releases"))))
     listed = {
         _text(r.get("id")): ReleaseState(
             _text(r.get("delivered")), _text(r.get("total")), _text(r.get("coverage"))

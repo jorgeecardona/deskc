@@ -1,0 +1,112 @@
+{
+ "needs": [
+  {
+   "id": "DK-1",
+   "who": "person who asks an agent for design options and decides between them",
+   "role": null,
+   "text": "When an agent writes or changes a design option, the person can see the change on the open board without reloading.\n",
+   "description": null,
+   "state": "delivered",
+   "grounds": "delivered",
+   "warrant": "primary:Jorge",
+   "shape": "event",
+   "client": null,
+   "variant_of": null,
+   "goal": null,
+   "release": null,
+   "milestone": null,
+   "product": true,
+   "draft": false,
+   "stage": "committed",
+   "path": null,
+   "outcome": null,
+   "confidence": "weak",
+   "confidence_detail": [
+    "proof is declared (tag or existence), not a results file"
+   ],
+   "answer": null,
+   "awaits": [],
+   "blocked_by": [],
+   "withdrawn": null,
+   "claim": null,
+   "attestation": null,
+   "delivered": 3,
+   "total": 3,
+   "declared": true,
+   "opinion": false,
+   "only_assumption": false,
+   "evidence_age": null,
+   "last_observed_at": null,
+   "detail": [
+    "test:tests/test_server.py::test_a_changed_file_is_seen_by_the_watcher \u2192 delivered* (test exists)"
+   ],
+   "warnings": [
+    "DELIVERED on an unattested proof link (warrant not reviewed) (#13)",
+    "DELIVERED on declared proofs only: add a results-backed proof (#103)"
+   ]
+  },
+  {
+   "id": "DK-2",
+   "who": "person who asks an agent for design options and decides between them",
+   "role": null,
+   "text": "When the person compares options, they can choose one, and the choice stays in the files. Moving the cards on a canvas was part of this need until 2026-12-21: DK-31 removes the canvas, so that part is superseded and only the choice remains.\n",
+   "description": null,
+   "state": "delivered",
+   "grounds": "delivered",
+   "warrant": "primary:Jorge",
+   "shape": "event",
+   "client": null,
+   "variant_of": null,
+   "goal": null,
+   "release": null,
+   "milestone": null,
+   "product": true,
+   "draft": false,
+   "stage": "committed",
+   "path": null,
+   "outcome": null,
+   "confidence": "weak",
+   "confidence_detail": [
+    "proof is declared (tag or existence), not a results file"
+   ],
+   "answer": null,
+   "awaits": [],
+   "blocked_by": [],
+   "withdrawn": null,
+   "claim": null,
+   "attestation": null,
+   "delivered": 2,
+   "total": 2,
+   "declared": true,
+   "opinion": false,
+   "only_assumption": false,
+   "evidence_age": null,
+   "last_observed_at": null,
+   "detail": [
+    "test:tests/test_store.py::test_choose_marks_the_others_rejected \u2192 delivered* (test exists)"
+   ],
+   "warnings": [
+    "DELIVERED on an unattested proof link (warrant not reviewed) (#13)",
+    "DELIVERED on declared proofs only: add a results-backed proof (#103)"
+   ]
+  }
+ ],
+ "releases": [
+  {
+   "id": "M-1",
+   "text": "First",
+   "coverage": 0.0,
+   "delivered": 0,
+   "total": 2
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M-1",
+   "text": "First",
+   "coverage": 0.0,
+   "delivered": 0,
+   "total": 2
+  }
+ ]
+}

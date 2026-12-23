@@ -438,7 +438,7 @@ provides-extras = ["docs"]
 dev = [
     { name = "mcp", specifier = ">=2,<3" },
     { name = "musil", specifier = ">=0.1" },
-    { name = "prodc", specifier = ">=0.11.4,<0.12" },
+    { name = "prodc", specifier = ">=0.12,<0.13" },
     { name = "pyright", extras = ["nodejs"], specifier = ">=1.1.390" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
@@ -1036,14 +1036,14 @@ wheels = [
 
 [[package]]
 name = "prodc"
-version = "0.11.13"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/ea/87f35f2807123c6c03b1fbb871e4c2782cd4707d500262c36a33b66219ef/prodc-0.11.13.tar.gz", hash = "sha256:84183b2f5151297cdb436d757d639f6438ba805f7b8b72e09c97ef931eafcef4", size = 332208, upload-time = "2026-12-01T09:19:53.741Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3a/c1/71c03213b21489694b198ea0e879a640e7cb593c1db4f9a686b24babca15/prodc-0.12.0.tar.gz", hash = "sha256:53ce951196d7dd2cd9a5af499c0375ee78459f06f6af2b35f0f45db7966d7c57", size = 313944, upload-time = "2026-12-23T15:03:02.972Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/72/b0/8c6f18b3c501092bf84b3baae71a930010b6554c94ebb7922cdf8175f7ce/prodc-0.11.13-py3-none-any.whl", hash = "sha256:be27ab7762f497ae37bb1ad715bfd5eb67d652f1bccae97ea657d5722859c215", size = 225315, upload-time = "2026-12-01T09:19:52.45Z" },
+    { url = "https://files.pythonhosted.org/packages/46/25/0e168ec0de32fc80b1a663dbb0b0b0a40b8135bffb7345c74878821142a9/prodc-0.12.0-py3-none-any.whl", hash = "sha256:75c0b18cc2b6056cb00a24ecd02b03731e1b88b3df4071aad089a5d1e7bc0b74", size = 210922, upload-time = "2026-12-23T15:03:01.451Z" },
 ]
 
 [[package]]

@@ -69,6 +69,7 @@ class Option:
     )
     story: str | None = None  # catalog story id; the option has no HTML file then
     url: str | None = None  # a page of the running app; the option has no HTML file then
+    error: str | None = None  # why the option is not shown: its ``url`` failed the check
 
 
 @dataclass(frozen=True)
@@ -320,25 +321,61 @@ def join_front_matter(meta: dict[str, Any], body: str) -> str:
     return f"---\n{yaml.safe_dump(meta, sort_keys=False).strip()}\n---\n{body}"
 
 
+@dataclass(frozen=True)
+class Problem:
+    """A file of the board that cannot be read, and why."""
+
+    file: str
+    error: str
+
+
+def _option_url(raw: object) -> tuple[str | None, str | None]:
+    """The ``url`` of an option if a frame may show it, else ``None`` and the reason."""
+    if raw is None:
+        return None, None
+    try:
+        return check_page_url(str(raw)), None
+    except ValueError as exc:
+        return None, str(exc)
+
+
 def load_design(path: Path) -> Design:
-    """Read one design YAML file into a ``Design``."""
-    raw = yaml.safe_load(path.read_text())
-    options = tuple(
-        Option(
-            id=o["id"],
-            file=o.get("file", ""),
-            note=o.get("note", ""),
-            state="chosen" if raw.get("chosen") == o["id"] else o.get("state", "proposed"),
-            serves=tuple(o.get("serves", ())),
-            x=o.get("x"),
-            y=o.get("y"),
-            width=o.get("width"),
-            story=o.get("story"),
-            url=o.get("url"),
-        )
-        for o in raw["options"]
-    )
+    """Read one design YAML file into a ``Design``.
+
+    An option whose ``url`` fails ``check_page_url`` keeps no ``url`` and carries ``error``: the
+    board shows the error and draws no frame. Raises ``ValueError`` when the file has no ``view``
+    or is not a design.
+    """
+    try:
+        loaded: Any = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as exc:
+        raise ValueError(f"not a design: {exc!r}") from exc
+    raw = cast("dict[str, Any]", loaded if isinstance(loaded, dict) else {})
+    if not isinstance(raw.get("view"), str) or not raw["view"]:
+        raise ValueError("the file needs a text `view`")
+    try:
+        options = tuple(_read_option(raw, o) for o in cast("list[Any]", raw["options"] or []))
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"not a design: {exc!r}") from exc
     return Design(path.stem, raw["view"], raw.get("title", path.stem), raw.get("chosen"), options)
+
+
+def _read_option(raw: dict[str, Any], o: dict[str, Any]) -> Option:
+    """One option of a design file. The ``url`` is checked here, so no caller can skip it."""
+    url, error = _option_url(o.get("url"))
+    return Option(
+        id=o["id"],
+        file=o.get("file", ""),
+        note=o.get("note", ""),
+        state="chosen" if raw.get("chosen") == o["id"] else o.get("state", "proposed"),
+        serves=tuple(o.get("serves", ())),
+        x=o.get("x"),
+        y=o.get("y"),
+        width=o.get("width"),
+        story=o.get("story"),
+        url=url,
+        error=error,
+    )
 
 
 HTML_META = re.compile(r"\A<!-- deskc: (\{.*?\}) -->\n")
@@ -799,7 +836,25 @@ class Project:
         return self.designs / f"{check_name('design', slug)}.yaml"
 
     def load_designs(self) -> list[Design]:
-        return [self._aged(load_design(p), p) for p in sorted(self.designs.glob("*.yaml"))]
+        """The designs that can be read. One bad file is left out: see ``design_problems``."""
+        return self.read_designs()[0]
+
+    def design_problems(self) -> list[Problem]:
+        """The design files that cannot be read, each with its error."""
+        return self.read_designs()[1]
+
+    def read_designs(self) -> tuple[list[Design], list[Problem]]:
+        """Every design that reads, and a ``Problem`` for each file that does not."""
+        designs: list[Design] = []
+        problems: list[Problem] = []
+        for p in sorted(self.designs.glob("*.yaml")):
+            try:
+                designs.append(self._aged(load_design(p), p))
+            except ValueError as exc:
+                problems.append(Problem(f"designs/{p.name}", str(exc)))
+            except OSError:
+                continue  # went away while it was read
+        return designs, problems
 
     def _aged(self, design: Design, path: Path) -> Design:
         """``design`` with ``updated``: the newest change of its YAML file or option files."""
@@ -1189,15 +1244,21 @@ class Project:
     def doc_path(self, slug: str) -> Path:
         """The file of a document: the HTML one if there is one, else the markdown one."""
         page = self.docs / f"{check_name('document', slug)}.html"
+        own = page.with_suffix(".md")
+        if self.docs.is_symlink() or page.is_symlink() or own.is_symlink():
+            raise ValueError(f"{slug!r} is a link: a link is never followed")
         if page.exists():
             return page
-        own = page.with_suffix(".md")
         found = None if own.exists() else self.outside().get(slug)
         return found.path if found else own
 
     def load_documents(self) -> list[Document]:
         """The documents of ``product/docs``, then the files of each space of ``deskc.toml``."""
-        found = [*self.docs.glob("*.md"), *self.docs.glob("*.html")]
+        found = [
+            p
+            for p in (*self.docs.glob("*.md"), *self.docs.glob("*.html"))
+            if not p.is_symlink() and not self.docs.is_symlink()
+        ]
         documents: list[Document] = []
         # A file can go between the listing and the read, as in a branch switch, or hold text
         # that cannot be read. It is left out: one file must not take the whole list away.

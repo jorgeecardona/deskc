@@ -1,6 +1,5 @@
 """The header of an agent's page shuts every way to send data out (22-12-2026 issue)."""
 
-from deskc.pdf import PDFJS_URL
 from deskc.server import PRINTING, SANDBOXED, frame_headers
 from deskc.wrapper import is_inner_request, wrapper_page
 
@@ -41,11 +40,9 @@ def test_the_printed_page_may_also_open_the_print_dialog() -> None:
     assert rules(header)["connect-src"] == "'none'"
 
 
-def test_only_a_page_with_a_pdf_may_read_from_the_hub() -> None:
-    plain = rules(frame_headers("<p>hi</p>")["Content-Security-Policy"])
-    pdf = rules(
-        frame_headers(f'<script src="{PDFJS_URL}/pdf.min.mjs"></script>')["Content-Security-Policy"]
-    )
+def test_only_a_document_of_the_pdf_kind_may_read_from_the_hub() -> None:
+    plain = rules(frame_headers()["Content-Security-Policy"])
+    pdf = rules(frame_headers(pdf=True)["Content-Security-Policy"])
     assert plain["connect-src"] == "'none'"
     assert pdf["connect-src"] == "'self'"
 

@@ -298,6 +298,7 @@ fetch("/api/ping").then(r => r.json()).then(p => {
 });
 
 let designs = [];
+let designProblems = [];   // design files that cannot be read: { file, error }
 let docs = [];
 let spaces = { problem: null, spaces: [], found: [], suggest: [], enabled: true };   // what deskc.toml says is wrong, if anything
 let kinds = {};            // format -> the facts of that kind of document (deskc/kinds.py)
@@ -318,15 +319,18 @@ const key = (d, o) => `${d.slug}/${o.id}`;
 // A story option points the frame at the catalog's own server. The catalog is another origin than
 // the board, so allow-same-origin lets its scripts load without giving them the board.
 const NO_CATALOG = "<p style='font:14px system-ui;padding:16px;color:#5b6477'>This project has no catalog. Run <code>deskc catalog</code>.</p>";
+const escapeHtml = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function frameSource(o) {
+  // A url that failed the hub's check has no frame: the person reads why.
+  if (o.error) return { srcdoc: `<p style='font:14px system-ui;padding:16px;color:#9b2c1f'>This option cannot be shown: ${escapeHtml(o.error)}</p>` };
   if (o.url) return { src: o.url };
   if (!o.story) return { src: `/files/${o.file}?v=${Date.now()}` };
   if (!catalogUrl) return { srcdoc: NO_CATALOG };
   return { src: `${catalogUrl}/iframe.html?id=${encodeURIComponent(o.story)}&viewMode=story` };
 }
 function setFrame(f, o) {
-  const live = o.story || o.url;
-  f.setAttribute("sandbox", o.url ? "allow-scripts allow-same-origin allow-forms"
+  const live = o.story || o.url || o.error;
+  f.setAttribute("sandbox", o.error ? "" : o.url ? "allow-scripts allow-same-origin"
     : o.story ? "allow-scripts allow-same-origin" : "allow-scripts");
   const { src, srcdoc } = frameSource(o);
   // A story or app frame loads once: its server reloads it itself, and a new src would reset it.
@@ -351,7 +355,8 @@ const nbParam = () => Object.keys(nbLook).length ? "&nb=" + encodeURIComponent(J
 async function refresh() {
   const board = await fetch("/api/board").then(r => r.json());
   // An older hub still running after an upgrade sends no kinds: the list must draw anyway.
-  ({ designs, docs, notes, shots, spaces, kinds = {} } = board);
+  ({ designs, docs, notes, shots, spaces, kinds = {}, problems = [] } = board);
+  designProblems = problems;
   catalogUrl = board.catalog.url;
   if (!document.getElementById("settings").hidden) renderFolders();
   sync();
@@ -963,7 +968,7 @@ function buildOverlay() {
   for (const o of d.options) {
     const had = overlay.frames.get(o.id);
     if (had) {
-      if (o.story || o.url) setFrame(had, o);   // a replaced story or address
+      if (o.story || o.url || o.error) setFrame(had, o);   // a replaced story or address
       continue;
     }
     const f = o.shot ? shotView(o.shot) : document.createElement("iframe");
@@ -1892,7 +1897,8 @@ function renderDocList() {
       textContent: `Searching is still being prepared: ${search.building.replace("/", " of ")}.` })] : []),
     ...(hits && search.indexing ? [Object.assign(document.createElement("div"), { className: "empty", id: "side-indexing",
       textContent: `${search.indexing} PDF${search.indexing > 1 ? "s" : ""} still being read.` })] : []),
-    ...(spaces.problem ? [problem] : []), ...items, ...rest);
+    ...(spaces.problem ? [problem] : []), ...designProblems.map(p => Object.assign(document.createElement("div"),
+      { className: "empty problem", textContent: `${p.file}: ${p.error}` })), ...items, ...rest);
   renderChips();
   if (place) {
     const at = document.querySelector(`#side [data-key="${CSS.escape(place)}"]`);

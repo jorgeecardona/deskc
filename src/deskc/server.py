@@ -54,7 +54,7 @@ from deskc.kinds import SPECS, DocumentKind, kind_of
 from deskc.label_block import LABEL_RUNNER, Sittings, counts_of, has_label, with_state
 from deskc.log import LOG
 from deskc.notebook_look import clean_look, looks_for_board
-from deskc.pdf import PDF_MARK, PDFJS_FILES, PDFJS_URL, pdf_token, token_ok
+from deskc.pdf import PDF_MARK, PDFJS_FILES, pdf_token, token_ok
 from deskc.projects import Registry
 from deskc.react import REACT_FILE, REACT_RUNNER, REACT_URL, has_react
 from deskc.render import (
@@ -127,14 +127,15 @@ PRINTING = {
 }
 
 
-def frame_headers(page: str, *, printing: bool = False) -> dict[str, str]:
+def frame_headers(*, pdf: bool = False, printing: bool = False) -> dict[str, str]:
     """The security headers of a page of an agent.
 
-    A page that draws a PDF may also read that one file from this hub (``connect-src 'self'``):
-    the file is sent only with the token in the page.
+    A document of the PDF kind may also read its one file from this hub (``connect-src 'self'``):
+    the file is sent only with the token in the page. The kind of the document decides, never the
+    text of the page: a document that only names the viewer does not get it.
     """
     headers = dict(PRINTING if printing else SANDBOXED)
-    if PDFJS_URL in page:
+    if pdf:
         headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
             "connect-src 'none'", "connect-src 'self'"
         )
@@ -1106,9 +1107,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _board_json(self, project: Project) -> bytes:
         """Everything the page draws its lists from."""
+        designs, problems = project.read_designs()
         return json.dumps(
             {
-                "designs": [asdict(d) for d in project.load_designs()],
+                "designs": [asdict(d) for d in designs],
+                "problems": [asdict(p) for p in problems],
                 "docs": [asdict(d) for d in project.load_documents()],
                 "spaces": project.spaces_info(),
                 "notes": [asdict(n) for n in project.load_notes()],
@@ -1312,11 +1315,12 @@ class Handler(BaseHTTPRequestHandler):
         else:
             # The print dialog is a modal, which the sandbox blocks unless allowed.
             bridged = with_page_bridge(page)
+            is_pdf = kind_of(project.doc_path(slug)) is DocumentKind.PDF
             self.send_body(
                 200,
                 bridged.encode(),
                 "text/html; charset=utf-8",
-                frame_headers(bridged, printing=printing),
+                frame_headers(pdf=is_pdf, printing=printing),
             )
 
     def _send_logs(self) -> None:
@@ -1353,7 +1357,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send_asset(self, project: Project, name: str) -> None:
         target = project.assets / name
-        if not ASSET_FILE.match(name) or not target.is_file():
+        links = (project.docs, project.assets, target.parent, target)
+        if not ASSET_FILE.match(name) or any(p.is_symlink() for p in links) or not target.is_file():
             self._not_found()
             return
         # No same-origin policy here: a document's page has an origin of its own and must load it.

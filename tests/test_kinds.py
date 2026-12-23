@@ -66,7 +66,7 @@ def test_the_page_gets_the_facts_of_each_kind_from_the_api() -> None:
         '"kinds": {kind: asdict(spec) for kind, spec in SPECS.items()}'
         in Path(server.__file__).read_text()
     )
-    assert "({ designs, docs, notes, shots, spaces, kinds = {} } = board);" in PAGE
+    assert "({ designs, docs, notes, shots, spaces, kinds = {}, problems = [] } = board);" in PAGE
     assert 'format === "' not in PAGE and 'format !== "' not in PAGE
 
 

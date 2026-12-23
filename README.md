@@ -972,6 +972,9 @@ bridge, and they need the catalog to be running.
   project on screen.
 - A sandboxed frame for each page. A script in a page cannot send data out of the browser or move
   its own frame to another address.
+- A design file that cannot be read (no `view`) is listed as a problem on the board, and an option
+  whose `url` is not on this computer shows an error and no frame. A symlink in `docs/` is never
+  served.
 - Writes are atomic and names are checked, so an agent cannot write outside `product/`.
 
 ## Limits

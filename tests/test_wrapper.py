@@ -98,4 +98,4 @@ def test_only_the_board_may_frame_the_wrapper(get: Callable[..., tuple[str, str]
 
 def test_the_board_page_cannot_be_framed(get: Callable[..., tuple[str, str]]) -> None:
     _page, policy = get("/")
-    assert policy == "frame-ancestors 'none'"
+    assert "frame-ancestors 'none'" in policy

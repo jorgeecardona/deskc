@@ -978,6 +978,8 @@ bridge, and they need the catalog to be running.
 - No other site can frame the board or a page (`frame-ancestors`), so a site cannot trick a click
   on Delete or Choose. The bare page of a document is given only to the board's frame and to the
   hub's own PDF export.
+- An answer or a label from a document that runs its own code (HTML, or a `react` block) is not
+  saved as yours: the board asks you to confirm an answer, and labels are off in such a document.
 - Writes are atomic and names are checked, so an agent cannot write outside `product/`.
 
 ## Limits

@@ -186,15 +186,19 @@ class Client:
     def __init__(self, port: int) -> None:
         self.port = port
 
-    def call(
+    def call(  # noqa: PLR0913 (a method, a path, a host and what a test changes)
         self,
         method: str,
         path: str,
         host: str,
         body: dict[str, Any] | None = None,
         origin: str | None = None,
+        *,
+        board: bool = False,
     ) -> tuple[int, Any]:
         headers = {"Host": host}
+        if board:
+            headers["X-Deskc-Board"] = "1"
         if origin is not None:
             headers["Origin"] = origin
         payload = json.dumps(body) if body is not None else None
@@ -766,9 +770,11 @@ def test_an_answer_needs_the_boards_own_page_and_a_question_the_document_asks(
         {**body, "target": "design/x"},
         {**body, "target": "doc/missing"},
     ):
-        assert client.call("POST", "/api/answer", host, bad, origin=own)[0] == 400
-    assert client.call("POST", "/api/answer", host, body, origin=own)[0] == 200
-    assert client.call("POST", "/api/answer", host, body, origin=own)[0] == 400  # a repeat
+        assert client.call("POST", "/api/answer", host, bad, origin=own, board=True)[0] == 400
+    # the board's own header: a frame cannot send it, so a post without it is refused
+    assert client.call("POST", "/api/answer", host, body, origin=own)[0] == 400
+    assert client.call("POST", "/api/answer", host, body, origin=own, board=True)[0] == 200
+    assert client.call("POST", "/api/answer", host, body, origin=own, board=True)[0] == 400  # again
     (note,) = project.load_notes()
     assert (note.kind, note.ask_id, note.text) == ("answer", "pick", "A")
     page = client.call("GET", "/docs/plan.html", host)[1]
@@ -1430,3 +1436,29 @@ def test_an_env_file_value_is_in_no_api_answer_and_no_log_line(
     log = hub_module.log_path()
     seen.append(log.read_text() if log.exists() else "")
     assert sentinel not in "\n".join(seen)
+
+
+def test_an_answer_from_a_document_with_its_own_code_waits_for_the_person(
+    hub_client: tuple[Client, Path],
+) -> None:
+    client, folder = hub_client
+    register(client, folder)
+    project = Project("shop", folder)
+    ask = "```ask\nquestion: Which?\nid: pick\noptions: [A, B]\n```\n"
+    project.write_document("plan", "# Plan\n\n" + ask)
+    project.write_document(
+        "coded", "# Coded\n\n" + ask + "\n```react\nexport default () => <p/>;\n```\n"
+    )
+    host = f"shop.localhost:{client.port}"
+    own = f"http://{host}"
+    body = {"ask": "pick", "choices": ["A"]}
+    plain, coded = {**body, "target": "doc/plan"}, {**body, "target": "doc/coded"}
+    # a page with only the scripts of deskc: the press of the person is the proof
+    assert client.call("POST", "/api/answer", host, plain, origin=own, board=True)[0] == 200
+    # a page with the author's code: the hub asks the board to draw a confirm first
+    status, reply = client.call("POST", "/api/answer", host, coded, origin=own, board=True)
+    assert (status, reply["confirm"]) == (409, True)
+    assert [n.target for n in project.load_notes()] == ["doc/plan"]
+    confirmed = {**coded, "confirmed": True}
+    assert client.call("POST", "/api/answer", host, confirmed, origin=own, board=True)[0] == 200
+    assert [n.target for n in project.load_notes()] == ["doc/plan", "doc/coded"]

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Safer board (patch 3 of the hardening issue, closes it): a document that runs its own code (an HTML document or a `react` block) can no longer record an answer as yours: the board asks you to confirm first, and label blocks are off in such a document. `/api/answer` and `/api/label` need the board's own header. `/api/*` carries `nosniff` and `Cross-Origin-Resource-Policy`, and the board page has a Content-Security-Policy.
 - Safer board (patch 2 of the hardening issue): no other site can frame the board, a document, or an option page (`frame-ancestors`); only the board's own address may. A request for `?export=1` needs a token that only the hub's own PDF export holds. A request with no `Sec-Fetch-Dest` header (a script, an old browser) gets the wrapper, not the bare page.
 - Safer board (patch 1 of the hardening issue): an option whose `url` is not on this computer is shown with an error and no frame, and a url option no longer gets `allow-forms`. A document gets the PDF read rule by its kind, not because its text names the viewer. A symlink in `docs/` or `docs/assets` is not served. A design file with no `view` is listed as a problem and the board still loads.
 - The security issue on data sent out of a page is closed: every channel measured (16) is blocked, and the issue lists them with the test of each.

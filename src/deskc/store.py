@@ -40,6 +40,7 @@ from deskc.kinds import DocumentKind, kind_of
 from deskc.notebook import notebook_html, notebook_title
 from deskc.pages import check_page_url
 from deskc.pdf import pdf_fragment
+from deskc.react import has_react
 from deskc.render import MARKDOWN_CSS, markdown_html, markdown_slides
 from deskc.sections import part_of
 from deskc.slides import SECTION, deck_page, split_slides
@@ -1578,6 +1579,18 @@ class Project:
         it is, a part of a page inside the reading layout, under its title.
         """
         return render_page(self.doc_path(slug), look=self.look_of(slug))
+
+    def has_own_code(self, slug: str) -> bool:
+        """Whether code that the document's author wrote runs in its page.
+
+        An HTML document runs its own code. A markdown document runs the author's code only in a
+        ``react`` block: any other raw HTML in it is escaped. A page without author code runs only
+        the scripts of deskc, which post an answer or a label only for a press of the person.
+        """
+        path = self.doc_path(slug)
+        if kind_of(path) is DocumentKind.HTML:
+            return True
+        return has_react(self.render_document(slug))
 
     def look_of(self, slug: str) -> str:
         """The ``look`` of the space a document is in. "" for any other document."""

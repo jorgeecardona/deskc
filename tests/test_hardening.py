@@ -173,3 +173,28 @@ def test_a_linked_assets_folder_is_not_served(
     plain.rmdir()
     plain.symlink_to(elsewhere, target_is_directory=True)
     assert get("/docs/assets/d/r.png")[0] == 404
+
+
+def test_the_api_is_not_sniffed_and_not_embedded_by_another_site(
+    root: Path, get: Callable[..., Reply]
+) -> None:
+    for path in ("/api/board", "/api/ping", "/api/notes"):
+        _status, _body, headers = get(path)
+        assert headers["X-Content-Type-Options"] == "nosniff", path
+        assert headers["Cross-Origin-Resource-Policy"] == "same-origin", path
+    # the hub's own pages keep their other headers
+    assert "Cross-Origin-Resource-Policy" not in get("/")[2]
+
+
+def test_the_board_page_has_a_policy_that_frames_only_this_computer(
+    get: Callable[..., Reply],
+) -> None:
+    _status, _body, headers = get("/")
+    rules = dict(p.strip().split(" ", 1) for p in headers["Content-Security-Policy"].split(";"))
+    assert rules["frame-ancestors"] == "'none'"
+    assert rules["connect-src"] == "'self'"
+    assert rules["default-src"] == "'none'"
+    assert "unsafe-eval" not in rules["script-src"]
+    assert "*" not in rules["script-src"].split()
+    assert "http:" not in rules["frame-src"].split()
+    assert "https://evil.example" not in rules["frame-src"]

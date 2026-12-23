@@ -53,13 +53,15 @@ def test_a_found_folder_has_a_mark_and_add_folder_writes_deskc_toml(
         assert "docs-adr" in tab.inner_text("#folder-list")
         tab.fill("#folder-path", "../outside")
         tab.click("#folder-go")
-        tab.wait_for_function("document.getElementById('folder-msg').classList.contains('bad')")
+        tab.wait_for_function(
+            "() => document.getElementById('folder-msg').classList.contains('bad')"
+        )
         assert "inside the repository" in tab.inner_text("#folder-msg")
 
         tab.fill("#folder-path", "notes")
         tab.click("#folder-go")
         tab.wait_for_function(
-            "document.getElementById('folder-msg').textContent.startsWith('Added')"
+            "() => document.getElementById('folder-msg').textContent.startsWith('Added')"
         )
         text = (root / "deskc.toml").read_text()
         assert text.startswith("# keep me\n")
@@ -67,11 +69,13 @@ def test_a_found_folder_has_a_mark_and_add_folder_writes_deskc_toml(
             {"name": "notes", "path": "notes", "include": "*.md"}
         ]
         tab.wait_for_function(
-            "document.getElementById('side').innerText.includes('notes · read-only')"
+            "() => document.getElementById('side').innerText.includes('notes · read-only')"
         )
 
         tab.click("#folder-list button")  # Pin the found docs-adr
-        tab.wait_for_function("!document.getElementById('side').innerText.includes('· found')")
+        tab.wait_for_function(
+            "() => !document.getElementById('side').innerText.includes('· found')"
+        )
         assert [s["name"] for s in tomllib.loads((root / "deskc.toml").read_text())["space"]] == [
             "notes",
             "docs-adr",

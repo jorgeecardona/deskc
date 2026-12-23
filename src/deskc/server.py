@@ -108,6 +108,28 @@ FRAME_RULES = (
     "frame-src 'none'",
     "base-uri 'none'",
 )
+# The board page itself. It runs only its own inline script and style, reads from this hub, and
+# frames this hub's pages and the running app of a url option (this computer only: ``check_page_url``).
+LOOPBACK_FRAMES = " ".join(
+    f"{scheme}://{host}:*"
+    for scheme in ("http", "https")
+    for host in ("localhost", "127.0.0.1", "*.localhost")
+)
+BOARD_POLICY = "; ".join(
+    (
+        "default-src 'none'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        f"frame-src 'self' {LOOPBACK_FRAMES}",
+        "form-action 'none'",
+        "base-uri 'none'",
+        "object-src 'none'",
+        "frame-ancestors 'none'",
+    )
+)
 SANDBOXED = {"Content-Security-Policy": "; ".join(("sandbox allow-scripts", *FRAME_RULES))}
 VENDORED = {
     MERMAID_URL: MERMAID_FILE,
@@ -867,6 +889,14 @@ def board_page_asks(headers: Message) -> bool:
     return origin_ok(headers.get("Origin"), headers.get("Host"))
 
 
+class NeedsConfirmError(ValueError):
+    """The answer comes from a document that runs its own code: the person must confirm it."""
+
+
+class CodeLabelsError(ValueError):
+    """A label from a document that runs its own code is refused."""
+
+
 def agent_message(body: dict[str, Any]) -> dict[str, Any]:
     """Return the ``agent`` message for a posted body. Raises ``ValueError`` if it is invalid."""
     fields = {key: body.get(key) for key in ("id", "name", "color", "action")}
@@ -1040,6 +1070,10 @@ class Handler(BaseHTTPRequestHandler):
             if status != HTTPStatus.NOT_MODIFIED:
                 self.send_header("Content-Length", str(len(body)))
             sent = {"Cache-Control": "no-store", **(headers or {})}
+            if self.path.split("?")[0].startswith("/api/"):
+                # A browser must not read data as a page, and another site must not embed it.
+                sent.setdefault("X-Content-Type-Options", "nosniff")
+                sent.setdefault("Cross-Origin-Resource-Policy", "same-origin")
             if content_type.startswith("text/html") and "Content-Security-Policy" not in sent:
                 sent["Content-Security-Policy"] = (
                     "frame-ancestors 'none'"  # no site frames a hub page
@@ -1163,7 +1197,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/notebook-looks": looks_for_board,
         }
         if path == "/":
-            self.send_body(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            self.send_body(
+                200,
+                (STATIC / "index.html").read_bytes(),
+                "text/html; charset=utf-8",
+                {"Content-Security-Policy": BOARD_POLICY},
+            )
         elif path in api:
             self._json(200, api[path]())
         elif path.startswith("/api/doc/") and path.removeprefix("/api/doc/") in (
@@ -1483,7 +1522,7 @@ class Handler(BaseHTTPRequestHandler):
     # real status code instead.
     do_HEAD = do_GET  # noqa: N815
 
-    def do_POST(self) -> None:
+    def do_POST(self) -> None:  # noqa: PLR0911 (one return for each refusal)
         routed = self._route()
         if routed is None:
             return
@@ -1502,6 +1541,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             result = self._hub_post(data) if board is None else self._board_post(board, data)
+        except NeedsConfirmError as exc:
+            self._json(409, {"confirm": True, "error": str(exc)})
+            return
+        except CodeLabelsError as exc:
+            LOG.warning("refused %s: %s", self.path, exc)
+            self._json(403, {"error": str(exc)})
+            return
         except (KeyError, ValueError, FileNotFoundError, TypeError) as exc:
             LOG.warning("refused %s: unknown or invalid name", self.path)
             # A refused folder says why. Other errors keep their one answer.
@@ -1564,14 +1610,20 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": boards.forget(str(body["name"]))}
         return None
 
+    def _from_board(self) -> bool:
+        """Whether a post is from the board page: its header, same-origin, and an ``Origin``."""
+        return self.headers.get("Origin") is not None and board_page_asks(self.headers)
+
     def _answer_post(self, board: ProjectBoard, body: dict[str, Any]) -> dict[str, Any]:
         """Record a person's answer to a question of a document. Only this board's page sends one."""
         project = board.project
         target, choices = body["target"], body["choices"]
-        if self.headers.get("Origin") is None or not isinstance(target, str):
+        if not self._from_board() or not isinstance(target, str):
             raise ValueError("not an answer from this board")
         if not target.startswith("doc/") or not isinstance(choices, list):
             raise ValueError("an answer is to a document")
+        if project.has_own_code(target.removeprefix("doc/")) and body.get("confirmed") is not True:
+            raise NeedsConfirmError("the code of the document wants to record this answer")
         if not all(isinstance(c, str) for c in cast("list[object]", choices)):
             raise ValueError("choices are text")
         slide = None if body.get("slide") is None else int(body["slide"])
@@ -1589,11 +1641,15 @@ class Handler(BaseHTTPRequestHandler):
         """
         project = board.project
         target = body["target"]
-        if self.headers.get("Origin") is None or not isinstance(target, str):
+        if not self._from_board() or not isinstance(target, str):
             raise ValueError("not an answer from this board")
         if not target.startswith("doc/"):
             raise ValueError("a label is for a document")
         slug, block_id = target.removeprefix("doc/"), str(body["block"])
+        if project.has_own_code(slug):
+            raise CodeLabelsError(
+                "labels are off in a document that runs its own code (HTML or a react block)"
+            )
         answer, item = str(body["answer"]), str(body["item"])
         label = body.get("label")
         if label is not None and not isinstance(label, str):

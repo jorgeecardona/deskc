@@ -92,6 +92,11 @@
   #side .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #side .empty { color:var(--mute); padding:0 8px; font-size:12px; }
   #side .empty.problem { color:#9b2c1f; padding-bottom:8px; }
+  #confirm-bar { position:fixed; left:50%; bottom:72px; transform:translateX(-50%); z-index:50; max-width:min(720px, 92vw);
+    display:flex; gap:12px; align-items:center; padding:12px 16px; background:#fff; color:#1b1f2a; border:2px solid #9b2c1f;
+    border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,.25); font:14px system-ui; }
+  #confirm-bar[hidden] { display:none; }
+  #confirm-bar span { overflow-wrap:anywhere; }
   /* What shows when nothing is open. */
   #home { position:fixed; inset:48px 0 0 var(--side-w); margin:0; padding:120px 24px; background:var(--board); text-align:center; color:var(--mute); }
   body.side-closed #home { left:0; }
@@ -1568,6 +1573,27 @@ window.addEventListener("message", (e) => {
 });
 
 // ---------- answers to the questions of a document ----------
+// The hub says 409 when the answer comes from a document that runs its own code: that code can post
+// the message by itself. The board draws this bar, and only a press of the person on it sends the answer.
+const confirmBar = document.createElement("div");
+confirmBar.id = "confirm-bar";
+confirmBar.hidden = true;
+confirmBar.setAttribute("role", "alertdialog");
+document.body.append(confirmBar);
+function confirmWith(text) {
+  if (!confirmBar.hidden) return Promise.resolve(false);   // one question at a time
+  return new Promise((resolve) => {
+    const done = (yes) => { confirmBar.hidden = true; confirmBar.replaceChildren(); resolve(yes); };
+    const words = Object.assign(document.createElement("span"), { textContent: text });
+    const yes = Object.assign(document.createElement("button"), { textContent: "Confirm", onclick: () => done(true) });
+    const no = Object.assign(document.createElement("button"), { textContent: "Cancel", onclick: () => done(false) });
+    confirmBar.replaceChildren(words, yes, no);
+    confirmBar.hidden = false;
+    no.focus();
+  });
+}
+// Same-origin, with the header only the board page can send: a frame cannot add it.
+const boardPost = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body), headers: { "X-Deskc-Board": "1" } });
 const answered = new Map();   // the last answer sent for each question, so a repeat is dropped
 window.addEventListener("message", async (e) => {
   if (e.data?.deskc !== "answer") return;
@@ -1583,7 +1609,12 @@ window.addEventListener("message", async (e) => {
   if (same) return reply(false, "That is already your answer.");
   const body = { target, ask, choices, slide: isDeck() ? overlay.slide : null };
   try {
-    const res = await fetch("/api/answer", { method: "POST", body: JSON.stringify(body) });
+    let res = await boardPost("/api/answer", body);
+    if (res.status === 409) {
+      const said = `The code of this document wants to record the answer "${choices.join(", ") || "none"}" to ${ask}. Was that you?`;
+      if (!(await confirmWith(said))) return reply(false, "Cancelled.");
+      res = await boardPost("/api/answer", { ...body, confirmed: true });
+    }
     if (!res.ok) return reply(false, "Not sent: the document may have changed, or that is already your answer.");
     answered.set(`${target} ${ask}`, JSON.stringify(choices));
     reply(true);
@@ -1612,7 +1643,7 @@ window.addEventListener("message", (e) => {
   const reply = (ok, message, state) => e.source.postMessage({ deskc: "labeled", block, item, answer, ok, message, state }, "*");
   labelQueue = labelQueue.then(async () => {
     try {
-      const res = await fetch("/api/label", { method: "POST", body: JSON.stringify(body) });
+      const res = await boardPost("/api/label", body);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) return reply(false, data.error || "Not saved: the document may have changed.");
       reply(true, "", data.state ?? null);

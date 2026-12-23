@@ -54,10 +54,10 @@ def test_a_slow_page_says_loading_then_shows(site: str, tab: Any) -> None:
 
     tab.route("**/docs/one.html*", hold_the_first)
     tab.goto(f"{site}#doc/one")
-    tab.wait_for_function("document.getElementById('ov-status')?.hidden === false")
+    tab.wait_for_function("() => document.getElementById('ov-status')?.hidden === false")
     assert "Loading" in tab.inner_text("#ov-status")
     held[0].continue_()
-    tab.wait_for_function("document.getElementById('ov-status').hidden")
+    tab.wait_for_function("() => document.getElementById('ov-status').hidden")
 
 
 def test_a_page_that_does_not_load_has_a_retry(site: str, tab: Any) -> None:
@@ -70,8 +70,10 @@ def test_a_page_that_does_not_load_has_a_retry(site: str, tab: Any) -> None:
 
     tab.route("**/docs/one.html*", never_answer_the_first)
     tab.goto(f"{site}#doc/one")
-    tab.wait_for_function("document.getElementById('ov-status')?.textContent.includes('Retry')")
+    tab.wait_for_function(
+        "() => document.getElementById('ov-status')?.textContent.includes('Retry')"
+    )
     assert "did not load" in tab.inner_text("#ov-status")
     tab.click("#ov-status button")
-    tab.wait_for_function("document.getElementById('ov-status').hidden")
+    tab.wait_for_function("() => document.getElementById('ov-status').hidden")
     assert len(asked) == 2

@@ -231,11 +231,15 @@ class Hub:
     def __init__(self, port: int) -> None:
         self.port = port
 
-    def post(self, body: dict[str, Any], *, origin: bool = True) -> tuple[int, dict[str, Any]]:
+    def post(
+        self, body: dict[str, Any], *, origin: bool = True, board: bool = True
+    ) -> tuple[int, dict[str, Any]]:
         host = f"shop.localhost:{self.port}"
         headers = {"Host": host}
         if origin:
             headers["Origin"] = f"http://{host}"
+        if board:
+            headers["X-Deskc-Board"] = "1"
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
         connection.request("POST", "/api/label", json.dumps(body), headers)
         reply = connection.getresponse()
@@ -377,3 +381,23 @@ def test_the_endpoint_caps_ms_and_keeps_how_the_label_was_found(
     assert client.post(body(item="2", rank="two"))[0] == 400
     assert client.post(body(item="2", source="tree"))[0] == 400
     assert len(read_lines(answers_file(project))) == 1
+
+
+def test_the_endpoint_needs_the_header_that_only_the_board_page_sends(
+    hub: tuple[Hub, Project, HubServer],
+) -> None:
+    client, project, _ = hub
+    assert client.post(body(), board=False)[0] == 400
+    assert not answers_file(project).exists()
+
+
+def test_a_document_that_runs_its_own_code_cannot_label(
+    hub: tuple[Hub, Project, HubServer],
+) -> None:
+    client, project, _ = hub
+    project.write_document("tweets", DOC + "\n```react\nexport default () => <p>x</p>;\n```\n")
+    status, data = client.post(body())
+    assert status == 403
+    assert "own code" in data["error"]
+    assert not answers_file(project).exists()
+    assert client.post(body(answer="pause", label=None))[0] == 403

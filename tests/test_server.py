@@ -15,6 +15,7 @@ from typing import Any, cast
 
 import pytest
 
+from conftest import granted
 from deskc import hub as hub_module
 from deskc import server as server_module
 from deskc import spaces
@@ -198,7 +199,7 @@ class Client:
             headers["Origin"] = origin
         payload = json.dumps(body) if body is not None else None
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
-        connection.request(method, path, payload, headers)
+        connection.request(method, granted(path), payload, headers)
         reply = connection.getresponse()
         raw = reply.read()
         connection.close()
@@ -470,7 +471,7 @@ def test_agent_pages_cannot_act_as_the_board(hub_client: tuple[Client, Path]) ->
     host = f"shop.localhost:{client.port}"
     for path in ("/files/home/a.html", "/docs/hours.html"):
         connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
-        connection.request("GET", path, headers={"Host": host})
+        connection.request("GET", granted(path), headers={"Host": host})
         reply = connection.getresponse()
         policy = str(reply.getheader("Content-Security-Policy"))
         assert policy.startswith("sandbox allow-scripts; default-src 'none'")
@@ -505,7 +506,7 @@ def test_only_the_print_page_may_open_the_print_dialog(hub_client: tuple[Client,
     host = f"shop.localhost:{client.port}"
     for path, allowed in (("/docs/brief.html", False), ("/docs/brief.html?print=1", True)):
         connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
-        connection.request("GET", path, headers={"Host": host})
+        connection.request("GET", granted(path), headers={"Host": host})
         reply = connection.getresponse()
         policy = str(reply.getheader("Content-Security-Policy"))
         assert ("allow-modals" in policy) is allowed
@@ -792,7 +793,7 @@ def test_the_print_route_names_the_page_by_the_document(hub_client: tuple[Client
     Project("shop", folder).write_document("brief", "# The brief")
     host = f"shop.localhost:{client.port}"
     connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
-    connection.request("GET", "/docs/brief.html?print=1", headers={"Host": host})
+    connection.request("GET", granted("/docs/brief.html?print=1"), headers={"Host": host})
     body = connection.getresponse().read()
     connection.close()
     assert b"<title>The brief</title>" in body
@@ -820,7 +821,7 @@ def test_the_board_page_has_the_fonts_and_the_search_box(hub_client: tuple[Clien
 
 def fetch(client: Client, path: str) -> tuple[int, str | None, bytes]:
     connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
-    connection.request("GET", path, headers={"Host": "shop.localhost"})
+    connection.request("GET", granted(path), headers={"Host": "shop.localhost"})
     reply = connection.getresponse()
     out = (reply.status, reply.getheader("Access-Control-Allow-Origin"), reply.read())
     connection.close()
@@ -893,7 +894,7 @@ def test_the_route_sends_the_file_to_a_page_of_the_board(
     assert reply.getheader("Content-Type") == "application/pdf"
     assert reply.getheader("Content-Disposition") == 'attachment; filename="brief.pdf"'
     assert reply.read() == b"%PDF-1.4 ok"
-    assert seen.read_text().endswith("/docs/brief.html?print=1&export=1&paper=letter&style=serif")
+    assert "/docs/brief.html?print=1&export=1&paper=letter&style=serif&ht=" in seen.read_text()
 
 
 @pytest.mark.parametrize(
@@ -946,7 +947,9 @@ def test_a_failed_export_says_why(
 
 def print_page(client: Client, query: str) -> str:
     connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
-    connection.request("GET", f"/docs/brief.html?{query}", headers={"Host": "shop.localhost"})
+    connection.request(
+        "GET", granted(f"/docs/brief.html?{query}"), headers={"Host": "shop.localhost"}
+    )
     return connection.getresponse().read().decode()
 
 
@@ -1188,7 +1191,9 @@ def test_head_on_a_space_doc_page_returns_200_not_501(hub_client: tuple[Client, 
     (folder / "deskc.toml").write_text('[[space]]\nname = "nb"\npath = "nb"\ninclude = "*.ipynb"\n')
     register(client, folder)
     connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=3)
-    connection.request("HEAD", "/docs/nb-analysis.html", headers={"Host": "shop.localhost"})
+    connection.request(
+        "HEAD", granted("/docs/nb-analysis.html"), headers={"Host": "shop.localhost"}
+    )
     status = connection.getresponse().status
     connection.close()
     assert status == 200

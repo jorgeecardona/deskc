@@ -11,6 +11,7 @@ import pytest
 
 from deskc.projects import Registry
 from deskc.server import Boards, make_server
+from deskc.wrapper import hub_token
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
@@ -124,6 +125,6 @@ def test_folds_open_on_click_search_and_print(address: str) -> None:
         page.wait_for_function("document.querySelector('details.deskc-expl').open")
 
         assert not page.locator("details.deskc-proof").evaluate("d => d.open")
-        tab.goto(address + "?print=1&export=1&paper=A4")
+        tab.goto(address + "?print=1&export=1&paper=A4&ht=" + hub_token("/docs/m-mod.html"))
         assert tab.locator("details.deskc-fold:not([open])").count() == 0
         browser.close()

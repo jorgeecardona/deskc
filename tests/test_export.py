@@ -17,6 +17,7 @@ from deskc.export import (
     to_pdf,
 )
 from deskc.store import Project
+from deskc.wrapper import hub_token
 
 Fake = Callable[[str], Path]
 
@@ -39,6 +40,7 @@ def test_the_page_address_carries_paper_and_style() -> None:
     url = page_url("http://shop.localhost:8765/", "brief", paper="letter", style="serif")
     assert url == (
         "http://shop.localhost:8765/docs/brief.html?print=1&export=1&paper=letter&style=serif"
+        f"&ht={hub_token('/docs/brief.html')}"
     )
     with pytest.raises(ExportError, match="paper"):
         page_url("http://x", "brief", paper="a0")

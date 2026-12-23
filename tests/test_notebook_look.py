@@ -112,7 +112,7 @@ def test_a_look_in_an_address_is_checked() -> None:
 
 def test_the_pdf_address_carries_the_look() -> None:
     url = page_url("http://x.localhost:1", "nb", look={"theme": "dark"})
-    assert url.endswith("&nb=" + quote('{"theme":"dark"}'))
+    assert "&nb=" + quote('{"theme":"dark"}') + "&ht=" in url
     assert "nb=" not in page_url("http://x.localhost:1", "nb")
 
 

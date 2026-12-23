@@ -8,13 +8,23 @@ the page. It passes every message between the board and the page, in both direct
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
+import secrets
 from html import escape
 from urllib.parse import quote, urlsplit
 
-__all__ = ["INNER", "is_inner_request", "wrapper_page"]
+__all__ = [
+    "TOKEN",
+    "ancestors",
+    "hub_token",
+    "token_ok",
+    "wrapper_page",
+]
 
-INNER = "inner=1"  # the query that marks the request of the frame inside the wrapper
+TOKEN = "ht"  # noqa: S105 (the query that carries a ``hub_token``)
+_SECRET = secrets.token_bytes(16)  # new on every start of the hub
 HOST = re.compile(r"^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$")
 RELAY = """
 const frame = document.getElementById("page");
@@ -28,13 +38,25 @@ addEventListener("message", (e) => {
 """
 
 
-def is_inner_request(dest: str | None, query: str) -> bool:
-    """Whether the request is the one the page serves itself for.
+def hub_token(path: str) -> str:
+    """The token that lets a request for ``path`` get the page itself, until the hub stops."""
+    return hmac.new(_SECRET, f"page:{path}".encode(), hashlib.sha256).hexdigest()[:32]
 
-    A browser always sends ``Sec-Fetch-Dest``: the page is served only to a frame that carries the
-    marker. A client with no such header (a script, a test) is not a browser that can be moved.
+
+def token_ok(path: str, given: str) -> bool:
+    """Whether ``given`` is the ``hub_token`` of ``path``."""
+    return hmac.compare_digest(hub_token(path), given)
+
+
+def ancestors(host: str | None) -> str:
+    """The ``frame-ancestors`` directive: only the board's own address may frame a page.
+
+    The address is exact (scheme, name and port of the request). It is ``'none'`` when ``host``
+    is not a plain host name.
     """
-    return dest is None or (dest == "iframe" and INNER in query.split("&"))
+    if host is None or not HOST.match(host):
+        return "frame-ancestors 'none'"
+    return f"frame-ancestors http://{host}"
 
 
 def wrapper_page(
@@ -48,7 +70,8 @@ def wrapper_page(
         return None
     parts = urlsplit(target)
     path = quote(parts.path, safe="/%~._-")
-    query = "&".join(part for part in (parts.query, INNER) if part)
+    given = [q for q in parts.query.split("&") if q and q.split("=")[0] != TOKEN]
+    query = "&".join([*given, f"{TOKEN}={hub_token(path)}"])
     flags = "allow-scripts allow-modals" if printing else "allow-scripts"
     policy = "; ".join(
         (
@@ -60,6 +83,7 @@ def wrapper_page(
             "connect-src 'none'",
             "form-action 'none'",
             "base-uri 'none'",
+            ancestors(host),
         )
     )
     src = escape(f"{path}?{query}", quote=True)

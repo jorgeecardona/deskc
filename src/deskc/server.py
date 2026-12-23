@@ -78,7 +78,8 @@ from deskc.store import (
     render_page,
 )
 from deskc.tables import TABLE_RUNNER, has_table
-from deskc.wrapper import is_inner_request, wrapper_page
+from deskc.wrapper import TOKEN, wrapper_page
+from deskc.wrapper import token_ok as hub_token_ok
 
 STATIC = Path(__file__).parent / "static"
 POLL_SECONDS = 0.25
@@ -133,6 +134,11 @@ def frame_headers(*, pdf: bool = False, printing: bool = False) -> dict[str, str
     A document of the PDF kind may also read its one file from this hub (``connect-src 'self'``):
     the file is sent only with the token in the page. The kind of the document decides, never the
     text of the page: a document that only names the viewer does not get it.
+
+    The page has no ``frame-ancestors``: its frame is inside the wrapper, which has an opaque
+    origin, and Chromium then refuses every ``frame-ancestors`` value (measured, 23-12-2026). The
+    page is given only with the hub token that the wrapper puts in its address, and the wrapper
+    carries ``frame-ancestors``.
     """
     headers = dict(PRINTING if printing else SANDBOXED)
     if pdf:
@@ -1033,7 +1039,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
             if status != HTTPStatus.NOT_MODIFIED:
                 self.send_header("Content-Length", str(len(body)))
-            for name, value in {"Cache-Control": "no-store", **(headers or {})}.items():
+            sent = {"Cache-Control": "no-store", **(headers or {})}
+            if content_type.startswith("text/html") and "Content-Security-Policy" not in sent:
+                sent["Content-Security-Policy"] = (
+                    "frame-ancestors 'none'"  # no site frames a hub page
+                )
+            for name, value in sent.items():
                 self.send_header(name, value)
             self.end_headers()
             if body:
@@ -1209,7 +1220,11 @@ class Handler(BaseHTTPRequestHandler):
                 style=style if style in READER_STYLES else None,
                 look=notebook_look_of(query.get("nb", [""])[0]),
                 token=query.get("t", [""])[0],
-                paper=query.get("paper", [""])[0] if query.get("export") == ["1"] else None,
+                paper=(
+                    query.get("paper", [""])[0]
+                    if query.get("export") == ["1"] and self._granted(path)
+                    else None
+                ),
             )
 
     def _board_page(  # noqa: PLR0913 (the page and how it is shown)
@@ -1240,7 +1255,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 source = target.read_text()
                 page = with_page_bridge(with_report(source, version_of(source)))
-                self.send_body(200, page.encode(), "text/html; charset=utf-8", SANDBOXED)
+                self.send_body(
+                    200,
+                    page.encode(),
+                    "text/html; charset=utf-8",
+                    frame_headers(),
+                )
         elif path.startswith("/docs/") and path.endswith(".html"):
             self._document_page(
                 project, path, printing=printing, style=style, look=look, paper=paper
@@ -1250,12 +1270,15 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._not_found()
 
+    def _granted(self, path: str) -> bool:
+        """Whether the request holds the hub token of ``path``: only the export browser has it."""
+        given = parse_qs(urlsplit(self.path).query).get(TOKEN, [""])[0]
+        return hub_token_ok(path, given)
+
     def _wrap(self, path: str, *, printing: bool, exporting: bool) -> bool:
         """Serve the wrapper instead of a page of an agent, when the browser asks for the page."""
         is_page = path.endswith(".html") and path.startswith(("/docs/", "/files/"))
-        query = urlsplit(self.path).query
-        dest = self.headers.get("Sec-Fetch-Dest")
-        if not is_page or exporting or is_inner_request(dest, query):
+        if not is_page or exporting or self._granted(path):
             return False
         wrapped = wrapper_page(self.headers.get("Host"), self.path, printing=printing)
         if wrapped is None:

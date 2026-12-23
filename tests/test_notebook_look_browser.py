@@ -78,7 +78,7 @@ def notebook_frame(tab: Any) -> Any:
     """The frame of the notebook page, once the board has finished loading it."""
     tab.wait_for_selector("iframe")
     tab.wait_for_timeout(1500)  # the board loads the page a second time at the start
-    page = next(f for f in tab.frames if "/docs/nb-sales.html" in f.url and "inner=1" in f.url)
+    page = next(f for f in tab.frames if "/docs/nb-sales.html" in f.url and "ht=" in f.url)
     page.wait_for_selector(".nb-row.in")
     return page
 

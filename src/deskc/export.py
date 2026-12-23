@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
+from deskc.wrapper import TOKEN, hub_token
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -91,6 +93,7 @@ def page_url(
     query = f"print=1&export=1&paper={paper}" + (f"&style={style}" if style else "")
     if look:  # a notebook in the look the person chose; the page checks it again
         query += "&nb=" + quote(json.dumps(look, separators=(",", ":")))
+    query += f"&{TOKEN}={hub_token(f'/docs/{slug}.html')}"  # the page itself, not the wrapper
     return f"{base.rstrip('/')}/docs/{slug}.html?{query}"
 
 

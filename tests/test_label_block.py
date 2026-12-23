@@ -9,6 +9,7 @@ from typing import Any, cast
 
 import pytest
 
+from conftest import granted
 from deskc.label_block import (
     LABEL_RUNNER,
     Sittings,
@@ -244,7 +245,7 @@ class Hub:
 
     def get(self, path: str) -> str:
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
-        connection.request("GET", path, headers={"Host": f"shop.localhost:{self.port}"})
+        connection.request("GET", granted(path), headers={"Host": f"shop.localhost:{self.port}"})
         text = connection.getresponse().read().decode()
         connection.close()
         return text

@@ -1,7 +1,7 @@
 """The header of an agent's page shuts every way to send data out (22-12-2026 issue)."""
 
 from deskc.server import PRINTING, SANDBOXED, frame_headers
-from deskc.wrapper import is_inner_request, wrapper_page
+from deskc.wrapper import ancestors, hub_token, token_ok, wrapper_page
 
 
 def rules(header: str) -> dict[str, str]:
@@ -54,7 +54,7 @@ def test_the_wrapper_lets_its_frame_load_only_the_page_it_holds() -> None:
     found = rules(headers["Content-Security-Policy"])
     assert found["frame-src"] == "http://repo.localhost:8765/docs/one.html"
     assert headers["Content-Security-Policy"].startswith("sandbox allow-scripts;")
-    assert 'src="/docs/one.html?style=a&amp;inner=1"' in page
+    assert f'src="/docs/one.html?style=a&amp;ht={hub_token("/docs/one.html")}"' in page
 
 
 def test_the_wrapper_refuses_a_host_that_could_add_a_directive() -> None:
@@ -71,8 +71,25 @@ def test_the_path_of_the_wrapper_cannot_add_a_directive() -> None:
     )
 
 
-def test_only_a_frame_with_the_marker_gets_the_page() -> None:
-    assert is_inner_request("iframe", "style=a&inner=1")
-    assert not is_inner_request("iframe", "style=a")
-    assert not is_inner_request("document", "inner=1")
-    assert is_inner_request(None, "")  # a script, not a browser
+def test_only_a_request_with_the_hub_token_gets_the_page() -> None:
+    path = "/docs/one.html"
+    assert token_ok(path, hub_token(path))
+    assert not token_ok(path, "")
+    assert not token_ok("/docs/two.html", hub_token(path))
+
+
+def test_the_wrapper_puts_the_token_of_its_page_in_the_address_of_the_frame() -> None:
+    wrapped = wrapper_page("h:1", "/docs/one.html?style=a&ht=forged")
+    assert wrapped is not None
+    assert f'src="/docs/one.html?style=a&amp;ht={hub_token("/docs/one.html")}"' in wrapped[0]
+    assert "forged" not in wrapped[0]
+
+
+def test_the_wrapper_may_be_framed_only_by_the_board_and_the_page_has_no_rule() -> None:
+    wrapped = wrapper_page("repo.localhost:8765", "/docs/one.html")
+    assert wrapped is not None
+    found = rules(wrapped[1]["Content-Security-Policy"])
+    assert found["frame-ancestors"] == "http://repo.localhost:8765"
+    assert "frame-ancestors" not in frame_headers()["Content-Security-Policy"]
+    assert ancestors("x; frame-src *") == "frame-ancestors 'none'"
+    assert ancestors(None) == "frame-ancestors 'none'"

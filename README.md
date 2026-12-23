@@ -975,6 +975,9 @@ bridge, and they need the catalog to be running.
 - A design file that cannot be read (no `view`) is listed as a problem on the board, and an option
   whose `url` is not on this computer shows an error and no frame. A symlink in `docs/` is never
   served.
+- No other site can frame the board or a page (`frame-ancestors`), so a site cannot trick a click
+  on Delete or Choose. The bare page of a document is given only to the board's frame and to the
+  hub's own PDF export.
 - Writes are atomic and names are checked, so an agent cannot write outside `product/`.
 
 ## Limits

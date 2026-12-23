@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import granted
 from deskc.pages import check_page_url
 from deskc.projects import Registry
 from deskc.server import Boards, make_server
@@ -133,7 +134,7 @@ def test_a_document_that_names_the_pdf_viewer_gets_no_connect_rule(
     root: Path, get: Callable[..., Reply]
 ) -> None:
     (root / "product" / "docs" / "talk.md").write_text("# Talk\n\nsee /vendor/pdfjs-6.5.438 here\n")
-    _status, _body, headers = get("/docs/talk.html?inner=1", {"Sec-Fetch-Dest": "iframe"})
+    _status, _body, headers = get(granted("/docs/talk.html"))
     assert "connect-src 'none'" in headers["Content-Security-Policy"]
 
 
@@ -143,7 +144,7 @@ def test_a_linked_document_is_not_served_or_listed(
     secret = tmp_path / "secret.html"
     secret.write_text("<p>SECRET</p>")
     (root / "product" / "docs" / "sym.html").symlink_to(secret)
-    status, body, _headers = get("/docs/sym.html?inner=1", {"Sec-Fetch-Dest": "iframe"})
+    status, body, _headers = get(granted("/docs/sym.html"))
     assert status == 404
     assert b"SECRET" not in body
     assert Project("test", root).load_documents() == []

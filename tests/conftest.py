@@ -17,6 +17,16 @@ def no_user_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DESKC_STATE", str(tmp_path / "state"))  # where document history goes
 
 
+def granted(path: str) -> str:
+    """``path`` with the hub token, so the hub gives a script the page itself and not its wrapper."""
+    from deskc.wrapper import TOKEN, hub_token
+
+    base = path.split("?", maxsplit=1)[0]
+    if not (base.startswith(("/docs/", "/files/")) and base.endswith(".html")):
+        return path
+    return f"{path}{'&' if '?' in path else '?'}{TOKEN}={hub_token(base)}"
+
+
 GIT_VARIABLES = (
     "GIT_DIR",
     "GIT_WORK_TREE",
